@@ -1,0 +1,15 @@
+"""Docker Compose for bat compressor"""
+version: '3.8'
+
+services:
+  bat:
+    build: .
+    image: bat-compressor:latest
+    container_name: bat-compressor
+    volumes:
+      - ./models:/app/models
+      - ./output:/app/output
+    working_dir: /app
+    command: ["python", "bat.py", "compress", "/app/models/model.pt", "--output", "/app/output/compressed.pt"]
+    environment:
+      - PYTHONUNBUFFERED=1
