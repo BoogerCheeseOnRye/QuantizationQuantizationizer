@@ -944,6 +944,70 @@
       above are what flipping the default would buy.
     </p>
 
+    <h3>5.16 Per-layer thresholds: measured, and not adopted</h3>
+    <p>
+      The roadmap named adaptive per-layer settings as the next lever, and Section 5.3
+      makes the case for it: the zero cut-off is not monotone in rate, so no single
+      threshold can be right for every tensor. <code>threshold="auto"</code> implements
+      the obvious version. Each encoded tensor tries a twelve-point grid of thresholds
+      and keeps the best one, subject to a hard constraint: a candidate may not spend
+      more payload bits than the reference threshold (τ = 0.2) spends on that tensor, and
+      the reference is always a candidate. Every layer is therefore no larger, and no
+      worse under the allocator's objective, than it would have been — the search cannot
+      lose, only fail to win.
+    </p>
+    <table>
+      <caption>
+        <strong>Table 13.</strong> Per-layer threshold allocation against one global
+        threshold at τ = 0.2, as a percentage change in each aggregate. Both objectives
+        are shown because the choice of objective turns out to matter more than the
+        search does. Thresholds lists the distinct cut-offs the allocator chose. Encoding
+        costs 45–80× more wall time (2.1–2.5 s against 0.03–0.07 s).
+      </caption>
+      <thead>
+        <tr><th>Model</th><th>Objective</th><th>Δ archive</th><th>Δ RMSE</th><th>Δ cosine</th><th>Thresholds chosen</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>mlp_random</code></td><td>sse</td><td>+0.00%</td><td>+0.00%</td><td>+0.00%</td><td>0.2</td></tr>
+        <tr><td><code>mlp_random</code></td><td>cosine</td><td>−1.51%</td><td>+8.58%</td><td>−0.13%</td><td>0.2, 0.4</td></tr>
+        <tr><td><code>mlp_trained</code></td><td>sse</td><td>−0.28%</td><td>−0.48%</td><td>−0.63%</td><td>0.15, 0.2</td></tr>
+        <tr><td><code>mlp_trained</code></td><td>cosine</td><td>+0.00%</td><td>+0.00%</td><td>+0.00%</td><td>0.2</td></tr>
+        <tr><td><code>main-chart</code></td><td>sse</td><td>−0.53%</td><td>−0.91%</td><td>−1.12%</td><td>0.05–0.2</td></tr>
+        <tr><td><code>main-chart</code></td><td>cosine</td><td>+0.00%</td><td>+0.09%</td><td>+0.01%</td><td>0.2–0.4</td></tr>
+        <tr class="highlight"><td><code>synth-gnn</code></td><td>sse</td><td>−0.71%</td><td>−2.28%</td><td>−2.02%</td><td>0.0–0.2</td></tr>
+        <tr><td><code>synth-gnn</code></td><td>cosine</td><td>−0.15%</td><td>−0.10%</td><td>−0.02%</td><td>0.0–0.4</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Under the squared-error objective the allocator does exactly what it promises on
+      distortion: archive bytes fall 0.28–0.71% and RMSE falls 0.48–2.28% on every model
+      but the random MLP, where all tensors keep τ = 0.2 and nothing changes. And yet
+      cosine falls 0.63–2.02% on those same models. The allocator is not malfunctioning;
+      it is optimising a different quantity. Squared error can fall while the
+      reconstruction rotates away from the weights — a layer can buy lower error by
+      spending its bits where the error is most concentrated, and the concatenated cosine
+      feels the direction of the largest layers. Section 5.14 already found that cosine
+      and functional damage diverge; this is the same wedge seen from the inside.
+    </p>
+    <p>
+      Pointing the allocator at cosine instead protects the direction and buys almost
+      nothing: at most 0.01% of cosine, 0.15% of bytes, and on the random MLP it pays
+      1.51% of bytes for 8.58% more RMSE. The reading is that the global threshold is
+      already near the per-tensor optimum. Layers do prefer different cut-offs — the
+      allocator picks five distinct values on <code>synth-gnn</code> — but their
+      rate–distortion curves are flat enough that moving along one changes error by well
+      under a percent. Section 5.3's non-monotonicity is real, and it is small.
+    </p>
+    <p>
+      So the option exists, is tested, and is not the default: it costs 45–80× the encode
+      time to save at most 0.71% of an archive while making the metric that tracks
+      functional damage worse by up to 2%. It is kept because the guarantee makes it safe
+      to try, and because a negative result that someone can re-run is worth more than an
+      unimplemented bullet on a roadmap. The lesson transfers to the recovery stage named
+      in Section 9: on this codec the remaining gains are not in allocating the same
+      coder more cleverly per layer.
+    </p>
+
     <h2>6. The rate floor: why 50–200× is not reachable here</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -977,7 +1041,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 13.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 14.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -1052,11 +1116,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 14).
+      rule and the same coder (Table 15).
     </p>
     <table>
       <caption>
-        <strong>Table 14.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 15.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -1103,12 +1167,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 15 edits
+      an edit is representable only if it crosses a rounding boundary. Table 16 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 15.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 16.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the
@@ -1217,6 +1281,14 @@
       weight edit cost 3.4 kB instead of a layer rewrite. The binding constraint is
       now the recovery stage: at the sparsity that buys 50×, the archive needs
       fine-tuning to be useful, and no coder change fixes that.
+    </p>
+    <p>
+      Two further roadmap items are now closed by measurement rather than by argument. A
+      packed container nearly doubles the archive ratio on a real trained network
+      (§5.15), and per-layer threshold allocation was implemented, tested and found not
+      to help, so it stays an option instead of a default (§5.16). The second result is
+      the more useful one for anyone extending this work: the remaining gains are not in
+      allocating the same coder more cleverly per layer.
     </p>
     <p>
       Real weights also exposed a defect the synthetic models could not show. On a

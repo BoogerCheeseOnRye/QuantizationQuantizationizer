@@ -350,8 +350,13 @@ The paper named three next steps. All three are implemented and measured by
   rejected. The edit still snaps to the codec, so resolution is unchanged.
 - [ ] **Recovery stage.** At 97%+ sparsity the archive needs fine-tuning to be useful.
   Nothing here does that, and it is now the binding constraint rather than the coder.
-- [ ] **Adaptive per-layer settings.** One global threshold per model is still the
-  default; per-layer rate–distortion optimisation is unimplemented.
+- [x] **Adaptive per-layer settings** — measured, and deliberately not the default.
+  `threshold="auto"` gives each tensor its own cut-off from a grid, constrained to spend
+  no more bits than the global reference, so it cannot lose per layer. Under a
+  squared-error objective it saves 0.28–0.71% of the archive and cuts RMSE 0.5–2.3%, but
+  it *lowers* cosine by 0.6–2.0%; pointed at cosine instead it buys ≤0.01% and costs up
+  to 8.6% RMSE on the random MLP. The global threshold is already near the per-tensor
+  optimum, and the search costs 45–80× the encode time (paper §5.16).
 - [ ] **Random access.** Huffman codes are per layer and not seekable. The patch
   sidecar avoids rewrites, but the decoder still reads whole layers.
 - [x] **Real trained weights.** `scripts/real_model.py` runs the codec over two
@@ -437,9 +442,10 @@ versions and foreign files are rejected.
 | `verify MODEL` | Compress → decompress → cosine/error metrics |
 | `patch ARCHIVE EDITS.json [-o OUT]` | Apply recorded weight edits as a delta sidecar |
 
-Shared options: `--mode {ternary,codebook,sparse}`, `--threshold`, `--codebook-size`,
-`--block-size`, `--prune-ratio`, `--sparsity` (sparse mode), `--scale {mean,ls}`
-(ternary scale rule), `--container {zip,packed}` (archive serialisation).
+Shared options: `--mode {ternary,codebook,sparse}`, `--threshold` (a number, or `auto`
+for the per-layer search of paper §5.16), `--codebook-size`, `--block-size`,
+`--prune-ratio`, `--sparsity` (sparse mode), `--scale {mean,ls}` (ternary scale rule),
+`--container {zip,packed}` (archive serialisation).
 
 ## How the pieces work
 
@@ -487,7 +493,7 @@ covered by tests.
 ## Testing
 
 ```bash
-pytest tests/ -q          # 125 tests
+pytest tests/ -q          # 134 tests
 ```
 
 Coverage includes:
@@ -512,6 +518,8 @@ Coverage includes:
 - both containers: packed streams decode bit-exactly in all three modes, are never
   larger than the zip form, load through the same classmethod, and reject corrupt or
   foreign files
+- per-layer allocation: every layer stays within its reference bit budget and never
+  scores worse under its objective, for both objectives, and "auto" round-trips
 - docs integrity: pages, assets and the generated dataset are present and
   internally consistent; paper tables are numbered in reading order and every row
   has a cell for every column

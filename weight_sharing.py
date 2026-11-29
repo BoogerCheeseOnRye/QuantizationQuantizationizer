@@ -19,6 +19,7 @@ from typing import Dict, Optional, Tuple
 import numpy as np
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 
 from quantization import (
     BITS_PER_FP32,
@@ -33,6 +34,12 @@ from quantization import (
 MAX_CODE_LENGTH = 16
 MIN_CODEBOOK_SIZE = 2
 MAX_CODEBOOK_SIZE = 256
+
+# Per-layer threshold search. The reference threshold spends the budget: a layer may
+# pick any tau whose payload fits inside what the reference tau would cost it.
+AUTO_REFERENCE = 0.2
+AUTO_GRID = (0.0, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9)
+AUTO_OBJECTIVES = ("sse", "cosine")
 
 
 def _to_numpy(value) -> np.ndarray:
@@ -627,6 +634,7 @@ class ModelCompressor:
         sparsity: float = 0.95,
         scale: str = "mean",
         container: str = "zip",
+        auto_objective: str = "sse",
         min_weight_numel: int = 64,
         dtype_aware: bool = True,
     ):
@@ -634,12 +642,23 @@ class ModelCompressor:
             raise ValueError(f"mode must be one of {self.MODES}, got {mode!r}")
         if container not in CONTAINERS:
             raise ValueError(f"container must be one of {CONTAINERS}, got {container!r}")
+        if auto_objective not in AUTO_OBJECTIVES:
+            raise ValueError(
+                f"auto_objective must be one of {AUTO_OBJECTIVES}, got {auto_objective!r}"
+            )
         if not 0.0 <= prune_ratio < 1.0:
             raise ValueError(f"prune_ratio must be in [0, 1), got {prune_ratio}")
         if not 0.0 < float(sparsity) < 1.0:
             raise ValueError(f"sparsity must be in (0, 1), got {sparsity}")
         if scale not in ("mean", "ls"):
             raise ValueError(f"scale must be 'mean' or 'ls', got {scale!r}")
+        if isinstance(threshold, str):
+            if threshold != "auto":
+                raise ValueError(f"threshold must be a float or 'auto', got {threshold!r}")
+            self.auto_threshold = True
+            threshold = AUTO_REFERENCE
+        else:
+            self.auto_threshold = False
         self.mode = mode
         self.sparsity = float(sparsity)
         self.scale_mode = str(scale)
@@ -648,6 +667,7 @@ class ModelCompressor:
         self.block_size = int(block_size)
         self.prune_ratio = float(prune_ratio)
         self.container = str(container)
+        self.auto_objective = str(auto_objective)
         self.min_weight_numel = int(min_weight_numel)
         self.dtype_aware = bool(dtype_aware)
 
@@ -782,11 +802,16 @@ class ModelCompressor:
         original_bytes = 0
         encoded_weights = 0
         total_zeros = 0
+        thresholds: Dict[str, float] = {}
 
         for name, tensor in state.items():
             original_bytes += int(tensor.numel()) * int(tensor.element_size())
             if self._should_encode(tensor):
-                layer = self._encode_weight(name, tensor)
+                if self.auto_threshold and self.mode == "ternary":
+                    layer, chosen = self._allocate_threshold(name, tensor)
+                    thresholds[name] = chosen
+                else:
+                    layer = self._encode_weight(name, tensor)
                 layers[name] = layer
                 numel = int(layer["numel"])
                 encoded_weights += numel
@@ -801,6 +826,8 @@ class ModelCompressor:
                     "bits_per_weight": int(layer["payload_bits"]) / numel if numel else 0.0,
                     "ratio": (numel * BITS_PER_FP32) / max(int(layer["payload_bits"]), 1),
                 }
+                if name in thresholds:
+                    layer_reports[name]["threshold"] = thresholds[name]
             else:
                 layers[name] = {
                     "kind": "raw",
@@ -823,7 +850,7 @@ class ModelCompressor:
             "mode": self.mode,
             "config": {
                 "mode": self.mode,
-                "threshold": self.threshold,
+                "threshold": "auto" if self.auto_threshold else self.threshold,
                 "codebook_size": self.codebook_size,
                 "block_size": self.block_size,
                 "prune_ratio": self.prune_ratio,
@@ -873,6 +900,48 @@ class ModelCompressor:
         usable = denominator > 0
         scale[usable] = numerator[usable] / denominator[usable]
         return scale
+
+    def _layer_error(self, layer: Dict[str, object], tensor: torch.Tensor) -> float:
+        """Distortion of one encoded layer against its source tensor.
+
+        ``sse`` sums squared error; ``cosine`` is one minus the cosine similarity, so
+        the allocator can be pointed at the metric it is meant to improve.
+        """
+        rebuilt = self._decode_layer(layer).reshape(-1).float()
+        original = tensor.reshape(-1).float()
+        if self.auto_objective == "cosine":
+            return 1.0 - float(F.cosine_similarity(rebuilt, original, dim=0))
+        return float((rebuilt - original).pow(2).sum())
+
+    def _allocate_threshold(self, name: str, tensor: torch.Tensor):
+        """Choose this layer's threshold under the reference threshold's bit budget.
+
+        The reference threshold is always a candidate and no other candidate may
+        exceed its payload, so the result is never larger or worse than compressing
+        every layer at the reference.
+        """
+        best = self._encode_weight(name, tensor)
+        best_bits = int(best["payload_bits"])
+        best_error = self._layer_error(best, tensor)
+        chosen = self.threshold
+
+        for tau in AUTO_GRID:
+            if tau == self.threshold:
+                continue
+            self.quantizer.threshold = tau
+            try:
+                candidate = self._encode_weight(name, tensor)
+            finally:
+                self.quantizer.threshold = self.threshold
+            bits = int(candidate["payload_bits"])
+            if bits > best_bits:
+                continue
+            error = self._layer_error(candidate, tensor)
+            if error < best_error - 1e-12 or (
+                abs(error - best_error) <= 1e-12 and bits < best_bits
+            ):
+                best, best_bits, best_error, chosen = candidate, bits, error, tau
+        return best, chosen
 
     def _decode_layer(self, layer: Dict[str, object]) -> torch.Tensor:
         shape = tuple(int(d) for d in layer["shape"])

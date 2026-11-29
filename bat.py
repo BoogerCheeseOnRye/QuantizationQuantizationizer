@@ -59,6 +59,11 @@ def build_compressor(
     mode, threshold, codebook_size, block_size, prune_ratio, sparsity=0.95,
     scale="mean", container="zip",
 ) -> ModelCompressor:
+    if isinstance(threshold, str) and threshold != "auto":
+        try:
+            threshold = float(threshold)
+        except ValueError as exc:
+            raise click.BadParameter(f"threshold must be a number or 'auto': {threshold!r}") from exc
     try:
         return ModelCompressor(
             mode=mode,
@@ -84,7 +89,12 @@ def compressor_options(function):
             show_default=True,
             help="ternary: 1-bit codes; codebook: k-means weight sharing.",
         ),
-        click.option("--threshold", default=0.1, show_default=True, help="Relative zero cut-off (ternary mode)."),
+        click.option(
+            "--threshold",
+            default="0.1",
+            show_default=True,
+            help="Relative zero cut-off (ternary mode), or 'auto' for a per-layer search.",
+        ),
         click.option("--codebook-size", default=64, show_default=True, help="Codebook entries (codebook mode)."),
         click.option("--block-size", default=8, show_default=True, help="Output channels per prune block."),
         click.option("--prune-ratio", default=0.0, show_default=True, help="Fraction of blocks to prune (0-1)."),
