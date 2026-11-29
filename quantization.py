@@ -207,3 +207,53 @@ def apply_1bit_quantization(model: nn.Module, threshold: float = 0.1) -> Dict[st
         stats["avg_ideal_bits_per_weight"] = 0.0
         stats["avg_compression_ratio"] = 0.0
     return stats
+
+
+class UniformQuantizer:
+    """Symmetric uniform n-bit quantisation with one scale per output channel.
+
+    ``bits = 1`` is the sign quantiser: every weight becomes +1 or -1 and the
+    scale is the channel's mean magnitude. ``bits >= 2`` uses
+    ``2**bits`` levels in ``[-(2**(bits-1) - 1), 2**(bits-1) - 1]`` with a
+    per-channel step of ``amax / (2**(bits-1) - 1)``. This is the fixed-width
+    baseline the ternary and codebook paths are compared against; it is lossy
+    and has no archive format of its own.
+    """
+
+    def __init__(self, bits: int = 4):
+        if not 1 <= int(bits) <= 16:
+            raise ValueError(f"bits must be in [1, 16], got {bits}")
+        self.bits = int(bits)
+        self.levels = 2 ** self.bits
+        self.qmax = max(1, 2 ** (self.bits - 1) - 1)
+
+    def compute_scale(self, weight: torch.Tensor) -> torch.Tensor:
+        """Per-output-channel step: peak magnitude over the channel, or mean |w| at 1 bit."""
+        flat = flatten_out_channels(weight).to(torch.float32)
+        if self.bits == 1:
+            return torch.clamp(flat.abs().mean(dim=1), min=1e-8)
+        return torch.clamp(flat.abs().amax(dim=1) / self.qmax, min=1e-8)
+
+    def quantize_tensor(self, weight: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        """Return integer levels (as floats) and the per-channel scale."""
+        shape = weight.shape
+        flat = flatten_out_channels(weight).to(torch.float32)
+        scale = self.compute_scale(weight)
+        normalized = flat / scale.unsqueeze(1)
+
+        if self.bits == 1:
+            codes = torch.where(
+                normalized >= 0, torch.ones_like(normalized), -torch.ones_like(normalized)
+            )
+        else:
+            codes = torch.round(normalized).clamp(-self.qmax, self.qmax)
+        return codes.reshape(shape), scale
+
+    def dequantize(self, codes: torch.Tensor, scale: torch.Tensor) -> torch.Tensor:
+        """Reconstruct weights as ``codes * per-channel scale``."""
+        flat = flatten_out_channels(codes).to(torch.float32)
+        if scale.numel() != flat.shape[0]:
+            raise ValueError(
+                f"scale has {scale.numel()} entries but the tensor has {flat.shape[0]} channels"
+            )
+        return (flat * scale.reshape(-1, 1)).reshape(codes.shape)

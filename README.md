@@ -215,6 +215,49 @@ regime where the measured cosine is about 0.5 before any retraining. Getting
 there requires sparse-index coding plus recovery training, not a better entropy
 coder.
 
+### Compared with other quantisation levels and architectures
+
+Every row is measured by this repository on the same weights, with payload-only
+accounting (`python scripts/compare.py` → [`docs/data/comparison.json`](docs/data/comparison.json)).
+That makes it like-for-like: same models, same metric, same coder — unlike a table
+of numbers copied from other papers, which are measured on different models.
+
+| Scheme | Bits/weight | Ratio | Cosine (random) | Cosine (trained) |
+|---|---|---|---|---|
+| FP32 (baseline) | 32.11 | 1.00× | 1.0000 | 1.0000 |
+| FP16 | 16.11 | 1.99× | 1.0000 | 1.0000 |
+| int8 | 8.19 | 3.91× | 1.0000 | 1.0000 |
+| int8 + Huffman | 8.19 | 3.90× | 1.0000 | 1.0000 |
+| int4 | 4.19 | 7.64× | 0.9975 | 0.9950 |
+| int4 + Huffman | 4.12 | 7.77× | 0.9975 | 0.9950 |
+| int3 | 3.19 | 10.04× | 0.9870 | 0.9738 |
+| int3 + Huffman | 3.02 | 10.59× | 0.9870 | 0.9738 |
+| int2 | 2.19 | 14.63× | 0.9189 | 0.8033 |
+| int2 + Huffman | 1.69 | 18.95× | 0.9189 | 0.8033 |
+| int1 (sign) | 1.19 | 26.95× | 0.8664 | 0.8350 |
+| int1 + Huffman | 1.19 | 26.95× | 0.8664 | 0.8350 |
+| **ternary, τ = 0.1 + Huffman** | 1.63 | 19.68× | 0.9070 | 0.9107 |
+| **codebook K = 16 + Huffman** | 3.99 | 8.02× | 0.9980 | 0.9957 |
+| sparse 90% (FP16 + int32) | 4.91 | 6.52× | 0.5206 | 0.6030 |
+| low-rank, r = 16 | 2.61 | 12.26× | 0.3664 | 0.5993 |
+
+What the table actually says:
+
+- **Entropy coding pays only where the levels are concentrated.** It takes int2 from
+  14.63× to 18.95×, but changes int8 by −0.2%: eight levels over Gaussian weights are
+  nearly uniform.
+- **Uniform low-bit breaks on trained weights.** int2 holds 0.9189 on random weights
+  and falls to 0.8033 on the trained model, because one step per channel cannot follow a
+  distribution concentrated near zero. Ternary + Huffman holds 0.9070 / 0.9107.
+- **At 1 bit, plain sign quantization is enough.** 26.95× at cosine 0.8664 slightly
+  beats ternary at τ = 0 (25.33× at 0.8663); the threshold, not the code, is what buys
+  fidelity.
+- **The codebook is the one clean win.** K = 16 + Huffman beats uniform int4 on both
+  ratio and fidelity (8.02× / 0.9980 against 7.64× / 0.9975).
+- **Sparsity is not a compression ratio.** A 90% mask stored as FP16 values plus int32
+  indices costs 4.91 bits/weight and reaches 6.52× — parameter-count sparsity and archive
+  ratio are different quantities.
+
 ### Where this stands against 2025–2026 work
 
 The paper is revised against the 2025–2026 literature (paper section 7). The short

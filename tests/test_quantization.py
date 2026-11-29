@@ -5,6 +5,7 @@ import torch.nn as nn
 from quantization import (
     OneBitQuantizer,
     StructuredPruner,
+    UniformQuantizer,
     apply_1bit_quantization,
     flatten_out_channels,
 )
@@ -149,3 +150,52 @@ def test_apply_quantization_mutates_model_and_reports():
             row_magnitudes, row_magnitudes[:1]
         )
     assert nonzero.numel() >= 0
+
+
+def test_uniform_quantizer_levels_and_scale():
+    torch.manual_seed(0)
+    weight = torch.randn(8, 16)
+    quantizer = UniformQuantizer(bits=4)
+
+    codes, scale = quantizer.quantize_tensor(weight)
+
+    assert codes.shape == weight.shape
+    assert scale.shape == (8,)
+    assert codes.max() <= quantizer.qmax
+    assert codes.min() >= -quantizer.qmax
+    assert codes.unique().numel() <= 16
+    rebuilt = quantizer.dequantize(codes, scale)
+    assert torch.isfinite(rebuilt).all()
+    # The largest magnitude in each channel is represented exactly.
+    assert torch.allclose(
+        rebuilt.abs().amax(dim=1), weight.abs().amax(dim=1), atol=1e-4
+    )
+
+
+def test_more_uniform_bits_means_less_error():
+    torch.manual_seed(0)
+    weight = torch.randn(32, 64)
+    errors = []
+    for bits in (2, 3, 4, 8):
+        quantizer = UniformQuantizer(bits=bits)
+        codes, scale = quantizer.quantize_tensor(weight)
+        errors.append((quantizer.dequantize(codes, scale) - weight).pow(2).mean().item())
+    assert errors == sorted(errors, reverse=True)
+
+
+def test_binary_quantizer_is_sign_times_mean_magnitude():
+    weight = torch.tensor([[1.0, -2.0, 0.0, 3.0]])
+    quantizer = UniformQuantizer(bits=1)
+
+    codes, scale = quantizer.quantize_tensor(weight)
+
+    assert set(codes.reshape(-1).tolist()) <= {-1.0, 1.0}
+    assert torch.isclose(scale[0], weight.abs().mean())
+    assert torch.equal(quantizer.dequantize(codes, scale), codes * scale.reshape(-1, 1))
+
+
+def test_uniform_quantizer_rejects_out_of_range_bits():
+    with pytest.raises(ValueError):
+        UniformQuantizer(bits=0)
+    with pytest.raises(ValueError):
+        UniformQuantizer(bits=17)

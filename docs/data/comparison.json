@@ -1,0 +1,276 @@
+{
+  "generated_by": "scripts/compare.py",
+  "accounting": "payload bits, container excluded",
+  "models": [
+    {
+      "id": "mlp_random",
+      "label": "MLP, default initialisation",
+      "params": 526080,
+      "rows": [
+        {
+          "cosine": 0.999999999999942,
+          "rmse": 0.0,
+          "bits_per_weight": 32.109375,
+          "ratio": 0.9965936739659368,
+          "nonzero_fraction": 1.0,
+          "scheme": "FP32 (baseline)"
+        },
+        {
+          "cosine": 0.9999999782180173,
+          "rmse": 5.822758255953782e-06,
+          "bits_per_weight": 16.109375,
+          "ratio": 1.9864209505334627,
+          "nonzero_fraction": 1.0,
+          "scheme": "FP16"
+        },
+        {
+          "cosine": 0.99999230376974,
+          "rmse": 0.00011190453531945291,
+          "bits_per_weight": 8.1875,
+          "ratio": 3.9083969465648853,
+          "nonzero_fraction": 0.9960403442382812,
+          "scheme": "int8"
+        },
+        {
+          "cosine": 0.99999230376974,
+          "rmse": 0.00011190453531945291,
+          "bits_per_weight": 8.194879531860352,
+          "ratio": 3.904877414681843,
+          "nonzero_fraction": 0.9960403442382812,
+          "scheme": "int8 + Huffman"
+        },
+        {
+          "cosine": 0.9974908865220653,
+          "rmse": 0.0020292712285403746,
+          "bits_per_weight": 4.1875,
+          "ratio": 7.641791044776119,
+          "nonzero_fraction": 0.9285297393798828,
+          "scheme": "int4"
+        },
+        {
+          "cosine": 0.9974908865220653,
+          "rmse": 0.0020292712285403746,
+          "bits_per_weight": 4.1158905029296875,
+          "ratio": 7.774745216672413,
+          "nonzero_fraction": 0.9285297393798828,
+          "scheme": "int4 + Huffman"
+        },
+        {
+          "cosine": 0.9869615087044663,
+          "rmse": 0.004731417787001643,
+          "bits_per_weight": 3.1875,
+          "ratio": 10.03921568627451,
+          "nonzero_fraction": 0.8343276977539062,
+          "scheme": "int3"
+        },
+        {
+          "cosine": 0.9869615087044663,
+          "rmse": 0.004731417787001643,
+          "bits_per_weight": 3.020425796508789,
+          "ratio": 10.594532743359478,
+          "nonzero_fraction": 0.8343276977539062,
+          "scheme": "int3 + Huffman"
+        },
+        {
+          "cosine": 0.9188811206798643,
+          "rmse": 0.014208770816731314,
+          "bits_per_weight": 2.1875,
+          "ratio": 14.628571428571428,
+          "nonzero_fraction": 0.5011119842529297,
+          "scheme": "int2"
+        },
+        {
+          "cosine": 0.9188811206798643,
+          "rmse": 0.014208770816731314,
+          "bits_per_weight": 1.6887950897216797,
+          "ratio": 18.94842079702738,
+          "nonzero_fraction": 0.5011119842529297,
+          "scheme": "int2 + Huffman"
+        },
+        {
+          "cosine": 0.8663894056048579,
+          "rmse": 0.014247596249745555,
+          "bits_per_weight": 1.1875,
+          "ratio": 26.94736842105263,
+          "nonzero_fraction": 1.0,
+          "scheme": "int1"
+        },
+        {
+          "cosine": 0.8663894056048579,
+          "rmse": 0.014247596249745555,
+          "bits_per_weight": 1.187591552734375,
+          "ratio": 26.945291018887318,
+          "nonzero_fraction": 1.0,
+          "scheme": "int1 + Huffman"
+        },
+        {
+          "cosine": 0.9069613556411491,
+          "rmse": 0.012267383326954992,
+          "bits_per_weight": 1.6256082725060828,
+          "ratio": 19.684939195509823,
+          "nonzero_fraction": 0.8914955900243309,
+          "scheme": "ternary + Huffman (this repo)"
+        },
+        {
+          "cosine": 0.9980484442201234,
+          "rmse": 0.0017811735813531156,
+          "bits_per_weight": 3.990024330900243,
+          "ratio": 8.020001219586561,
+          "nonzero_fraction": 0.9995133819951338,
+          "scheme": "codebook K=16 + Huffman (this repo)"
+        },
+        {
+          "cosine": 0.5206405917025516,
+          "rmse": 0.024350493547466278,
+          "bits_per_weight": 4.9093017578125,
+          "ratio": 6.518238555834597,
+          "nonzero_fraction": 0.10000038146972656,
+          "scheme": "sparse 90% (fp16 + int32)"
+        },
+        {
+          "cosine": 0.36641517774684207,
+          "rmse": 0.026456243537020422,
+          "bits_per_weight": 2.609375,
+          "ratio": 12.263473053892216,
+          "nonzero_fraction": 1.0,
+          "scheme": "low-rank r=16"
+        }
+      ]
+    },
+    {
+      "id": "mlp_trained",
+      "label": "MLP, trained (distillation)",
+      "params": 74256,
+      "rows": [
+        {
+          "cosine": 0.9999999999999792,
+          "rmse": 0.0,
+          "bits_per_weight": 32.229166666666664,
+          "ratio": 0.9928894634776988,
+          "nonzero_fraction": 1.0,
+          "scheme": "FP32 (baseline)"
+        },
+        {
+          "cosine": 0.9999999777168456,
+          "rmse": 1.0703443168746731e-05,
+          "bits_per_weight": 16.229166666666668,
+          "ratio": 1.9717586649550705,
+          "nonzero_fraction": 1.0,
+          "scheme": "FP16"
+        },
+        {
+          "cosine": 0.9999847224825208,
+          "rmse": 0.00025839114302501817,
+          "bits_per_weight": 8.458333333333334,
+          "ratio": 3.7832512315270934,
+          "nonzero_fraction": 0.9931640625,
+          "scheme": "int8"
+        },
+        {
+          "cosine": 0.9999847224825208,
+          "rmse": 0.00025839114302501817,
+          "bits_per_weight": 8.3138427734375,
+          "ratio": 3.8490023051962354,
+          "nonzero_fraction": 0.9931640625,
+          "scheme": "int8 + Huffman"
+        },
+        {
+          "cosine": 0.9950199126501169,
+          "rmse": 0.004689764582873172,
+          "bits_per_weight": 4.458333333333333,
+          "ratio": 7.177570093457945,
+          "nonzero_fraction": 0.8868136935763888,
+          "scheme": "int4"
+        },
+        {
+          "cosine": 0.9950199126501169,
+          "rmse": 0.004689764582873172,
+          "bits_per_weight": 4.085286458333333,
+          "ratio": 7.832988047808765,
+          "nonzero_fraction": 0.8868136935763888,
+          "scheme": "int4 + Huffman"
+        },
+        {
+          "cosine": 0.9738245522454066,
+          "rmse": 0.010923093685476936,
+          "bits_per_weight": 3.4583333333333335,
+          "ratio": 9.25301204819277,
+          "nonzero_fraction": 0.7366129557291666,
+          "scheme": "int3"
+        },
+        {
+          "cosine": 0.9738245522454066,
+          "rmse": 0.010923093685476936,
+          "bits_per_weight": 2.9105631510416665,
+          "ratio": 10.994435901020552,
+          "nonzero_fraction": 0.7366129557291666,
+          "scheme": "int3 + Huffman"
+        },
+        {
+          "cosine": 0.8032844075738211,
+          "rmse": 0.03347136097077228,
+          "bits_per_weight": 2.4583333333333335,
+          "ratio": 13.016949152542372,
+          "nonzero_fraction": 0.2767469618055556,
+          "scheme": "int2"
+        },
+        {
+          "cosine": 0.8032844075738211,
+          "rmse": 0.03347136097077228,
+          "bits_per_weight": 1.7363823784722223,
+          "ratio": 18.429120449929698,
+          "nonzero_fraction": 0.2767469618055556,
+          "scheme": "int2 + Huffman"
+        },
+        {
+          "cosine": 0.8350069489784447,
+          "rmse": 0.02757212788157007,
+          "bits_per_weight": 1.4583333333333333,
+          "ratio": 21.942857142857143,
+          "nonzero_fraction": 1.0,
+          "scheme": "int1"
+        },
+        {
+          "cosine": 0.8350069489784447,
+          "rmse": 0.02757212788157007,
+          "bits_per_weight": 1.458984375,
+          "ratio": 21.933065595716197,
+          "nonzero_fraction": 1.0,
+          "scheme": "int1 + Huffman"
+        },
+        {
+          "cosine": 0.9107114831018357,
+          "rmse": 0.022870742307518233,
+          "bits_per_weight": 1.8047834518422754,
+          "ratio": 17.730659025787965,
+          "nonzero_fraction": 0.7454481792717087,
+          "scheme": "ternary + Huffman (this repo)"
+        },
+        {
+          "cosine": 0.9957346240177668,
+          "rmse": 0.0044387211091753195,
+          "bits_per_weight": 3.9646627881922,
+          "ratio": 8.071304347826088,
+          "nonzero_fraction": 1.0,
+          "scheme": "codebook K=16 + Huffman (this repo)"
+        },
+        {
+          "cosine": 0.6029652537188029,
+          "rmse": 0.04210567896277732,
+          "bits_per_weight": 5.029947916666667,
+          "ratio": 6.361894900336526,
+          "nonzero_fraction": 0.10001627604166667,
+          "scheme": "sparse 90% (fp16 + int32)"
+        },
+        {
+          "cosine": 0.599251836467674,
+          "rmse": 0.032738334180675066,
+          "bits_per_weight": 7.5625,
+          "ratio": 4.231404958677686,
+          "nonzero_fraction": 1.0,
+          "scheme": "low-rank r=16"
+        }
+      ]
+    }
+  ]
+}

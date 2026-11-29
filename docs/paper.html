@@ -620,6 +620,71 @@
       appears exactly when the support is no longer the full sign pattern.
     </p>
 
+    <h3>5.10 Comparison with other quantisation levels and storage architectures</h3>
+    <p>
+      A ratio on its own says little, so Table 10 places this pipeline next to the
+      schemes it would replace, measured on the same weights with the same metric.
+      Fixed-width rows quantise symmetrically per output channel and store
+      <span class="math"><i>b</i></span> bits per weight; the Huffman rows entropy-code
+      the same levels with this repository's coder. The sparse row stores a 90%
+      unstructured mask as FP16 values plus int32 indices, the usual CSR-style pair.
+      The low-rank row stores the leading 16 singular triplets. Accounting is payload
+      only, so these ratios are slightly better than the archive ratios in Table 1.
+    </p>
+    <table>
+      <caption>
+        <strong>Table 10.</strong> Quantisation levels and storage architectures on the
+        same weights. Cosine is over encoded weights for the fixed-width and coded rows,
+        over all tensors for the sparse and low-rank rows; bits/weight includes scales,
+        indices, factors and verbatim tensors.
+      </caption>
+      <thead>
+        <tr><th>Scheme</th><th>Bits/weight</th><th>Ratio</th><th>Cosine M<sub>rand</sub></th><th>Cosine M<sub>train</sub></th></tr>
+      </thead>
+      <tbody>
+        <tr><td>FP32 (baseline)</td><td>32.11</td><td>1.00×</td><td>1.0000</td><td>1.0000</td></tr>
+        <tr><td>FP16</td><td>16.11</td><td>1.99×</td><td>1.0000</td><td>1.0000</td></tr>
+        <tr><td>int8</td><td>8.19</td><td>3.91×</td><td>1.0000</td><td>1.0000</td></tr>
+        <tr><td>int8 + Huffman</td><td>8.19</td><td>3.90×</td><td>1.0000</td><td>1.0000</td></tr>
+        <tr><td>int4</td><td>4.19</td><td>7.64×</td><td>0.9975</td><td>0.9950</td></tr>
+        <tr><td>int4 + Huffman</td><td>4.12</td><td>7.77×</td><td>0.9975</td><td>0.9950</td></tr>
+        <tr><td>int3</td><td>3.19</td><td>10.04×</td><td>0.9870</td><td>0.9738</td></tr>
+        <tr><td>int3 + Huffman</td><td>3.02</td><td>10.59×</td><td>0.9870</td><td>0.9738</td></tr>
+        <tr><td>int2</td><td>2.19</td><td>14.63×</td><td>0.9189</td><td>0.8033</td></tr>
+        <tr><td>int2 + Huffman</td><td>1.69</td><td>18.95×</td><td>0.9189</td><td>0.8033</td></tr>
+        <tr><td>int1 (sign)</td><td>1.19</td><td>26.95×</td><td>0.8664</td><td>0.8350</td></tr>
+        <tr><td>int1 + Huffman</td><td>1.19</td><td>26.95×</td><td>0.8664</td><td>0.8350</td></tr>
+        <tr class="highlight"><td>ternary, τ = 0.1 + Huffman (this repo)</td><td>1.63</td><td>19.68×</td><td>0.9070</td><td>0.9107</td></tr>
+        <tr class="highlight"><td>codebook K = 16 + Huffman (this repo)</td><td>3.99</td><td>8.02×</td><td>0.9980</td><td>0.9957</td></tr>
+        <tr><td>sparse 90% (FP16 + int32)</td><td>4.91</td><td>6.52×</td><td>0.5206</td><td>0.6030</td></tr>
+        <tr><td>low-rank, r = 16</td><td>2.61</td><td>12.26×</td><td>0.3664</td><td>0.5993</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Four things stand out. First, entropy coding pays where the level distribution
+      is concentrated: it takes int2 from 14.63× to 18.95× on M<sub>rand</sub> (+30%)
+      but changes int8 by −0.2%, because eight levels over roughly Gaussian weights are
+      close to uniform. Second, the ordering flips between models: uniform int2 holds
+      0.9189 on the random model but collapses to 0.8033 on the trained one, because a
+      single step size per channel cannot follow a distribution concentrated near zero;
+      ternary plus Huffman holds 0.9070 and 0.9107. Third, at the 1-bit point the plain
+      sign quantiser edges out this repository's ternary code at τ = 0 (26.95× at
+      0.8664 against 25.33× at 0.8663), so ternary earns its place through the threshold,
+      which trades ratio for fidelity, not through the code itself. Fourth, the codebook
+      beats uniform int4 on both axes (8.02× at 0.9980 against 7.64× at 0.9975): k-means
+      sharing plus a Huffman code is a better 4-bit scheme than uniform rounding, and
+      that is the one comparison this pipeline wins cleanly.
+    </p>
+    <p>
+      The two rows that lose are the ones the literature is loudest about. A 90% sparse
+      mask stored honestly — values and indices — costs 4.91 bits/weight and reaches
+      6.52× at cosine 0.52, which is the arithmetic behind Section 7.1: sparsity is a
+      parameter-count statement, not an archive ratio. Low-rank factors are worse on
+      random initialisation (12.26× at 0.37) because these matrices have no low-rank
+      structure to exploit; a trained transformer would behave differently, and the
+      trained row here (0.5993 at 4.23×) is only mildly better.
+    </p>
+
     <h2>6. The rate floor: why 50–200× is not reachable here</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
