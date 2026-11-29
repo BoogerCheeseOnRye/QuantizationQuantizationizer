@@ -376,3 +376,29 @@ def test_the_side_channel_section_quotes_the_probe():
     assert f"{best['bytes']:,}" in section
     assert f"{best['ratio']:.2f}×" in section
     assert f"{base['bytes']:,}" in section
+
+
+def test_the_transformer_section_quotes_the_probe():
+    """5.33 must carry the probe, including where it contradicts 5.31."""
+    import json
+
+    probe = json.loads((PAPER.parent / "data" / "transformer.json").read_text(encoding="utf-8"))
+    measured = {row["setting"]: row for row in probe["rows"]}
+    html = PAPER.read_text(encoding="utf-8")
+    section = html.split("5.33 A transformer, and a frontier that did not transfer")[1].split("<h2>")[0]
+
+    assert "6.59×" in section
+    assert f"{measured['codebook 16']['bits_per_char']:.4f}" in section
+    assert measured["codebook 16"]["delta_bits"] < 0.15, (
+        "the section calls the codebook the surviving mode; if the probe disagrees, rewrite it"
+    )
+
+    # The inversion: training under the quantiser must be worse than rounding on this task,
+    # because that is the claim the section makes and the reason it exists.
+    trained = measured["ternary, trained through the quantiser"]
+    rounded = measured["ternary 0.2"]
+    assert trained["delta_bits"] > rounded["delta_bits"]
+    assert f"{trained['bits_per_char']:.4f}" in section and f"{rounded['bits_per_char']:.4f}" in section
+
+    stack = measured["sparse 0.95, full stack"]
+    assert stack["ratio"] > 30 and stack["delta_bits"] > 3.5

@@ -118,6 +118,29 @@ What the table actually says:
   indices costs 4.91 bits/weight and reaches 6.52× — parameter-count sparsity and archive
   ratio are different quantities.
 
+## A transformer (§5.33)
+
+TinyShakespeare, character level, vocabulary 65, 2 layers × 96 wide, block 64, 242,496
+parameters, 4,000 AdamW steps at batch 32 on CPU (152 s). Baseline 2.4445 bits per character
+(perplexity 5.4) on the held-out tenth; character unigram 4.78 bits/char.
+Reproduce with `python scripts/transformer_task.py --steps 4000 --qat ternary sparse`.
+
+| Setting | Archive | Ratio | Bits/char | Δ | Cosine |
+|---|---|---|---|---|---|
+| uncompressed | 969,984 | 1.00× | 2.4445 | — | 1.00000 |
+| codebook 16 | 147,146 | 6.59× | 2.5437 | +0.0992 | 0.99409 |
+| ternary 0.2 | 77,578 | 12.50× | 4.3774 | +1.9328 | 0.88275 |
+| sparse 0.9 | 78,569 | 12.35× | 6.1140 | +3.6695 | 0.68440 |
+| sparse 0.95 | 61,033 | 15.89× | 6.5342 | +4.0897 | 0.56191 |
+| sparse 0.95, full stack | 29,728 | 32.63× | 6.5341 | +4.0896 | 0.56191 |
+| ternary 0.2, trained under the quantiser | 76,362 | 12.70× | 5.3166 | +2.8721 | — |
+| sparse 0.95, trained under the mask | 60,777 | 15.96× | 5.6859 | +3.2414 | — |
+
+Read it as: the codebook is the only mode that keeps a model (6.59×, +7.1% perplexity), and the
+§5.31 result **inverts** — training under the ternary quantiser is worse (5.32 bits/char) than
+rounding a dense model (4.38). Sparse 0.9 and 0.95 land above the 4.78-bit unigram. One model, one
+seed, 2.6M characters of training budget: see §5.33 for what this can and cannot separate.
+
 ### Where this stands against 2025–2026 work
 
 The paper is revised against the 2025–2026 literature (paper section 7). The short

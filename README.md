@@ -7,6 +7,24 @@ The Bat turns a PyTorch model into a self-contained `.thebat` archive, reports t
 dict. Every number below comes from bytes on disk, and `bat verify` checks the
 reconstruction against the original weights.
 
+**The short version, in plain English.** The Bat writes a trained PyTorch model to disk as small
+as it can, reads it back, and measures what the smaller file costs in accuracy:
+
+| What you want | Setting | Archive | Cost |
+|---|---|---|---|
+| Almost no accuracy lost | codebook, 16 entries, trained through it | 7.47× | **−0.06 points** |
+| The best balance | sparse 90%, mask trained | 20.45× | **−1.91 points** |
+| The smallest usable file | sparse 95%, mask trained, all container options | **51.94×** (7,838 B) | **−2.90 points** |
+| The same file, no training | sparse 95%, quantised after training | 30.28× | −79.39 points — a file, not a model |
+| A transformer (TinyShakespeare) | codebook 16 | 6.59× | **+0.099 bits/char** (2.44 → 2.54) |
+
+On a transformer only the codebook survives; ternary, sparse and both trained variants land at
+4.4–6.5 bits per character, worse than guessing character frequencies — §5.33.
+
+The ratio was never the hard part; whether the quantiser was allowed to shape the weights
+during training was. Everything is reproducible from `scripts/real_task.py` and the numbers
+are quoted from `docs/data/real_task.json` by the test suite.
+
 📄 **[Paper](docs/paper.html)** — *Four-Stage Weight Compression, Measured End to End* (v3):
 33 measured tables, the least-squares scale theorem, the rate floor behind the 50–200×
 question, and a real-task check.
@@ -94,6 +112,7 @@ Full CLI, format and library reference: [docs/mechanics.md](docs/mechanics.md).
 | MNIST classifier, ternary τ = 0.2 with QAT | 19.62× | **−2.03 accuracy points** | paper §5.31, Table 29 |
 | MNIST classifier, codebook 8 with QAT | 10.01× | **−0.23 points** (K = 16's accuracy in 25% fewer bytes) | paper §5.31, Table 29 |
 | MNIST classifier, sparse 0.95 with a trained mask, full stack | **51.94×** | **93.2% accuracy** (−2.90 points) | paper §5.31, Table 29 |
+| Char transformer, codebook 16 | 6.59× | +0.099 bits/char (+7.1% perplexity) | paper §5.33, Table 31 |
 
 The full survey — two models, 30 archives, the comparison against int8/int4/int2/low-rank, and
 the 2025–2026 literature cross-checks — is in [docs/measurements.md](docs/measurements.md).
@@ -178,17 +197,24 @@ and the sections they produced — is in [docs/history.md](docs/history.md).
 | Real task (MNIST) | codebook 16 at −0.21 points; drift ranks two codecs **backwards** by 43.6 points |
 | Quantisation-aware training | ternary 0.2 at −2.03 points instead of −21.22; codebook 8 reaches K = 16's accuracy at 40,653 B instead of 54,477 |
 | A trained mask | sparse 0.95 goes from 16.7% accuracy to **93.20%**, and to **51.94×** with the lossless stack — the 50× point at 2.90 points |
+| A transformer | 242k-parameter char model: codebook 16 keeps 6.59× at +0.099 bits/char; ternary, sparse and both trained variants are worse than a unigram |
 | Any-Rate coded bit-plane | the half-bit step lands above the chord, and still loses to Huffman + ternary at 1.5 bits |
 
 ### Still open
 
-1. **A ternary kernel.** Everything decompresses to FP32 before inference, so the archive is a
-   storage format, not an inference speedup. Decode is 2.1–2.4× faster than it was (§5.18) and
-   the symbols are still not usable in place.
-2. **A transformer.** Every accuracy number in both papers comes from a 101k-parameter MLP on
-   MNIST. Perplexity on a trained transformer is the number this literature wants and neither
-   paper has it — and §7 now names the result (Model Carving) that says structure learned during
-   training may beat anything imposed afterwards.
+1. **A ternary kernel.** Everything decompresses to FP32 before inference, so this is a storage
+   format, not an inference speedup. It is not blocked by a missing idea but by hardware and scope:
+   a kernel is measured in tokens per second, it must consume packed symbols in registers, and that
+   means CUDA (or AVX-512) plus a build toolchain this pure-Python package does not have. A CPU
+   bit-packed matmul is cheap to write and its honest result is a negative — unpacking costs more
+   than the multiply saves — so it measures the absence of a speedup, not a speedup.
+2. **Transformer scale and a fair constrained budget.** §5.33 is one 242k model, 4,000 steps, from
+   scratch. Four things would make it decisive, in order of cost: a 10× model (2.4M parameters,
+   ~25 min CPU) to see whether the codebook's 6.59× holds; a dense checkpoint *fine-tuned* under the
+   constraint instead of trained under it from scratch, which is how the 1.58-bit literature works
+   and would separate "transformers are less tolerant" from "we under-trained"; a codebook-QAT arm,
+   whose row is missing because only ternary and sparse were run; and three seeds everywhere, since
+   every number here is one seed.
 
 ## Documentation
 
@@ -204,7 +230,8 @@ and the sections they produced — is in [docs/history.md](docs/history.md).
 | [`docs/data/`](docs/data/) | The JSON behind every page, regenerated by `scripts/` |
 
 `python scripts/real_task.py --qat --qat-codebook 8 16 --qat-sparse 0.9 0.95` reproduces the
-task table.
+task table, and `python scripts/transformer_task.py --steps 4000 --qat ternary sparse` reproduces
+the transformer table in about eight minutes.
 
 Regenerate the dataset and every figure with `python scripts/make_report.py`. The pages work
 from `file://`; to serve them locally, `python -m http.server -d docs 3000`.
@@ -213,7 +240,8 @@ from `file://`; to serve them locally, `python -m http.server -d docs 3000`.
 
 1. **It is lossy.** Ternary at τ = 0.2 reaches cosine 0.907 and costs 21 accuracy points on
    MNIST; block pruning at 75% drops cosine to 0.458.
-2. **Ratios are 5–57×, not 50–200× at usable fidelity.** See the claim section above and §6.
+2. **Ratios are 6–52× at usable fidelity, not 50–200× on every model.** 51.94× is one MNIST
+   classifier with a trained mask; the same pipeline on a transformer tops out at 6.59× (§5.33).
 3. **Decode is Python-bound.** ~9M weights/second after §5.18's speedup, and the loop is
    inherently serial: fine for experiments, not for a runtime.
 4. **Memory savings only.** No ternary kernel, so decompress to FP32 before inference.
@@ -226,7 +254,7 @@ from `file://`; to serve them locally, `python -m http.server -d docs 3000`.
 ## Testing
 
 ```bash
-pytest tests/ -q          # 203 tests
+pytest tests/ -q          # 207 tests
 ```
 
 The suite covers the codec, the CLI, all three containers, every roadmap feature and the
@@ -256,6 +284,5 @@ MIT — see [LICENSE](LICENSE).
 
 ## Contributing
 
-Contributions welcome. The three open items above are the useful ones: a ternary kernel, a
-quantisation-aware training pass, and any accuracy number on a trained transformer that reports
-the task delta beside the ratio.
+Contributions welcome. The two open items above are the useful ones: a ternary kernel, and a
+transformer measurement at 10× the size or from a fine-tuned dense start, with seeds.

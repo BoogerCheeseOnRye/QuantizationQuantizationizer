@@ -180,6 +180,13 @@ and keeps only the open items.
   for the archive and **51.94× at 7,838 B** with the deflate container, coded values and fp16
   side channels stacked — the 50× point, on a real task, for 2.90 accuracy points. Paper §5.31
   and, for what that does to the ceiling argument, §6.
+
+- **A transformer, and the frontier that did not transfer** — §5.33, Table 31. TinyShakespeare,
+  2 layers × 96 wide, 242,496 parameters, 4,000 steps on CPU: baseline 2.4445 bits/char. Codebook
+  16 keeps **6.59× at +0.099 bits/char** (+7.1% perplexity); ternary 0.2 reaches 4.38 bits/char,
+  sparse 0.95 reaches 6.53 — worse than the 4.78-bit unigram — and 32.63× with the full stack.
+  Both trained arms fail: the ternary quantiser in the loop is *worse* than rounding (5.32 versus
+  4.38 bits/char), so the §5.31 finding inverts here, and the paper says so instead of burying it.
 - [x] **A coded bit-plane** — Any-Rate's half-bit construction, measured rather than cited
   (§5.32, after [Lee et al. 2026](https://arxiv.org/abs/2611.34402)). Snapping the low plane
   of each 8-weight block to an extended Hamming codeword lands **above the chord** between

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Four-Stage Weight Compression, Measured End to End — The Bat</title>
-  <meta name="description" content="A measured analysis of ternary quantisation, structured pruning, k-means weight sharing and Huffman coding, including the rate floor that caps this pipeline.">
+  <meta name="description" content="A measured analysis of ternary quantisation, structured pruning, k-means weight sharing and Huffman coding, the rate floor that caps post-training compression, and the training that gets past it.">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -44,12 +44,16 @@
         with zero relative gap. On a 526,080-parameter MLP we measure 25.33× at cosine
         0.866, 17.11× at 0.933, and 5.18–14.65× for k-means sharing at 0.968–0.9999.
         We then show why the pipeline cannot reach the 50–200× range that motivated
-        the project: assigning one Huffman code to every weight, including zeros, costs
-        at least one bit per weight, so the ratio is bounded by roughly
+        the project <em>when the model is compressed after training</em>: assigning one
+        Huffman code to every weight, including zeros, costs at least one bit per
+        weight, so the ratio is bounded by roughly
         <span class="math">32/(1+ρ)</span> ≈ 26× at the measured overhead
         <span class="math">ρ</span>. Reaching 100× under an ideal sparse-index code
         requires at least 95% sparsity, a regime in which we measure cosine 0.512
-        before any retraining. A closing section places the result against 2025–2026
+        before any retraining. That bound is a property of post-hoc compression, not
+        of the ratio: Section 5.31 trains the mask under the sparsity constraint and
+        archives a trained classifier at <strong>51.94× for 2.90 accuracy points</strong>,
+        inside the range the project was founded on. A closing section places the result against 2025–2026
         work and probes two of its claims on the artifact: compression order turns out
         to be nearly irrelevant here, because structured pruning and per-channel
         scaling act on the same groups, while the individual-weight editing that
@@ -2229,10 +2233,10 @@
       cheapest available check of §5.23, §5.26 and §5.30 together, and it passes.
     </p>
     <p>
-      What this still does not measure: a transformer; a second seed; and QAT for sparse mode,
-      where the structure being learned is a mask rather than a level. The post-training rows
-      remain the fair comparison for the format, because they are what a `.thebat` archive can
-      do to a checkpoint it did not train.
+      What this still does not measure: a second seed, and sparse QAT on any task but this one —
+      §5.33 runs both of those arms on a transformer and finds the opposite sign. The
+      post-training rows remain the fair comparison for the format, because they are what a
+      `.thebat` archive can do to a checkpoint it did not train.
     </p>
 
     <h3>5.32 A coded bit-plane, and what it does not beat</h3>
@@ -2309,6 +2313,66 @@
       format already serves multiple precisions — which this one does not.
     </p>
 
+    <h3>5.33 A transformer, and a frontier that did not transfer</h3>
+    <p>
+      Every accuracy number up to here comes from a 101k-parameter MLP on MNIST, and §8 has said
+      so since the first version. The standing objection is that a transformer is exactly where
+      this codec's assumptions are weakest: attention weights are not heavy-tailed around zero
+      the way a dense layer's are, LayerNorm gains are few and all positive, and the embedding
+      table is looked up rather than multiplied. So the test exists now. TinyShakespeare,
+      character level, vocabulary 65, a 2-layer 96-wide pre-norm transformer with block 64,
+      242,496 parameters, trained 4,000 AdamW steps at batch 32 on CPU for 152 seconds, then
+      scored on the held-out tenth at 2.4445 bits per character, a perplexity of 5.4. That is a
+      weak model — a well-trained character model reaches 1.6–1.8 — and
+      every number below should be read against a weak baseline.
+    </p>
+    <table>
+      <caption><strong>Table 31.</strong> A 242,496-parameter character transformer: archive,
+      ratio and held-out bits per character for each mode, quantised after training (rows 2–6)
+      and trained under the constraint instead (rows 7–8).</caption>
+      <thead>
+        <tr><th>Setting</th><th>Archive</th><th>Ratio</th><th>Bits/char</th><th>Δ</th><th>Cosine</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>uncompressed</td><td>969,984</td><td>1.00×</td><td>2.4445</td><td>—</td><td>1.00000</td></tr>
+        <tr class="highlight"><td>codebook 16</td><td>147,146</td><td>6.59×</td><td>2.5437</td><td>+0.0992</td><td>0.99409</td></tr>
+        <tr><td>ternary 0.2</td><td>77,578</td><td>12.50×</td><td>4.3774</td><td>+1.9328</td><td>0.88275</td></tr>
+        <tr><td>sparse 0.9</td><td>78,569</td><td>12.35×</td><td>6.1140</td><td>+3.6695</td><td>0.68440</td></tr>
+        <tr><td>sparse 0.95</td><td>61,033</td><td>15.89×</td><td>6.5342</td><td>+4.0897</td><td>0.56191</td></tr>
+        <tr><td>sparse 0.95, full stack</td><td>29,728</td><td>32.63×</td><td>6.5341</td><td>+4.0896</td><td>0.56191</td></tr>
+        <tr><td>ternary 0.2, trained</td><td>76,362</td><td>12.70×</td><td>5.3166</td><td>+2.8721</td><td>—</td></tr>
+        <tr><td>sparse 0.95, trained</td><td>60,777</td><td>15.96×</td><td>5.6859</td><td>+3.2414</td><td>—</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The codebook survives. Sixteen entries per tensor cost 0.0992 bits per character — a 7.1%
+      perplexity penalty — for 6.59×, and the cosine stays at 0.994. That is the same ordering as
+      the MLP: the mode that shares levels rather than deleting or collapsing them is the one
+      that keeps a model. Everything else dies harder here than there. Sparse 0.95 at 32.63×
+      reaches 6.53 bits per character, which is worse than the character unigram (4.78
+      bits/char): the compressed model has forgotten that English letters are not uniform, so the
+      archive is a file again, at a transformer's ratio.
+    </p>
+    <p>
+      The frontier of §5.31 does not transfer. There, training the mask turned 16.7% accuracy into
+      93.20%; here, training the mask improves sparse 0.95 by 0.85 bits and leaves it at 5.69,
+      still worse than the unigram. Worse, the ternary result inverts: the model trained under the
+      ternary quantiser scores 5.32 bits/char, while simply rounding the dense model's weights
+      scores 4.38. On this task, at this budget, imposing the constraint during training did more
+      damage than applying it afterwards — the opposite of the MNIST finding, and the first
+      measurement in this paper that contradicts §5.31 rather than extending it.
+    </p>
+    <p>
+      Two explanations fit and this probe cannot separate them. The first is that a transformer is
+      genuinely less tolerant: a 1.58-bit or 95%-sparse attention block has fewer redundant paths
+      to lose. The second is that the constrained run was under-trained — it got the same 4,000
+      steps as the dense model, while the work that makes 1.58-bit transformers viable trains on
+      hundreds of billions of tokens. Both predict exactly what was measured, so the honest
+      statement is the weak one: <em>at 242k parameters and 2.6M characters of budget, quantisation-
+      aware training does not rescue a transformer, and the 51.94× of §5.31 is not a transformer
+      result.</em> What a reader may take from it is the codebook row: 6.59× for a 7.1% perplexity
+      penalty is the setting this format can defend on an architecture it was not tuned for.
+    </p>
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -2342,7 +2406,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 31.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 32.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -2430,11 +2494,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 32).
+      rule and the same coder (Table 33).
     </p>
     <table>
       <caption>
-        <strong>Table 32.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 33.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -2481,12 +2545,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 33 edits
+      an edit is representable only if it crosses a rounding boundary. Table 34 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 33.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 34.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the
@@ -2562,9 +2626,10 @@
       <li>
         <strong>Synthetic models.</strong> The models in Sections 5.2–5.13 are
         stand-ins with four to six tensors. Section 5.14 adds a real trained network, and
-        it is there that the per-tensor container cost became visible; absolute numbers
-        on a ResNet or transformer would differ again. The rate-floor argument is
-        structural and does not depend on the model.
+        it is there that the per-tensor container cost became visible; §5.33 adds a
+        transformer, and the absolute numbers do differ — 6.59× at +0.099 bits per character
+        for the codebook, everything sparsity-based unusable. The rate-floor argument is
+        structural and does not depend on the model; the fidelity claims are not.
       </li>
       <li>
         <strong>Weight-space metrics only.</strong> Cosine similarity and RMSE are
@@ -2612,9 +2677,12 @@
       The Bat is a working, verifiable implementation of combined pruning, ternary
       quantisation, weight sharing and Huffman coding. Its codec is lossless with
       respect to its codes, and its analytic error model matches the decoded error
-      exactly. Its compression, however, is bounded near 25× by the decision to code
-      every weight as a symbol: the measured maximum is 25.33× at cosine 0.866, with
-      the best fidelity–rate compromise at 17.11× and cosine 0.933. The 50–200× range
+      exactly. Compressing a checkpoint after training, its ratio is bounded near 25×
+      by the decision to code every weight as a symbol: the measured maximum is 25.33×
+      at cosine 0.866, with the best fidelity–rate compromise at 17.11× and cosine
+      0.933. Training under the constraint removes the bound without touching the
+      codec: the same classifier archives at 51.94× for 2.90 accuracy points, and at
+      7.47× for 0.06 (§5.31). The 50–200× range
       in the project's original description would require sub-1-bit coding plus heavy
       sparsity, and at the sparsity that such coding implies this pipeline loses about
       half the model's signal before retraining. Three of the next steps named in the

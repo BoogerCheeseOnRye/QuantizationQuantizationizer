@@ -1,0 +1,73 @@
+{
+  "task": "TinyShakespeare char-level, 2 layers x 96 wide, block 64",
+  "parameters": 242496,
+  "fp32_bytes": 969984,
+  "steps": 4000,
+  "baseline_bits_per_char": 2.4445,
+  "rows": [
+    {
+      "setting": "uncompressed",
+      "archive_bytes": 969984,
+      "ratio": 1.0,
+      "bits_per_char": 2.4445,
+      "delta_bits": 0.0,
+      "cosine": 1.0
+    },
+    {
+      "setting": "codebook 16",
+      "archive_bytes": 147146,
+      "ratio": 6.59,
+      "bits_per_char": 2.5437,
+      "delta_bits": 0.0992,
+      "cosine": 0.99409
+    },
+    {
+      "setting": "ternary 0.2",
+      "archive_bytes": 77578,
+      "ratio": 12.5,
+      "bits_per_char": 4.3774,
+      "delta_bits": 1.9328,
+      "cosine": 0.88275
+    },
+    {
+      "setting": "sparse 0.9",
+      "archive_bytes": 78569,
+      "ratio": 12.35,
+      "bits_per_char": 6.114,
+      "delta_bits": 3.6695,
+      "cosine": 0.6844
+    },
+    {
+      "setting": "sparse 0.95",
+      "archive_bytes": 61033,
+      "ratio": 15.89,
+      "bits_per_char": 6.5342,
+      "delta_bits": 4.0897,
+      "cosine": 0.56191
+    },
+    {
+      "setting": "sparse 0.95, full stack",
+      "archive_bytes": 29728,
+      "ratio": 32.63,
+      "bits_per_char": 6.5341,
+      "delta_bits": 4.0896,
+      "cosine": 0.56191
+    },
+    {
+      "setting": "ternary, trained through the quantiser",
+      "archive_bytes": 76362,
+      "ratio": 12.7,
+      "bits_per_char": 5.3166,
+      "delta_bits": 2.8721,
+      "cosine": null
+    },
+    {
+      "setting": "sparse, trained through the quantiser",
+      "archive_bytes": 60777,
+      "ratio": 15.96,
+      "bits_per_char": 5.6859,
+      "delta_bits": 3.2414,
+      "cosine": null
+    }
+  ]
+}
