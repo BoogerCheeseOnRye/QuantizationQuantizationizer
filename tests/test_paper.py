@@ -52,3 +52,23 @@ def test_every_table_row_has_a_cell_for_every_column():
                 int(n) - 1 for n in re.findall(r'rowspan="(\d+)"', row)
                 if int(n) - 1 > 0
             ]
+
+
+def test_the_paper_carries_a_version_stamp_and_a_changelog():
+    """Revisions are added in place, so the stamp and the changelog must both exist."""
+    html = PAPER.read_text(encoding="utf-8")
+    assert re.search(r"Preprint · not peer reviewed · v\d+", html)
+    assert "<h2>Changes in this version</h2>" in html
+    section = html.split("<h2>Changes in this version</h2>")[1].split("</section>")[0]
+    bullets = re.findall(r"<li>", section)
+    assert len(bullets) >= 6, f"changelog only lists {len(bullets)} changes"
+
+
+def test_readme_documents_every_revision():
+    """The README's version history has to name the revisions the paper claims."""
+    readme = (PAPER.parents[1] / "README.md").read_text(encoding="utf-8")
+    assert "## Version history" in readme
+    for revision in ("**v1**", "**v2**", "**v3**"):
+        assert revision in readme, revision
+    stamp = re.search(r"Preprint · not peer reviewed · v(\d+)", PAPER.read_text(encoding="utf-8"))
+    assert f"**v{stamp.group(1)}**" in readme

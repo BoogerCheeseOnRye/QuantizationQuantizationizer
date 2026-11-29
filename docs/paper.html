@@ -80,11 +80,15 @@
     <section class="changes">
       <h2>Changes in this version</h2>
       <p>
-        This is the third revision. The first reported the codec and the rate floor; the
-        second added sparse coding, least-squares scales and delta patches. Everything
-        below is new in this revision, and every earlier table is unchanged byte for
-        byte — the options behind them are opt-in precisely so that published numbers
-        stay valid.
+        This is the third revision of the preprint. <strong>v1</strong> reported the
+        codec end to end, the analytic error model and the rate floor (§3–§6, plus the
+        literature probes). <strong>v2</strong> added the real-model benchmark, the packed
+        container, per-layer threshold allocation, the recovery stage, sparse-index
+        coding, least-squares scales and delta patches (§5.11–§5.17). Everything below is
+        new in <strong>v3</strong>, and every earlier table is unchanged byte for byte —
+        the options behind them are opt-in precisely so that published numbers stay
+        valid. Revision numbers here are revisions of this document; the archive format
+        has its own version field, which is 2 and independent of them.
       </p>
       <ul>
         <li><strong>Decode speed</strong> (§5.18): 2.1–2.4× faster, bit-identical to the
@@ -100,6 +104,9 @@
           (§5.25) that showed the drift metric is scale-dominated and gameable.</li>
         <li><strong>Value-stream coding</strong> (§5.26): 50.2× at 95% sparsity, and the
           correction of §5.23's prediction that the format fix would also be faster.</li>
+        <li><strong>A second distortion axis</strong> (§5.27): the score recomputed on
+          scale-invariant shape drift, which moves the sparse rows by 7× and leaves the
+          rest unchanged.</li>
       </ul>
     </section>
 

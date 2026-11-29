@@ -14,6 +14,29 @@ scale theorem, and the rate floor behind the 50–200× question.
 archives. Both pages are published from `docs/` by GitHub Actions; if the site
 404s, enable Pages under *Settings → Pages → Source: GitHub Actions*.
 
+## Version history
+
+The paper is a living preprint, revised in place rather than forked, so the numbers in it
+keep matching the code. Revisions add sections and leave earlier tables byte for byte
+unchanged; the options behind every new section are opt-in for exactly that reason.
+
+| Revision | What it added | Headline number |
+|---|---|---|
+| **v1** — codec and rate floor | End-to-end codec, analytic error model, Propositions 1–2, the 30-archive survey, the rate-floor argument, two probes of 2026 claims (§3–§7) | 25.33× at cosine 0.866 |
+| **v2** — the roadmap | Real-model benchmark, packed container, per-layer thresholds (measured, not adopted), recovery stage, sparse-index coding, least-squares scales, delta patches (§5.11–§5.17) | 71.21× at cosine 0.172; 95% of task damage recovered for 0 bytes |
+| **v3** — cost, scoring, fidelity | Decode speed, random access, Weissman and W<sub>D</sub> scores, the three containers, activation steering, the accuracy benchmark, value-stream coding, the scale-invariant axis; retitled (§5.18–§5.27) | 50.2× at 95% sparsity; 2.4× faster decode; drift shown gameable |
+
+[`docs/paper.html`](docs/paper.html) carries the authoritative per-version changelog
+("Changes in this version") and a `v3` stamp in its header. The archive format is
+versioned separately (`version: 2` in every `.thebat`) and has not changed across any of
+these revisions.
+
+Commits, if you want to see the sequence: [`c3c02ab`](https://github.com/BoogerCheeseOnRye/QuantizationQuantizationizer/commit/c3c02ab)
+added the paper (v1), [`1e36f82`](https://github.com/BoogerCheeseOnRye/QuantizationQuantizationizer/commit/1e36f82)
+through [`40b449c`](https://github.com/BoogerCheeseOnRye/QuantizationQuantizationizer/commit/40b449c)
+are v2, and [`b79a02f`](https://github.com/BoogerCheeseOnRye/QuantizationQuantizationizer/commit/b79a02f)
+onwards are v3.
+
 ## Did it deliver? The claim, and what this actually does
 
 The repository opened with a claim. It is quoted here verbatim, because everything
@@ -648,7 +671,7 @@ covered by tests.
 ## Testing
 
 ```bash
-pytest tests/ -q          # 189 tests
+pytest tests/ -q          # 191 tests
 ```
 
 Coverage includes:
