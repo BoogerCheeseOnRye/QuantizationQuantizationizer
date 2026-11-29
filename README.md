@@ -313,7 +313,19 @@ The paper named three next steps. All three are implemented and measured by
   default; per-layer rate–distortion optimisation is unimplemented.
 - [ ] **Random access.** Huffman codes are per layer and not seekable. The patch
   sidecar avoids rewrites, but the decoder still reads whole layers.
-- [ ] **Real-model benchmarks.** Both models are synthetic; no perplexity is claimed.
+- [x] **Real trained weights.** `scripts/real_model.py` runs the codec over two
+  checkpoints of a 405k-parameter trained GNN (225 tensors) from
+  [mandala-gnn](https://github.com/BoogerCheeseOnRye/mandala-gnn). It reaches only
+  **6.09–6.69×**, because 48–57% of the archive is `torch.save` framing at ~290 bytes
+  per tensor object — visible only on a model with many small tensors. At matched
+  weight RMSE, random noise moves the model's output 1.4–2.7× *less* than the ternary
+  code does, so the error is structured, not benign noise.
+- [ ] **Packed container.** Write the payload as one stream instead of a pickle of
+  tensor objects. Measured target: 266,133 → ~140,000 bytes on the GNN above, 6.09× →
+  ~11.6×, with no change to the coder.
+- [ ] **Faster decoding.** The Huffman decoder is a Python loop (~3M weights/s) and
+  there is no ternary kernel, so the archive must be expanded to float32 before
+  inference. Nothing here speeds up inference.
 
 ## Documentation
 
@@ -466,22 +478,11 @@ syntax errors, smoke-tests the demo/CLI, and builds the Docker image.
    not for a runtime.
 4. **Memory savings only.** There is no ternary kernel, so decompress to FP32
    before inference.
-5. **Container overhead.** Small models lose a fifth of their archive to PyTorch
-   serialization metadata.
+5. **Container overhead.** Small models lose about half their archive to PyTorch
+   serialization metadata — 48–57% on a 225-tensor network (paper §5.14), roughly
+   290 bytes per tensor object.
 6. **No architecture awareness.** Every floating-point tensor with ≥ 2 dims and
    ≥ 64 elements is encoded the same way, embeddings and conv weights included.
-
-## Roadmap
-
-- [x] Real archive format with measured sizes
-- [x] `decompress` / `verify` CLI and round-trip tests
-- [x] Signed k-means and canonical Huffman coding
-- [x] Paper, measured dashboard and Pages deployment
-- [ ] Sparse-index coding (entropy-code the mask, not every zero) — the change
-      that breaks the 1 bit/weight floor
-- [ ] Least-squares scales (up to 9.8% RMSE free, see paper §5.8)
-- [ ] Quantization-aware training / fine-tuning recipe
-- [ ] Vectorised decoder and ONNX export
 
 ## Citation
 
@@ -504,6 +505,8 @@ MIT — see [LICENSE](LICENSE).
 
 ## Contributing
 
-Contributions welcome: sparse-index coding, faster decoding, adaptive per-layer
-settings, and benchmark results on real trained models (with the accuracy delta
-reported alongside any ratio).
+Contributions welcome. The open items in the roadmap above are the useful ones;
+in particular a packed container (see paper §5.14 for the measured target), a
+recovery stage that attacks the structured part of the error, adaptive per-layer
+settings, and any benchmark on real trained weights that reports the accuracy
+delta alongside the ratio.
