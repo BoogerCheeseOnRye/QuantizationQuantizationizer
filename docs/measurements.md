@@ -364,15 +364,32 @@ after three epochs, zip container as in §5.31. The conv layers hold 2.39% of th
 | codebook 16, trained through the quantiser | 31,667 | 6.59× | 97.67% | −0.45 |
 | sparse 0.95, trained through the quantiser | 12,007 | 17.37× | 90.19% | −7.93 |
 
-The codebook frontier transfers (−0.35 points, against −0.21 on the MLP), trained ternary does
-better here than on the MLP (−1.21 against −2.03), and the 51.94× sparse result does not follow
-the model down in size: trained 0.95 keeps 90.19% at 17.37×. Under K = 16 the per-layer report
-prices conv1 at 12.889 bits/weight and fc1 at 3.901 — a 16-entry fp32 codebook is 7.1 bits/weight
-at 72 weights before the first index, plus 0.44 bits/weight for the per-channel scale.
+Three seeds, 3 epochs each, same architecture and data order:
 
-Measured by `python scripts/conv_task.py`, which writes
-[`docs/data/conv_task.json`](docs/data/conv_task.json). One seed, three epochs, one
-architecture.
+| Seed | Baseline | Ternary 0.2, post-training | Codebook 16 | Trained ternary | Trained sparse 0.95 |
+|---|---|---|---|---|---|
+| 0 | 98.12% | −24.92 (15.17×) | −0.35 (6.59×) | −1.21 (14.69×) | −7.93 (17.37×) |
+| 1 | 97.80% | −24.99 (14.89×) | −0.41 (6.64×) | −1.44 (15.10×) | −4.82 (17.46×) |
+| 2 | 97.85% | −11.53 (14.69×) | −0.08 (6.56×) | −0.98 (14.96×) | −4.77 (17.10×) |
+| mean | 97.92% | **−20.48** (14.92×) | **−0.28** (6.60×) | **−1.21** (14.92×) | **−5.84** (17.31×) |
+
+The codebook frontier transfers (−0.28 mean, span 0.33, against −0.18 on the MLP's three
+seeds), trained ternary does better here than on the MLP (−1.21 mean against −2.34), and the
+51.94× sparse result does not follow the model down in size: trained 0.95 averages −5.84 points
+at 17.31×. Seed 0's −7.93 was the worst of the three draws, so the single-seed sentence this
+section first carried overstated the loss; the mean is what stands. The post-training ternary arm
+has an even wider spread — 73.20%, 72.81%, 86.32%, a 13.5-point span for −20.48 mean at 14.92× —
+against the MLP's −12.87 mean (span 15.6) at 19.89×, so on this geometry the same quantiser costs
+about eight more points and the comparison is only meaningful between means.
+
+Under K = 16 the per-layer report prices conv1 at 12.889 bits/weight and fc1 at 3.901 — a
+16-entry fp32 codebook is 7.1 bits/weight at 72 weights before the first index, plus 0.44
+bits/weight for the per-channel scale. Pooling the four per-tensor tables into one shared table
+(in normalised space, with four added fp32 scales) saves at most 1,408 bits = 176 B, 0.56% of
+the archive: the mechanism is real, the quantity is not.
+
+Measured by `python scripts/conv_task.py` at `--seed 0`, `--seed 1` and `--seed 2`, which write
+[`docs/data/conv_task.json`](docs/data/conv_task.json) and its `_s1`/`_s2` twins.
 
 ## Prefix vs arithmetic coding (§5.47)
 

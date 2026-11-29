@@ -284,11 +284,13 @@ and keeps only the open items.
   channels of 3×3, 52,138 parameters, 98.12% after three epochs. Codebook 16 keeps 97.77% at
   6.59× (−0.35 points) and K = 8 keeps 97.43% at 8.67×; post-training ternary 0.2 keeps 73.20%
   (−24.92) at 15.17× where the MLP kept 74.88% at 19.74×. The trained ternary arm is the best in
-  the paper — −1.21 points at 14.69× — and the sparse headline does not follow: trained 0.95
-  reaches 90.19% at 17.37× (−7.93), and the post-training full stack is 38.51× at 11.00%, a file.
-  The mechanism is per-tensor overhead: under K = 16 conv1's 72 weights cost 12.889 bits each
-  against fc1's 3.901, because a 16-entry fp32 codebook is 7.1 bits/weight at 72 weights before
-  the first index, which is why §5.28's shared codebook matters here.
+  the paper — −1.21 points at 14.92× over three seeds — and the sparse headline does not follow:
+  trained 0.95 reaches 92.42% mean at 17.31× (−5.84, span 3.16), and the post-training full stack
+  is 38.51× at 11.00%, a file. The first seed's −7.93 was the worst of three, the same trap §5.36
+  documented, and the section now quotes the mean and the range. The mechanism is per-tensor
+  overhead: under K = 16 conv1's 72 weights cost 12.889 bits each against fc1's 3.901, because a
+  16-entry fp32 codebook is 7.1 bits/weight at 72 weights before the first index; pooling the four
+  tables could save at most 176 B, 0.56% of the archive, so that stays a reference to §5.28.
 
 - **The prefix-code tax** — §5.47, Table 46. Section 6 charges every weight one bit because it is a
   Huffman symbol; reading the symbol streams back out of the archives prices how much of that is

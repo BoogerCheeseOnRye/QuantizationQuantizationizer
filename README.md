@@ -23,7 +23,7 @@ The ratio was never the hard part; whether the quantiser was allowed to shape th
 training was. Every number is reproduced by a script under `scripts/`.
 
 📄 **[Paper](docs/paper.html)** — *Four-Stage Weight Compression, Measured End to End* (v3):
-49 measured tables, the least-squares scale theorem, the rate floor behind the 50–200×
+50 measured tables, the least-squares scale theorem, the rate floor behind the 50–200×
 question, and real-task checks on an MLP and two transformers.
 📐 **[Companion paper](docs/fidelity.html)** — *What Compression Fidelity Metrics Hide* (v1):
 why output drift is scale-dominated and gameable, and what to report instead.
@@ -122,7 +122,7 @@ Full CLI, format and library reference: [docs/mechanics.md](docs/mechanics.md).
 | Migration, paired | -0.23 points | four supports, same data order: **a null result**; §5.41's 2.51 points withdrawn | paper §5.43, Table 42 |
 | Per-channel ternary threshold, three seeds | 0.13–0.65 bits/char better | the cut was per layer, not per channel; fixing it helps on every seed and is still **0.57–0.81 bits worse than rounding** | paper §5.45, Table 44 |
 | Float-free forward pass, ternary MLP | 19.56× (20,813 B) | **0 of 10,000 decisions** changed by integer arithmetic; 9 against float32 | paper §5.46, Table 45 |
-| A conv net | 6.59× | **−0.35 points** (97.77%); kernels cost 12.9 bits/weight against 3.9 for the dense layer, and the 51.94× sparse headline does not follow | paper §5.48, Table 47 |
+| A conv net, three seeds | 6.60× | **−0.28 points** mean (span 0.33); trained ternary −1.21 is the paper's best; trained sparse costs 5.84 and the 51.94× headline does not follow | paper §5.48, Tables 47–48 |
 | Prefix vs arithmetic coding | 18.36× → **20.28×** | a static rANS on the same symbol streams saves 3.9–9.5% at usable fidelity and 82% at τ = 0.95 (cosine 0.62); shipped as `--entropy rans`, archive version 3 | paper §5.47, Table 46 |
 
 The full survey — two models, 30 archives, the comparison against int8/int4/int2/low-rank, and
@@ -218,7 +218,7 @@ recorded as such.** The paragraph form, with caveats and retractions, is in [doc
 | The index bill | unsorted addresses cost 9.52 bits, sorted 2.41 (archive 1.93× smaller); the paper's own coder already sorts, at 4.26 bits a position |
 | Any-Rate coded bit-plane | the half-bit step lands above the chord, and still loses to Huffman + ternary at 1.5 bits |
 | The prefix-code tax | Huffman charges 1.00–1.66 bits/weight where the symbols' entropy is 0.02–1.58; rANS recovers 3.9–9.5% at usable fidelity and reaches 148× at τ = 0.95, where the model is gone |
-| A conv net | codebook 16 holds 97.77% at 6.59× (−0.35); trained ternary −1.21 at 14.69× is the best in the paper; trained sparse 90.19% at 17.37×, so the 51.94× headline does not transfer |
+| A conv net | codebook 16 −0.28 points mean over three seeds (span 0.33); trained ternary −1.21 at 14.92× is the best in the paper; trained sparse −5.84 at 17.31×, so the 51.94× headline does not transfer |
 
 ### Still open
 

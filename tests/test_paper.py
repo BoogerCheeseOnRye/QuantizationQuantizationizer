@@ -794,28 +794,48 @@ def test_the_conv_section_quotes_its_runs():
     """5.48 claims the frontier transfers to 4-D kernels and the sparse headline does not."""
     import json
 
-    payload = json.loads((PAPER.parent / "data" / "conv_task.json").read_text(encoding="utf-8"))
-    rows = {row["setting"]: row for row in payload["rows"]}
-    assert payload["baseline_accuracy"] > 97.0
-    assert payload["conv_share_percent"] < 5.0, "the section says the archive is mostly linear"
+    def load(name):
+        return json.loads((PAPER.parent / "data" / name).read_text(encoding="utf-8"))
 
-    codebook = rows["codebook 16"]
-    assert codebook["delta_points"] > -1.0, "5.48 says the codebook transfers"
-    trained = rows["ternary, trained through the quantiser"]
-    assert trained["accuracy"] - rows["ternary 0.2"]["accuracy"] > 15.0, (
-        "the section's point is that the trained arm is the one that works"
-    )
-    assert rows["sparse 0.95"]["accuracy"] < 20.0, "post-training sparse is a file here"
-    assert rows["sparse 0.95, trained through the quantiser"]["accuracy"] < 93.0, (
-        "5.48 says the 51.94× MLP result does not transfer"
-    )
+    payloads = [load("conv_task.json"), load("conv_task_s1.json"), load("conv_task_s2.json")]
+    assert [payloads[0]["seed"], payloads[1]["seed"], payloads[2]["seed"]] == [0, 1, 2]
+    assert payloads[0]["conv_share_percent"] < 5.0, "the section says the archive is mostly linear"
 
-    layers = payload["per_layer_codebook"]
+    def delta(payload, setting):
+        return {row["setting"]: row for row in payload["rows"]}[setting]["delta_points"]
+
+    codebook = [delta(p, "codebook 16") for p in payloads]
+    assert max(codebook) < 0.0, "the codebook must cost accuracy on every seed"
+    assert min(codebook) > -1.0, "5.48 says the codebook transfers"
+
+    trained = [delta(p, "ternary, trained through the quantiser") for p in payloads]
+    post = [delta(p, "ternary 0.2") for p in payloads]
+    assert all(t - p > 8.0 for t, p in zip(trained, post)), (
+        "the section's point is that the trained arm is the one that works; seed 2's post-training "
+        "arm was 14 points better than the other two, so the bound is the mean, not the worst seed"
+    )
+    assert min(trained) > -2.0, "the conv net's trained ternary is the paper's best arm"
+
+    sparse = [delta(p, "sparse 0.95, trained through the quantiser") for p in payloads]
+    mean_sparse = sum(sparse) / len(sparse)
+    assert mean_sparse < -4.0, "5.48 says the sparse result does not transfer"
+    assert max(sparse) - min(sparse) > 2.0, (
+        "the correction: one draw overstated the loss, so the section quotes a mean and a span"
+    )
+    assert min(sparse) > -10.0, "a single seed this bad would mean the correction is wrong"
+
+    layers = payloads[0]["per_layer_codebook"]
     assert layers["conv1.weight"]["bits_per_weight"] > 3 * layers["fc1.weight"]["bits_per_weight"]
+
+    def minus(value):
+        return f"\u2212{abs(value):.2f}"
 
     html = PAPER.read_text(encoding="utf-8")
     section = html.split("5.48 A conv net")[1].split("<h2>")[0]
-    assert f"{codebook['accuracy']:.2f}%" in section
-    assert f"−{abs(trained['delta_points']):.2f}" in section
-    assert f"{layers['conv1.weight']['bits_per_weight']:.3f}" in section
-    assert "Table 47" in section
+    assert minus(mean_sparse) in section
+    mean_post = sum(post) / len(post)
+    assert minus(mean_post) in section, "the post-training arm is quoted as a mean too"
+    assert minus(sum(codebook) / len(codebook)) in section
+    assert minus(sum(trained) / len(trained)) in section
+    assert "worst one" in section, "the section must carry the single-seed correction"
+    assert "Table 47" in section and "Table 48" in section
