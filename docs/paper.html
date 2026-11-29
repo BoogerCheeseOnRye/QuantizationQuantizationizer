@@ -1565,6 +1565,60 @@
       the thing users care about.
     </p>
 
+    <h3>5.26 Coding the sparse value stream itself</h3>
+    <p>
+      Section 5.22 left one item open on purpose: the sparse archive stores its surviving
+      weights as <strong>8-bit codes</strong> in a raw byte array, and those codes are not
+      equiprobable. The survivors are the largest-magnitude weights, so their codes sit
+      near the ends of the range, and the measured order-0 entropy is <strong>3.78 bits at
+      95% sparsity</strong> — the archive was spending eight bits to carry under four. The
+      <code>deflate</code> container recovered some of that by accident; this recovers it
+      by design, behind <code>--code-values</code> (off by default, so every published
+      size stays valid).
+    </p>
+    <p>
+      One detail is worth recording because it decided the design. A Huffman table costs
+      256 bytes, so coding each layer separately <em>made small archives bigger</em>: on a
+      6,144-weight model the per-layer table outweighed the saving entirely. The shipped
+      version builds <strong>one table for the whole archive</strong> from the pooled value
+      distribution, and a gate that leaves the stream raw when coding would not pay — that
+      gate is tested, and that small model comes out byte-identical to the plain archive.
+    </p>
+    <table>
+      <caption>
+        <strong>Table 23.</strong> Sparse archives with the value stream raw and
+        Huffman-coded, in both containers, on the 526k MLP. Sizes are byte-exact and
+        deterministic; decode is the median of interleaved A/B runs, whose ratio was
+        1.24–1.39× across three sessions while absolute milliseconds moved 2× with load.
+      </caption>
+      <thead>
+        <tr><th>Sparsity</th><th>Values</th><th>Entropy</th><th>zip raw</th><th>zip coded</th><th>deflate raw</th><th>deflate coded</th><th>vs deflate</th><th>Decode</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>0.90</td><td>52,428</td><td>4.72</td><td>102,320</td><td>81,901</td><td>81,181</td><td>72,905</td><td>-10.2%</td><td>1.39×</td></tr>
+        <tr class="highlight"><td>0.95</td><td>26,215</td><td>3.78</td><td>64,112</td><td>51,117</td><td>46,900</td><td>41,887</td><td>-10.7%</td><td>1.37×</td></tr>
+        <tr><td>0.99</td><td>5,243</td><td>1.97</td><td>29,552</td><td>26,285</td><td>17,842</td><td>16,826</td><td>-5.7%</td><td>1.26×</td></tr>
+      </tbody>
+    </table>
+    <p>
+      At 95% sparsity the archive goes from 64,112 bytes to <strong>51,117</strong> in the
+      zip container (−20.3%) and from 46,900 to <strong>41,887</strong> in the deflate one
+      (−10.7%). That is <strong>50.2×</strong> against float32 — the first sparse
+      configuration in this paper past 50×, and 34.7% below the plain zip archive the
+      earlier tables report.
+    </p>
+    <p>
+      <strong>And it contradicts what Section 5.23 predicted.</strong> That section said
+      coding the fields directly "would beat a generic deflate pass on both size and decode
+      time" — Section 5.26 measures that and finds it half right: smaller, but slower. It wins on size and <em>loses on speed</em>: decode is 1.3× slower at every
+      sparsity, because the value stream is now a second Huffman stream to walk, and a
+      Huffman decode here is a serial Python-level loop — exactly the cost the fast paths
+      of Section 5.18 were built to avoid. Deflate, by contrast, decompresses to the same
+      bytes and costs the decoder nothing. So the honest summary is a trade: 10.7% smaller
+      for 30% slower decode, against a container that gives 4% for free. The prediction was
+      one third right, and the wrong part is now measured rather than asserted.
+    </p>
+
     <h2>6. The rate floor: why 50–200× is not reachable here</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -1598,7 +1652,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 23.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 24.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -1673,11 +1727,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 24).
+      rule and the same coder (Table 25).
     </p>
     <table>
       <caption>
-        <strong>Table 24.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 25.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -1724,12 +1778,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 25 edits
+      an edit is representable only if it crosses a rounding boundary. Table 26 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 25.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 26.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

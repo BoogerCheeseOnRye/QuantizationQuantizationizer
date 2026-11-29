@@ -414,6 +414,13 @@ The paper named three next steps. All three are implemented and measured by
   it *lowers* cosine by 0.6–2.0%; pointed at cosine instead it buys ≤0.01% and costs up
   to 8.6% RMSE on the random MLP. The global threshold is already near the per-tensor
   optimum, and the search costs 45–80× the encode time (paper §5.16).
+- [x] **Coding the sparse value stream.** The 8-bit codes carried 3.78 bits of entropy
+  at 95% sparsity. `--code-values` Huffman-codes them with one shared table per archive:
+  **64,112 → 51,117 B** (zip) and **46,900 → 41,887 B** (deflate), i.e. **50.2×** — the
+  first sparse setting past 50×. Two design facts came out of it: a per-layer table makes
+  small archives *bigger* (256 B each), so the table is shared and a gate leaves the
+  stream raw when coding would not pay; and decode is **1.3× slower**, so the §5.23
+  prediction that this would also be faster was wrong. Paper §5.26.
 - [x] **Downstream accuracy, on a synthetic benchmark.** §5.25 trains a 10-class MLP to
   1.000 test accuracy and measures what compression and each correction cost. Three
   findings: raw drift is **scale-dominated** (τ = 0.2 keeps 90.5% accuracy at drift 0.950
@@ -474,11 +481,13 @@ The paper named three next steps. All three are implemented and measured by
 
 ### Still open (and measured, not guessed)
 
-1. **Entropy-code the uncoded fields.** Sparse `values` (44% compressible), `scale`
-   vectors and passthrough tensors (18–31%). The `deflate` container now banks most of
-   this (20% on sparse, 4% on ternary, §5.23), but coding the fields directly would beat
-   a generic deflate pass on both size and decode time, and would change the packed
-   numbers rather than sit beside them.
+1. **Entropy-code the uncoded `scale`/passthrough side channels.** The sparse `values`
+   stream is done (§5.26: 8 bits → 3.78 bits, −10.7% under the deflate container, 50.2× at
+   95% sparsity) and it cost 1.3× decode time, which settles the earlier prediction that
+   the format fix would be faster as well as smaller — it is not. The remaining
+   uncoded fields are the float32 scales and passthrough tensors (18–31% compressible in
+   §5.22); the same trade applies, so they are only worth doing if decode time can spare
+   it.
 2. **An order-1 or LZ stage over the coded stream**, worth the remaining ~2.4% that LZ
    finds on data Huffman already coded.
 3. **A ternary kernel.** Everything here decompresses to FP32 before inference, so the
@@ -628,7 +637,7 @@ covered by tests.
 ## Testing
 
 ```bash
-pytest tests/ -q          # 175 tests
+pytest tests/ -q          # 184 tests
 ```
 
 Coverage includes:
@@ -670,6 +679,10 @@ Coverage includes:
 - deflate container: round-trips equal to the packed artifact, is never larger than
   packed for any mode, saves and loads by magic-byte sniffing, is byte-deterministic, and
   rejects tampered or truncated streams
+- sparse value coding: default archives keep the raw stream in its original field order,
+  coded layers decode identically, one table is shared per archive, a small model stays
+  byte-identical when coding would cost more, all three containers round-trip, and the
+  option is a no-op in other modes
 - steering: activation hooks do not leak between calls, a zero offset is a no-op, the
   mean-shift vector equals the mean activation difference, a fitted offset cuts held-out
   drift by more than 10%, a custom loss changes what the fit optimises, the best

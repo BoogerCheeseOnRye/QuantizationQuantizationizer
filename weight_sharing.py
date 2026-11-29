@@ -645,13 +645,10 @@ class SparseIndexCoder:
         # Codes are integers in [-127, 127] at 8 bits; shift them into bytes.
         stored = (codes.reshape(-1)[indices] + 128).clamp(0, 255).to(torch.uint8)
 
-        payload_bits = (
-            keep * self.value_bits
-            + int(nbits)
-            + len(coder.lengths) * 8
-            + int(scale.numel()) * BITS_PER_FP32
-        )
-        return {
+        # The value stream is stored raw here. ModelCompressor optionally Huffman-codes
+        # it once per archive, from a table shared by every sparse layer: a per-layer
+        # table costs 256 bytes, which swallows the gain on small tensors.
+        layer = {
             "scale": scale.to(torch.float32),
             "values": stored,
             "data": torch.from_numpy(np.asarray(data).copy()),
@@ -660,8 +657,14 @@ class SparseIndexCoder:
             "position_symbols": int(symbols.size),
             "nnz": keep,
             "channels": int(scale.numel()),
-            "payload_bits": int(payload_bits),
         }
+        layer["payload_bits"] = int(
+            keep * self.value_bits
+            + int(nbits)
+            + len(coder.lengths) * 8
+            + int(scale.numel()) * BITS_PER_FP32
+        )
+        return layer
 
     def decode_layer(self, layer: Dict[str, object]) -> torch.Tensor:
         """Rebuild the dense tensor from positions and values."""
@@ -689,7 +692,14 @@ class SparseIndexCoder:
         scale = torch.as_tensor(layer["scale"], dtype=torch.float32)
         channels = max(int(scale.numel()), 1)
         rest = max(numel // channels, 1)
-        codes = torch.as_tensor(layer["values"], dtype=torch.int64) - 128
+        if "value_data" in layer:
+            value_coder = HuffmanCoder(_to_numpy(layer["value_lengths"]))
+            symbols = value_coder.decode(
+                _to_numpy(layer["value_data"]), int(layer["value_nbits"]), int(layer["nnz"])
+            )
+            codes = torch.as_tensor(symbols, dtype=torch.int64) - 128
+        else:
+            codes = torch.as_tensor(layer["values"], dtype=torch.int64) - 128
 
         dense = torch.zeros(numel, dtype=torch.float32)
         dense[indices] = codes.to(torch.float32) * scale[indices // rest]
@@ -725,6 +735,7 @@ class ModelCompressor:
         min_weight_numel: int = 64,
         dtype_aware: bool = True,
         checkpoint_every: int = 0,
+        code_values: bool = False,
     ):
         if mode not in self.MODES:
             raise ValueError(f"mode must be one of {self.MODES}, got {mode!r}")
@@ -759,6 +770,7 @@ class ModelCompressor:
         self.min_weight_numel = int(min_weight_numel)
         self.dtype_aware = bool(dtype_aware)
         self.checkpoint_every = int(checkpoint_every)
+        self.code_values = bool(code_values)
 
         self.quantizer = OneBitQuantizer(self.threshold)
         self.pruner = StructuredPruner(self.block_size)
@@ -847,10 +859,15 @@ class ModelCompressor:
             )
         elif self.mode == "sparse":
             comp = self.sparse_coder.compress_layer(weight)
-            base.update(
+            # Key order is part of the packed format: the header is JSON, so inserting a
+            # field earlier changes how it compresses and with it every published size.
+            # ``values`` therefore keeps its original position, and the value-coding
+            # fields are only added behind it when the option is on.
+            entry = {"scale": comp["scale"]}
+            if "values" in comp:
+                entry["values"] = comp["values"]
+            entry.update(
                 {
-                    "scale": comp["scale"],
-                    "values": comp["values"],
                     "data": comp["data"],
                     "nbits": int(comp["nbits"]),
                     "code_lengths": comp["code_lengths"],
@@ -860,6 +877,10 @@ class ModelCompressor:
                     "channels": int(comp["channels"]),
                 }
             )
+            for key in ("value_data", "value_nbits", "value_lengths"):
+                if key in comp:
+                    entry[key] = comp[key]
+            base.update(entry)
             base["payload_bits"] = int(comp["payload_bits"])
             return base
         else:
@@ -960,6 +981,8 @@ class ModelCompressor:
             "layers": layers,
             "tensor_order": list(state.keys()),
         }
+        if self.code_values:
+            self._share_value_code(artifact)
 
         compressed_bytes = self.artifact_bytes(artifact, self.container)
         report = {
@@ -1147,6 +1170,44 @@ class ModelCompressor:
         dtype = getattr(torch, str(layer.get("dtype", "float32")), torch.float32)
         return weight.to(dtype)
 
+    def _share_value_code(self, artifact: Dict[str, object]) -> None:
+        """Huffman-code every sparse layer's value stream with one shared table.
+
+        Surviving weights are the largest ones, so their 8-bit codes cluster near the
+        ends of the range and the order-0 entropy is well under 8 bits. One table for
+        the whole archive keeps the 256-byte cost from swamping small layers.
+        """
+        sparse = [(name, layer) for name, layer in artifact["layers"].items()
+                  if layer.get("kind") == "sparse" and "values" in layer]
+        if not sparse:
+            return
+        pooled = torch.cat([layer["values"] for _, layer in sparse]).numpy()
+        coder = HuffmanCoder.from_symbols(pooled, 256)
+        encoded = []
+        coded_bits = int(coder.lengths.size) * 8
+        for _, layer in sparse:
+            symbols = layer["values"].numpy()
+            data, nbits = coder.encode(symbols)
+            encoded.append((layer, data, int(nbits), int(symbols.size)))
+            coded_bits += int(nbits)
+
+        # A 256-byte table is real overhead on a small model: leave the stream raw
+        # rather than make an archive bigger for the sake of a format flag.
+        if coded_bits >= int(pooled.size) * 8:
+            return
+
+        artifact["value_lengths"] = torch.from_numpy(coder.lengths.copy())
+        artifact["value_table_bits"] = int(coder.lengths.size) * 8
+        for layer, data, nbits, symbols in encoded:
+            del layer["values"]
+            layer["value_data"] = torch.from_numpy(np.asarray(data).copy())
+            layer["value_nbits"] = int(nbits)
+            # Replace the raw 8 bits/symbol with the coded length; the shared table is
+            # charged once, at artifact level, so per-layer totals stay honest.
+            layer["payload_bits"] = int(
+                int(layer["payload_bits"]) - symbols * self.sparse_coder.value_bits + nbits
+            )
+
     def decompress(self, artifact: Dict[str, object]) -> Dict[str, torch.Tensor]:
         """Rebuild the state dict from an archive produced by :meth:`compress`."""
         if artifact.get("format") != self.FORMAT:
@@ -1156,7 +1217,16 @@ class ModelCompressor:
                 f"archive version {artifact.get('version')} is newer than {self.VERSION}"
             )
         layers = artifact["layers"]
-        return {name: self._decode_layer(layers[name]) for name in artifact["tensor_order"]}
+        table = artifact.get("value_lengths")
+
+        def decode(name):
+            layer = layers[name]
+            if table is not None and "value_data" in layer:
+                # The value table is stored once per archive, not once per layer.
+                layer = {**layer, "value_lengths": table}
+            return self._decode_layer(layer)
+
+        return {name: decode(name) for name in artifact["tensor_order"]}
 
     def verify(
         self, artifact: Dict[str, object], reference: Dict[str, torch.Tensor]
