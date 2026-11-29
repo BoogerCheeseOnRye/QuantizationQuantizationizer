@@ -2700,7 +2700,7 @@
       The 1996 layout costs 30,492 bytes where the blocked
       mask of this paper costs 13,509, and deflate
       takes that to 9,503 — 3.2×
-      larger for the triples (3.2× in bytes). None of the difference is conceptual. The triples spend 48 bits on
+      larger for the triples, by bytes and by compression ratio alike. None of the difference is conceptual. The triples spend 48 bits on
       every survivor; the mask spends one bit on every weight in its block and then lets Huffman
       code the values, which is the whole contribution of §2 and §5.22. Grand's layout was right
       for a machine where a bit-level coder in an inner loop was not affordable, and this paper's
