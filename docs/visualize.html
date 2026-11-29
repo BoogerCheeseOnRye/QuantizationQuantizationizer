@@ -48,25 +48,21 @@
           <strong>Block pruning</strong>
           <span>Output channels grouped in blocks; lowest L2 saliency zeroed as a unit.</span>
         </div>
-        <div class="stage arrow" aria-hidden="true">→</div>
         <div class="stage">
           <div class="n">2 · quantise</div>
           <strong>Ternary codes</strong>
           <span>One scale per output channel; values become −1, 0 or +1.</span>
         </div>
-        <div class="stage arrow" aria-hidden="true">→</div>
         <div class="stage">
           <div class="n">3 · share</div>
           <strong>K-means codebook</strong>
           <span>Alternative to ternary: signed centroids plus indices.</span>
         </div>
-        <div class="stage arrow" aria-hidden="true">→</div>
         <div class="stage">
           <div class="n">4 · encode</div>
           <strong>Huffman</strong>
           <span>Canonical prefix code over the symbols; lengths stored in the archive.</span>
         </div>
-        <div class="stage arrow" aria-hidden="true">→</div>
         <div class="stage">
           <div class="n">5 · verify</div>
           <strong>Decode &amp; compare</strong>
@@ -512,9 +508,12 @@
       }
 
       renderAll();
+
+      // Charts are sized to their container, so re-render them after a resize.
+      var resizeTimer = null;
       window.addEventListener("resize", function () {
-        // SVG charts scale with CSS, so a resize only needs a redraw of nothing;
-        // kept as a no-op hook for future width-dependent layouts.
+        if (resizeTimer) clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(renderAll, 150);
       });
     })();
   </script>

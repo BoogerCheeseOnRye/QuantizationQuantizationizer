@@ -99,7 +99,7 @@
   }
 
   function scatter(host, opts) {
-    var width = opts.width || 620;
+    var width = opts.width || Math.max(300, Math.round(host.clientWidth || 620));
     var height = opts.height || 320;
     var margins = { left: 58, right: 16, top: 14, bottom: 46 };
     var svg = frame(host, width, height);
@@ -197,8 +197,8 @@
 
   function groupedBars(host, opts) {
     var rows = opts.rows || [];
-    var width = opts.width || 620;
-    var labelWidth = opts.labelWidth || 150;
+    var width = opts.width || Math.max(300, Math.round(host.clientWidth || 620));
+    var labelWidth = opts.labelWidth || (width < 500 ? 110 : 150);
     var rowHeight = 30;
     var margins = { left: labelWidth, right: 54, top: 10, bottom: 42 };
     var height = margins.top + margins.bottom + Math.max(rows.length, 1) * rowHeight;
@@ -232,8 +232,9 @@
         "text-anchor": "end",
         class: "tick-label",
       });
+      // No <title> on <text>: browsers lay out descendant text nodes of an SVG
+      // text element, so a tooltip there would be concatenated into the label.
       label.textContent = row.label.length > 22 ? row.label.slice(0, 21) + "…" : row.label;
-      tooltip(label, row.label + (row.note ? "\n" + row.note : ""));
       svg.appendChild(label);
 
       row.values.forEach(function (value, seriesIndex) {
@@ -246,7 +247,15 @@
           rx: 2,
           class: "bar",
         });
-        tooltip(bar, (opts.series[seriesIndex] || "value") + ": " + fixed(value, 2));
+        tooltip(
+          bar,
+          row.label +
+            "\n" +
+            (opts.series[seriesIndex] || "value") +
+            ": " +
+            fixed(value, 2) +
+            (row.note ? "\n" + row.note : "")
+        );
         svg.appendChild(bar);
         var valueLabel = el("text", {
           x: margins.left + Math.max((value / max) * plotWidth, 0) + 6,
@@ -285,7 +294,7 @@
     var parts = (opts.parts || []).filter(function (part) {
       return part.value > 0;
     });
-    var width = opts.width || 620;
+    var width = opts.width || Math.max(300, Math.round(host.clientWidth || 620));
     var height = 64;
     var margins = { left: 0, right: 0, top: 10, bottom: 10 };
     var svg = frame(host, width, height);
@@ -325,7 +334,7 @@
 
   function histogram(host, opts) {
     var bins = opts.bins || [];
-    var width = opts.width || 620;
+    var width = opts.width || Math.max(300, Math.round(host.clientWidth || 620));
     var height = opts.height || 220;
     var margins = { left: 46, right: 12, top: 12, bottom: 44 };
     var svg = frame(host, width, height);

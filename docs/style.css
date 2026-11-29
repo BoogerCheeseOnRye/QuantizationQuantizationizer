@@ -393,12 +393,17 @@ select {
 .method p { margin: 0; font-size: 0.85rem; color: var(--ink-soft); }
 .method .formula { display: block; margin-top: 0.6rem; font-family: var(--mono); font-size: 0.78rem; background: var(--code-bg); padding: 0.45rem 0.55rem; border-radius: 6px; color: var(--ink); overflow-x: auto; }
 
-.pipeline { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: stretch; margin-top: 1rem; }
-.pipeline .stage { flex: 1 1 130px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 0.7rem 0.8rem; }
+.pipeline {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+.pipeline .stage { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 0.7rem 0.8rem; }
 .pipeline .stage .n { font-size: 0.68rem; color: var(--warm); letter-spacing: 0.1em; text-transform: uppercase; }
 .pipeline .stage strong { display: block; font-family: var(--serif); font-size: 0.97rem; margin: 0.1rem 0 0.2rem; font-weight: 600; }
 .pipeline .stage span { font-size: 0.76rem; color: var(--ink-soft); }
-.pipeline .arrow { align-self: center; color: var(--ink-faint); font-size: 1.1rem; }
+.pipeline .arrow { display: none; }
 
 .empty { color: var(--ink-faint); font-size: 0.85rem; padding: 1rem 0; }
 

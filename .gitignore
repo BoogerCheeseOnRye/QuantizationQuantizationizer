@@ -15,3 +15,6 @@ test_model*
 compressed*
 decompressed.pt
 *_report.json
+
+# Screenshots captured during review
+artifacts/
