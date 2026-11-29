@@ -22,6 +22,41 @@ def test_tables_are_numbered_in_reading_order():
     assert numbers == list(range(1, len(numbers) + 1))
 
 
+def test_the_paper_is_tag_balanced():
+    """Rendered pages hide an unclosed tag; one shipped that way once.
+
+    A section rewritten by splicing between start/end markers dropped its closing </p>, and
+    every check passed because a browser repairs it silently.
+    """
+    from html.parser import HTMLParser
+
+    class Balance(HTMLParser):
+        void = {"br", "img", "meta", "link", "hr", "input", "source", "col"}
+
+        def __init__(self):
+            super().__init__()
+            self.stack = []
+            self.problems = []
+
+        def handle_starttag(self, tag, attrs):
+            if tag not in self.void:
+                self.stack.append(tag)
+
+        def handle_endtag(self, tag):
+            if self.stack and self.stack[-1] == tag:
+                self.stack.pop()
+            elif tag in self.stack:
+                self.problems.append(tag)
+                while self.stack and self.stack.pop() != tag:
+                    pass
+
+    for page in (PAPER, PAPER.parent / "fidelity.html"):
+        parser = Balance()
+        parser.feed(page.read_text(encoding="utf-8"))
+        assert not parser.stack, f"{page.name}: unclosed {parser.stack[:5]}"
+        assert not parser.problems, f"{page.name}: mismatched {parser.problems[:5]}"
+
+
 def test_every_table_reference_has_a_caption():
     html = PAPER.read_text(encoding="utf-8")
     referenced = {int(n) for n in re.findall(r"Table (\d+)", html)}

@@ -1925,6 +1925,15 @@
       2,560 B and changes nothing (§5.28's companion probe,
       <code>docs/data/shared_codebook.json</code>), because a per-tensor scale already
       absorbs the difference between layers.
+    </p>
+    <p>
+      Read as an archive number, 3.8% overstates it, and that is the reason none of this is
+      in the format. Those percentages are probe bytes at eight index bits per weight, where
+      the codebook table is a visible share. In the published codebook archive the table is
+      240 B of 274,809 B — 0.09% — so implementing a shared codebook would gain about 0.05%
+      against the risk of a second codebook layout. The finding is about the mechanism, and
+      the mechanism transfers where an earlier version of this section said it did not.
+    </p>
 
     <h3>5.29 The time term is not a time term</h3>
     <p>
