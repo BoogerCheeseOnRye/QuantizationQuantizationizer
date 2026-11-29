@@ -399,6 +399,12 @@ What the table actually says:
   score puts GPTQ at gain 1.24 / W<sub>D</sub> 0.43 against RTN's 0.99 / 14.6, a 34× gap
   that is entirely encode time (194 ms against 4 ms). Three metrics, three winners, one
   pair of archives. Measured by `scripts/lossy_shape_probe.py`.
+- **The score's time term is not a time term** (§5.29). W<sub>D</sub> divides by a wall
+  clock — the same archive scored 1.02, 0.88 and 0.40 on three consecutive runs — and that
+  clock covers *encode* as well as decode, which is why GPTQ lost to plain rounding by 34×.
+  Counting decode steps instead (`scripts/work_probe.py`) is reproducible to the step, and
+  it collapses the score into the gain: every one-symbol-per-weight codec lands at
+  1.10–1.37, the ratio of the reference's 2.1M decode steps to its own 524k.
 - **A multiscale residual codebook does not pay here** (§5.28, after
   [HazyResearch/ncm](https://github.com/HazyResearch/ncm)'s residual VQ tokenizer).
   Two stages at matched index bits give the same cosine to five decimals and save only
@@ -563,11 +569,12 @@ The paper named three next steps. All three are implemented and measured by
 | Page | What it contains |
 |---|---|
 | [`docs/index.html`](docs/index.html) | Overview with headline measurements |
-| [`docs/paper.html`](docs/paper.html) | Preprint v3: method, Propositions 1–2 and Corollaries 1–2, 29 measured tables from the codec to external competitors, steering, accuracy and codebook construction, rate-floor analysis, version history, references |
+| [`docs/paper.html`](docs/paper.html) | Preprint v3: method, Propositions 1–2 and Corollaries 1–2, 30 measured tables from the codec to external competitors, steering, accuracy, codebook construction and a reproducible score, rate-floor analysis, version history, references |
 | [`docs/visualize.html`](docs/visualize.html) | Interactive rate–distortion, per-layer Huffman efficiency vs entropy, bit budget, verification checks |
 | [`docs/data/results.json`](docs/data/results.json) | The measured dataset every page renders |
 | [`docs/data/literature.json`](docs/data/literature.json) | The 2025–2026 cross-check probes (compression order, edit representability) |
 | [`docs/data/codebook.json`](docs/data/codebook.json) | Codebook constructions: residual stages, one global codebook, per-tensor scaling (§5.28) |
+| [`docs/data/work_score.json`](docs/data/work_score.json) | The score recomputed on counted decode steps instead of a stopwatch (§5.29) |
 
 Regenerate the dataset and every figure:
 

@@ -175,3 +175,26 @@ def test_the_external_comparison_matches_the_probe():
     # the companion quotes the weight cosines, which decide the opposite winner
     assert f"{gptq['weight_cosine']:.5f}" in companion
     assert f"{rtn['weight_cosine']:.5f}" in companion
+
+
+def test_the_counted_score_matches_the_table():
+    """Section 5.29's numbers come from work_score.json, including the 1.105 factor."""
+    import json
+
+    data = json.loads(
+        (PAPER.parent / "data" / "work_score.json").read_text(encoding="utf-8")
+    )
+    rows = {row["setting"]: row for row in data["rows"]}
+    codebook = rows["codebook 16"]
+    factor = codebook["W_work_raw"] / codebook["gain_raw"]
+    assert abs(factor - 1.105) < 0.01, factor
+    # codecs that emit one symbol per weight all do the same work
+    assert codebook["decode_work"] == rows["ternary 0.1"]["decode_work"]
+    assert rows["RTN-4bit, gzip"]["decode_work"] == rows["GPTQ-4bit, gzip"]["decode_work"]
+    # and the sparse coder does an order of magnitude less
+    assert rows["sparse 0.95"]["decode_work"] * 8 < codebook["decode_work"]
+
+    html = PAPER.read_text(encoding="utf-8")
+    section = html.split("5.29 The time term is not a time term")[1].split("<h2>6.")[0]
+    for setting in ("codebook 16", "sparse 0.95", "GPTQ-4bit, gzip"):
+        assert f"{rows[setting]['W_work_raw']:.2f}" in section, setting

@@ -315,7 +315,10 @@
       divides by <span class="math">log<sub>10</sub>(<i>T</i> + 1)</span> and GPTQ spends
       194 ms in its Hessian passes while RTN spends 4 ms rounding. The score is unbounded as
       <span class="math"><i>T</i> → 0</span>, so the fastest codec wins it by an arbitrarily
-      large margin, and the archive is the same size.
+      large margin, and the archive is the same size. Those 194 ms are also spent
+      <em>encoding</em>: §5.29 of the main paper replaces the stopwatch with a count of
+      decode steps, at which point the two quantisers tie at 1.000 steps per weight and the
+      score collapses into the gain.
     </p>
     <p>
       Three metrics, three winners, one pair of archives. That is the paper in one

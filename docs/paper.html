@@ -111,6 +111,9 @@
         <li><strong>An external competitor in the score table</strong> (§5.27): GPTQ-4bit
           and its round-to-nearest baseline, at identical bytes, with the finding that the
           score ranks the two of them thirty times apart on encode time alone.</li>
+        <li><strong>The score's time term, fixed</strong> (§5.29): decode time replaced by
+          a count of decode steps, which is reproducible to the step and shows that the
+          stopwatch, not the compression, was doing the ranking.</li>
         <li><strong>A borrowed codebook construction</strong> (§5.28): residual stages at
           matched index bits save 1.7% at K = 256 and 0.1% at K = 16, and a single
           corpus-wide codebook loses 0.18 cosine, so neither enters the format.</li>
@@ -1913,6 +1916,77 @@
       codebooks per tensor.
     </p>
 
+    <h3>5.29 The time term is not a time term</h3>
+    <p>
+      The last table exposes a defect that the earlier sections could only hint at. Two of
+      it. First, W<sub>D</sub> divides by a wall clock, so the same archive scores 1.02,
+      0.88 and 0.40 on three consecutive runs. Second, the clock it divides by is the whole
+      round trip — compress <em>and</em> decompress — while the score it imitates charges
+      only for decode. That second one is not cosmetic: it is why RTN outscored GPTQ by a
+      factor of thirty-four, since GPTQ's 194 ms Hessian pass is an <em>encoding</em> cost
+      that a decode-speed score has no business charging for. A one-time fit is amortised
+      over the archive's whole life; a decode is paid on every use.
+    </p>
+    <p>
+      Both defects have the same repair: replace the stopwatch with a count. The archive
+      already contains what is needed to count its own work — ternary and codebook layers
+      decode one Huffman symbol per weight, sparse layers decode one position symbol per
+      survivor plus one value each, and the gzip reference emits one symbol per output byte.
+      Nothing about that count depends on the machine, the load, or the run.
+    </p>
+    <table>
+      <caption>
+        <strong>Table 27.</strong> W<sub>D</sub> with its time term replaced by decode work
+        (<code>scripts/work_probe.py</code>), beside the wall-clock score from the same
+        dataset. Work is elementary decode steps per weight; the reference is 2,104,320
+        steps (one per fp32 byte). Data: <code>docs/data/work_score.json</code>.
+      </caption>
+      <thead>
+        <tr><th>Setting · ratio</th><th>Work / weight</th><th>W<sub>D</sub><sup>work</sup></th><th>W<sub>D</sub><sup>wall</sup></th></tr>
+      </thead>
+      <tbody>
+        <tr><td>ternary 0.1 · 17.62×</td><td>0.997</td><td>1.18</td><td>1.07</td></tr>
+        <tr><td>ternary 0.3 · 16.64×</td><td>0.997</td><td>1.11</td><td>0.87</td></tr>
+        <tr><td>codebook 16 · 7.66×</td><td>0.997</td><td>1.32</td><td>0.43</td></tr>
+        <tr><td>codebook 64 · 5.18×</td><td>0.997</td><td>1.25</td><td>0.23</td></tr>
+        <tr><td>sparse 0.9 · 20.57×</td><td>0.199</td><td>0.11</td><td>0.17</td></tr>
+        <tr><td>sparse 0.95 · 32.82×</td><td>0.100</td><td>0.19</td><td>0.47</td></tr>
+        <tr class="highlight"><td>RTN-4bit, gzip · 7.95×</td><td>1.000</td><td>1.10</td><td>14.59</td></tr>
+        <tr class="highlight"><td>GPTQ-4bit, gzip · 7.95×</td><td>1.000</td><td>1.37</td><td>0.43</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The repair does what a repair should: it removes the noise and leaves the signal
+      visible. Every codec here that emits one symbol per weight scores 1.10–1.37 because
+      it performs one step per weight against a reference that performs one step per
+      <em>byte</em>, and that factor of
+      <span class="math">log<sub>10</sub>(1 + 2,104,320) / log<sub>10</sub>(1 + 524,288) =
+      1.105</span> is the whole difference: W<sub>D</sub><sup>work</sup> is the gain, times
+      a constant. The sparse codecs fall below it (0.11 and 0.19) because deleting 90–95% of
+      the weights deletes 80–90% of the decode work, and their gain is so poor that the
+      saving cannot rescue them.
+    </p>
+    <p>
+      So the time term contributed nothing except implementation cost. On the work axis,
+      RTN and GPTQ are identical (1.000 steps per weight, 1.10 against 1.37 on gain); on the
+      wall clock axis they are thirty-four times apart on a metric that was supposed to be
+      about decompression. That is the strongest statement this paper can make about its own
+      score, and it is a statement against it: W<sub>D</sub> as specified is reproducible
+      only if its time term is counted rather than timed, and once counted it stops
+      discriminating between codecs of the same family — because it was the stopwatch, not
+      the compression, that was doing the ranking.
+    </p>
+    <p>
+      What survives is not nothing. A counted score still separates codecs that do
+      <em>different amounts of work</em> — a sparse coder at 0.1 steps per weight against a
+      dense one at 1.0 — which is the comparison that matters when the alternative is
+      decoding 526,080 symbols to emit 526,080 weights. It also keeps the property the score
+      was invented for: a codec cannot buy ratio with fidelity, because the gain is measured
+      at matched distortion. The companion paper's §6 says report both, and this is why:
+      gain for the compression claim, counted work for the decode claim, and wall-clock
+      only inside a single run where both sides are on the same machine.
+    </p>
+
     <h2>6. The rate floor: why 50–200× is not reachable here</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -1946,7 +2020,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 27.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 28.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -2021,11 +2095,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 28).
+      rule and the same coder (Table 29).
     </p>
     <table>
       <caption>
-        <strong>Table 28.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 29.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -2072,12 +2146,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 29 edits
+      an edit is representable only if it crosses a rounding boundary. Table 30 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 29.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 30.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the
