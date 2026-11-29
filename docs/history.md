@@ -217,7 +217,9 @@ and keeps only the open items.
 - **The industry format at the same four bits** — §5.37, Table 35. On the §5.31 classifier, plain
   per-tensor int4 stores 51,376 B against the codebook's 54,477 and holds 95.96% against 95.84%:
   smaller *and* less damaging. Groupwise int4 (7.05×) and per-channel int8 (3.96×, −0.01) follow.
-  The codebook's case is below 4 bits, where no stock integer format has levels to spare.
+  The codebook's case is below 4 bits, where no stock integer format has levels to spare. And the
+  cosine column ranks them backwards — codebook 0.99057 against int4's 0.95756 — while accuracy
+  goes the other way, which is Part II's argument landing in the middle of Part I.
 - **A stock INT8 kernel is 3.49× faster than fp32 BLAS** on this CPU (1.012 ms vs 3.533 ms,
   256×1024 by 1024×768, one thread, best of 25). So §5.34's conclusion gets split: no instruction
   multiplies a ternary symbol here, but compression is not inherently a storage-only result — an

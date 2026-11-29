@@ -2549,6 +2549,14 @@
       four bits, where an int4 kernel has no levels left to spare.
     </p>
     <p>
+      The cosine column ranks them backwards, which is Part II's whole argument arriving in the
+      middle of Part I. The codebook has the better weight-space reconstruction
+      (0.99057 against 0.95756) and the worse classifier (−0.23 against −0.11). Evenly spaced
+      integer levels with a scale per tensor distort the weights more and the function less, because
+      what a weight-space metric calls distortion is not what the network calls damage. Any reader
+      who has followed this paper this far has been told that; here it costs the paper a table.
+    </p>
+    <p>
       That is the comparison this paper can still win, and the honest way to state it is a range:
       at 3 bits the codebook-8 row of §5.31 (10.01× for −0.23 points, trained through the
       quantiser) has no stock-integer counterpart, because no deployment format spends three bits
