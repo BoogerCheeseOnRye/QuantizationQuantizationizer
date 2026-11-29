@@ -122,26 +122,35 @@ def test_the_companion_paper_quotes_the_generated_data():
 
 
 def test_the_codebook_section_quotes_the_probe():
-    """Section 5.28 reports a probe's numbers; keep the two in step."""
+    """Section 5.28 reports a probe's numbers, including the correction.
+
+    The invariant that matters is the one the section's first version got wrong: a shared
+    codebook must not be condemned by numbers produced from tensors the format never
+    encodes.
+    """
     import json
 
-    html = PAPER.read_text(encoding="utf-8")
-    section = html.split("5.28 A multiscale residual codebook")[1].split("<h2>6.")[0]
     data = json.loads(
         (PAPER.parent / "data" / "codebook.json").read_text(encoding="utf-8")
     )
     rows = {row["variant"]: row for row in data["rows"]}
+    section = PAPER.read_text(encoding="utf-8").split(
+        "5.28 A multiscale residual codebook"
+    )[1].split("<h3>5.29")[0]
 
-    residual = rows["per-tensor, 2 stages 16x16"]
-    single = rows["per-tensor, 1 stage K=256"]
-    assert f"{residual['total_bytes']:,}" in section
-    assert f"{single['total_bytes']:,}" in section
-    assert residual["cosine"] < single["cosine"] + 1e-9  # never claimed better
-
-    global_raw = rows["global, 1 stage K=64"]
-    global_scaled = rows["global scaled, 1 stage K=64"]
-    assert f"{global_raw['cosine']:.3f}" in section
-    assert f"{global_scaled['cosine']:.5f}" in section
+    for size in (16, 64, 256):
+        single = rows[f"per-tensor, 1 stage K={size}"]
+        shared = rows[f"global, 1 stage K={size}"]
+        assert shared["total_bytes"] <= single["total_bytes"]
+        assert shared["cosine"] >= single["cosine"] - 0.002
+        assert f"{single['total_bytes']:,}" in section
+        assert f"{shared['total_bytes']:,}" in section
+    # The retraction may quote the old number in prose, but no table row may still carry it
+    table = section[section.index("<table>"):section.index("</table>")]
+    assert "0.818" not in table, "the retracted artefact number is still a table row"
+    assert "artefact" in section, "the correction is not explained"
+    assert f"{rows['global, 2 stages 16x16']['total_bytes']:,}" in section
+    assert f"{rows['global scaled, 1 stage K=64']['total_bytes']:,}" in section
 
 
 def test_the_external_comparison_matches_the_probe():

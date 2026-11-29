@@ -1,0 +1,61 @@
+{
+  "weights": 526080,
+  "rows": [
+    {
+      "setting": "ternary 0.2",
+      "code_values": false,
+      "side_dtype": "fp32",
+      "ms": 55.21,
+      "m_weights_s": 9.53
+    },
+    {
+      "setting": "ternary 0.2",
+      "code_values": false,
+      "side_dtype": "fp16",
+      "ms": 55.39,
+      "m_weights_s": 9.5
+    },
+    {
+      "setting": "codebook 16",
+      "code_values": false,
+      "side_dtype": "fp32",
+      "ms": 65.36,
+      "m_weights_s": 8.05
+    },
+    {
+      "setting": "codebook 16",
+      "code_values": false,
+      "side_dtype": "fp16",
+      "ms": 65.27,
+      "m_weights_s": 8.06
+    },
+    {
+      "setting": "sparse 0.95",
+      "code_values": false,
+      "side_dtype": "fp32",
+      "ms": 9.81,
+      "m_weights_s": 53.65
+    },
+    {
+      "setting": "sparse 0.95",
+      "code_values": false,
+      "side_dtype": "fp16",
+      "ms": 9.88,
+      "m_weights_s": 53.23
+    },
+    {
+      "setting": "sparse 0.95",
+      "code_values": true,
+      "side_dtype": "fp32",
+      "ms": 13.21,
+      "m_weights_s": 39.82
+    },
+    {
+      "setting": "sparse 0.95",
+      "code_values": true,
+      "side_dtype": "fp16",
+      "ms": 13.21,
+      "m_weights_s": 39.82
+    }
+  ]
+}

@@ -409,6 +409,21 @@ What the table actually says:
   Counting decode steps instead (`scripts/work_probe.py`) is reproducible to the step, and
   it collapses the score into the gain: every one-symbol-per-weight codec lands at
   1.10–1.37, the ratio of the reference's 2.1M decode steps to its own 524k.
+- **A borrowed codebook construction, and a correction** (§5.28, after
+  [HazyResearch/ncm](https://github.com/HazyResearch/ncm)'s residual VQ tokenizer). Residual
+  stages at matched index bits are fidelity-free and save only the table: 3,840 → 480 B at
+  K = 256, 0.64% of that archive. One codebook shared across every encoded tensor is
+  **smaller at the same fidelity** (−1.8% to −3.2% at matched K), and the two stack to
+  **507,831 B against 528,128 B, 3.8% smaller**, at cosine 0.99997 against 0.99999. The
+  first version of this section reported the shared codebook collapsing to cosine 0.818;
+  that was the probe pooling biases and LayerNorm tensors the format stores raw and never
+  indexes. Measured by `scripts/codebook_probe.py` and `scripts/shared_codebook_probe.py`.
+- **The score's time term is not a time term** (§5.29). W<sub>D</sub> divides by a wall
+  clock — the same archive scored 1.02, 0.88 and 0.40 on three consecutive runs — and that
+  clock covers *encode* as well as decode, which is why GPTQ lost to plain rounding by 34×.
+  Counting decode steps instead (`scripts/work_probe.py`) is reproducible to the step, and
+  it collapses the score into the gain: every one-symbol-per-weight codec lands at
+  1.10–1.37, the ratio of the reference's 2.1M decode steps to its own 524k.
 - **A multiscale residual codebook does not pay here** (§5.28, after
   [HazyResearch/ncm](https://github.com/HazyResearch/ncm)'s residual VQ tokenizer).
   Two stages at matched index bits give the same cosine to five decimals and save only
@@ -508,6 +523,11 @@ The paper named three next steps. All three are implemented and measured by
   and decode identically. **−20.15% on the sparse archive (32.82× → 44.87×)**, −4.10% on
   ternary (17.10× → 18.56×), −0.71% on codebook, −1.06% on the GNN. Deterministic, and
   patch digests are unaffected because they hash the packed stream (paper §5.23).
+- [x] **Timing the option stack.** Decode, best of seven on the 526k MLP: fp16 side
+  channels are free (ternary 55.2 → 55.4 ms, codebook 65.4 → 65.3 ms, sparse 9.8 → 9.9 ms).
+  The coded value stream is the only option that costs — **9.8 → 13.2 ms (+35%)** — and
+  sparse decoding stays **5.6× faster than ternary** because it decodes 5% of the weights.
+  `docs/data/decode_options.json` · paper §5.30.
 - [x] **Entropy-coding the float32 side channels.** §5.22 found 18% of the sparse archive
   uncoded; the scales, codebooks and passthrough tensors are now stored as fp16
   (`--side-dtype fp16`, opt-in, default byte-identical). Alone: **−4.9%** on ternary,
@@ -571,13 +591,8 @@ The paper named three next steps. All three are implemented and measured by
    problem, where the corrections do restore it (1.000 → 0.905 → 1.000 with scales, 0.999
    with KL steering) and where raw drift turns out to be scale-dominated and gameable:
    fitting steering to the drift metric drops accuracy to 0.304. A trained transformer on a
-   real task is still unmeasured, and everything in the companion paper says a single
-   metric on one synthetic task is not enough to predict what happens there.
-3. **Decode cost of the option stack.** The fp16 upcast, the deflate container and the
-   coded value stream all add decode work; only the value stream has been timed (§5.26:
-   1.3× slower). Counting decode steps (§5.29) says the upcast is one step per channel,
-   which is cheap in theory, but it has not been timed, and "cheap in theory" is the kind
-   of claim this repository has had to retract before.
+   real task is still unmeasured, and everything in the companion paper says a single metric
+   on one synthetic task is not enough to predict what happens there.
 
 ## Documentation
 
@@ -589,8 +604,10 @@ The paper named three next steps. All three are implemented and measured by
 | [`docs/data/results.json`](docs/data/results.json) | The measured dataset every page renders |
 | [`docs/data/literature.json`](docs/data/literature.json) | The 2025–2026 cross-check probes (compression order, edit representability) |
 | [`docs/data/codebook.json`](docs/data/codebook.json) | Codebook constructions: residual stages, one global codebook, per-tensor scaling (§5.28) |
+| [`docs/data/shared_codebook.json`](docs/data/shared_codebook.json) | Shared codebook with per-tensor and per-channel scales, against per-tensor fitting (§5.28) |
 | [`docs/data/work_score.json`](docs/data/work_score.json) | The score recomputed on counted decode steps instead of a stopwatch (§5.29) |
 | [`docs/data/side_channels.json`](docs/data/side_channels.json) | fp16 side channels, every container × coded-value combination (§5.30) |
+| [`docs/data/decode_options.json`](docs/data/decode_options.json) | Decode time for each option in the stack (§5.30) |
 
 Regenerate the dataset and every figure:
 

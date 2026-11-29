@@ -117,9 +117,10 @@
         <li><strong>The float32 side channels, halved</strong> (§5.30): fp16 scales,
           codebooks and passthrough tensors, worth 4.9% alone and 43% when stacked with the
           container and the coded value stream — 57.78× at 95% sparsity.</li>
-        <li><strong>A borrowed codebook construction</strong> (§5.28): residual stages at
-          matched index bits save 1.7% at K = 256 and 0.1% at K = 16, and a single
-          corpus-wide codebook loses 0.18 cosine, so neither enters the format.</li>
+        <li><strong>A borrowed codebook construction, and a correction</strong> (§5.28):
+          residual stages and one shared codebook each save table bytes, stack to 3.8%
+          smaller at matched fidelity, and the section's earlier claim that sharing collapses
+          was an artefact of pooling tensors the format never encodes.</li>
       </ul>
     </section>
 
@@ -1840,14 +1841,14 @@
       as both sides are timed in the same run.
     </p>
 
-    <h3>5.28 A multiscale residual codebook, and why it stays out of the format</h3>
+    <h3>5.28 A multiscale residual codebook, and a correction to this section</h3>
     <p>
       Next-Concept Modeling [26] generates text by predicting a hierarchy of codes, and its
       tokenizer is a multiscale <em>residual</em> VQ-VAE: level 0 quantises the signal, each
       later level quantises the residual of the one before, and one codebook serves the
       whole corpus. The sharing stage here is the degenerate case of that design — one
       codebook, one level, fitted per tensor. Two of its choices are worth a measurement
-      rather than an opinion.
+      rather than an opinion: residual stages, and one codebook for many tensors.
     </p>
     <p>
       <em>Residual stages at matched index bits.</em> Splitting a
@@ -1864,60 +1865,66 @@
     </p>
     <table>
       <caption>
-        <strong>Table 26.</strong> Codebook constructions on M<sub>rand</sub> (8 tensors,
-        526,080 weights, 2,104,320 B of fp32). Bytes are the Huffman payload plus 4-byte
-        centroids and code-length tables, with no archive header, so the ratio is about 4%
-        optimistic against the published full-format archives it otherwise reproduces
-        (263,488 B here versus 274,809 B published at K = 16).
-        Data: <code>docs/data/codebook.json</code>.
+        <strong>Table 26.</strong> Codebook constructions on the three encoded tensors of
+        M<sub>rand</sub> (524,288 weights). Bytes are the Huffman payload plus 4-byte
+        centroids and code-length tables, with no archive header, so the ratio is a few
+        percent optimistic against the published full-format archives it otherwise
+        reproduces. Data: <code>docs/data/codebook.json</code>.
       </caption>
       <thead>
         <tr><th>Construction</th><th>Levels</th><th>Bytes</th><th>Ratio</th><th>Cosine</th><th>Book (B)</th></tr>
       </thead>
       <tbody>
-        <tr><td>per-tensor, 1 stage, K = 16</td><td>16</td><td>263,488</td><td>7.99×</td><td>0.99878</td><td>640</td></tr>
-        <tr><td>per-tensor, 2 stages 4×4</td><td>16</td><td>263,232</td><td>7.99×</td><td>0.99877</td><td>320</td></tr>
-        <tr><td>per-tensor, 1 stage, K = 64</td><td>64</td><td>396,794</td><td>5.30×</td><td>0.99992</td><td>2,560</td></tr>
-        <tr><td>per-tensor, 2 stages 8×8</td><td>64</td><td>394,944</td><td>5.33×</td><td>0.99992</td><td>640</td></tr>
-        <tr><td>per-tensor, 1 stage, K = 256</td><td>256</td><td>535,845</td><td>3.93×</td><td>0.99999</td><td>10,240</td></tr>
-        <tr class="highlight"><td>per-tensor, 2 stages 16×16</td><td>256</td><td>526,972</td><td>3.99×</td><td>0.99999</td><td>1,280</td></tr>
-        <tr><td>global + per-tensor scale, K = 64</td><td>64</td><td>395,256</td><td>5.32×</td><td>0.99984</td><td>772</td></tr>
-        <tr><td>global, raw weights, K = 64</td><td>64</td><td>387,100</td><td>5.44×</td><td>0.81813</td><td>768</td></tr>
+        <tr><td>per-tensor, 1 stage, K = 16</td><td>16</td><td>262,384</td><td>7.99×</td><td>0.99804</td><td>240</td></tr>
+        <tr><td>per-tensor, 1 stage, K = 64</td><td>64</td><td>394,176</td><td>5.32×</td><td>0.99988</td><td>960</td></tr>
+        <tr><td>per-tensor, 1 stage, K = 256</td><td>256</td><td>528,128</td><td>3.97×</td><td>0.99999</td><td>3,840</td></tr>
+        <tr><td>per-tensor, 2 stages 16×16</td><td>256</td><td>524,768</td><td>4.00×</td><td>0.99999</td><td>480</td></tr>
+        <tr><td>global, 1 stage, K = 16</td><td>16</td><td>254,126</td><td>8.25×</td><td>0.99727</td><td>112</td></tr>
+        <tr><td>global, 1 stage, K = 64</td><td>64</td><td>385,776</td><td>5.44×</td><td>0.99977</td><td>448</td></tr>
+        <tr><td>global, 1 stage, K = 256</td><td>256</td><td>518,687</td><td>4.04×</td><td>0.99998</td><td>1,792</td></tr>
+        <tr class="highlight"><td>global, 2 stages 16×16</td><td>256</td><td>507,831</td><td>4.13×</td><td>0.99997</td><td>224</td></tr>
+        <tr><td>global + per-tensor scale, K = 64</td><td>64</td><td>393,923</td><td>5.32×</td><td>0.99988</td><td>450</td></tr>
       </tbody>
     </table>
     <p>
-      Residual stages are fidelity-free and byte-positive: cosine agrees to five decimals at
-      every level count, the coded index payload grows by 0.02%, and everything gained is
-      table — 10,240 B → 1,280 B at K = 256. That is 1.66% of the archive at 8 bits/weight,
-      0.47% at K = 64 and 0.10% at K = 16. The construction is exactly as good as the
-      analysis says, and the analysis says it pays in proportion to how much of the archive
-      the table is, which in this format is under 1%. At the two settings this paper
-      publishes, the saving is smaller than the Huffman-versus-entropy gap the same tables
-      sit inside, and it would double the codebook structure in the format. Measured and not
-      adopted — for the same reason §5.16's per-layer threshold search was: the byte win
-      does not survive being explained.
+      Residual stages are fidelity-free and byte-positive: cosine agrees to five decimals and
+      everything gained is table — 3,840 B → 480 B at K = 256, 0.64% of that archive, 0.18%
+      at K = 64 and 0.05% at K = 16. The construction pays in proportion to how much of the
+      archive the table is, which in this format is under 1%, so it is measured and not
+      adopted: 0.6% does not justify doubling the codebook structure in the format.
     </p>
     <p>
-      <em>One codebook for the model.</em> The other half of the design — a single codebook
-      for the corpus rather than one per unit of the signal — fails here, and the way it
-      fails is the informative part. Fitted on raw pooled weights, one codebook of K = 64
-      gives a 5.44× archive at cosine 0.818: the fit is captured by the largest-magnitude
-      tensor and the smaller layers collapse onto a centroid or two. Per-tensor RMS
-      normalisation, at the cost of one float32 per tensor, restores 0.99984 — but still
-      loses to per-tensor codebooks at the same bytes (0.99992), a deficit of
-      8×10<sup>−5</sup> that scaling cannot explain. The RMS of these eight tensors spans 39×
-      (one parameter, a LayerNorm bias, is identically zero); equalising it leaves layers
-      whose <em>distributions</em> differ, which is the thing a corpus-wide codebook assumes
-      away. Tokens from one corpus are exchangeable; the weights of two layers are not.
+      <em>One codebook for many tensors — and a correction.</em> An earlier version of this
+      section reported that a single codebook for the whole model <em>collapsed</em>, from
+      cosine 0.998 to 0.818, and concluded that the corpus-wide half of the reference design
+      did not transfer. That conclusion was an artefact of the probe, not a property of the
+      codec: it pooled <em>every</em> parameter into the fit, including biases and LayerNorm
+      parameters that this format stores raw and never indexes. Those tensors have their own
+      scales, so the pooled k-means spent its centroids on a mixture the encoder never
+      produces, and the reconstruction scored a scheme the codec does not have. Restricted to
+      the tensors the codec actually encodes, the shared codebook is not merely viable, it is
+      <strong>smaller at the same fidelity</strong> — within 0.001 cosine and 1.8–3.2% fewer
+      bytes at every matched K, because the table is stored once instead of once per tensor.
+      Dividing each tensor by its RMS first makes the fidelity identical rather than
+      merely close (K = 64: 393,923 B, cosine 0.99988, both matching per-tensor fitting) for
+      0.06% less than the per-tensor table cost.
     </p>
     <p>
-      What transfers is therefore a fact about where the mechanism applies rather than
-      whether it works: residual stages are a table-cost optimisation for a format whose
-      tables are small, and a corpus-wide codebook encodes a sharing assumption that
-      per-tensor fitting has already rejected on fidelity. Both are now measured instead of
-      assumed, which is everything this reference had to offer a codec that already fits its
-      codebooks per tensor.
+      So both halves of the reference design transfer, and they stack. A global codebook with
+      residual stages at K = 256 costs <strong>507,831 B</strong> against 528,128 B for the
+      per-tensor single-stage codebook — <strong>3.8% smaller</strong> at cosine 0.99997
+      against 0.99999, and 3.2% smaller than the per-tensor two-stage version. Sharing and
+      multiscaling are independent table-cost optimisations on the same object, and the table
+      is the only thing either of them changes.
     </p>
+    <p>
+      What the correction costs is a claim, and what it buys is the reason to trust the rest:
+      a probe that pools tensors the format never encodes will condemn any scheme that shares
+      across tensors, and it took a second, narrower probe to catch it. The per-channel
+      variant is the one thing that does not pay here — one scale per output channel costs
+      2,560 B and changes nothing (§5.28's companion probe,
+      <code>docs/data/shared_codebook.json</code>), because a per-tensor scale already
+      absorbs the difference between layers.
 
     <h3>5.29 The time term is not a time term</h3>
     <p>
@@ -2045,6 +2052,15 @@
       per two channels is what the format was spending to pretend otherwise. As with every
       other format feature here it is opt-in, because a published number that changes
       silently is not a measurement.
+    </p>
+    <p>
+      It also costs nothing to decode, which was worth checking rather than assuming: the
+      upcast is one pass over 1,280 scales. Best of seven, ternary decodes in 55.2 ms at fp32
+      and 55.4 ms at fp16, codebook in 65.4 and 65.3 ms, sparse 0.95 in 9.8 and 9.9 ms, and
+      sparse with coded values 13.2 ms either way. The one option that does cost is the value
+      stream — 9.8 → 13.2 ms, +35%, the only one that touches the hot loop — which is the
+      same conclusion §5.26 reached by a different route. Sparse decoding stays 5.6× faster
+      than ternary in absolute terms because it decodes 5% of the weights.
     </p>
 
     <h2>6. The rate floor: why 50–200× is not reachable here</h2>

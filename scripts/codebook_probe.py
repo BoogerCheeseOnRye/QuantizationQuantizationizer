@@ -46,8 +46,19 @@ DATA = ROOT / "docs" / "data"
 
 
 def weight_tensors(model: torch.nn.Module) -> List[torch.Tensor]:
-    """Every float parameter, flattened, in a stable order."""
-    return [p.detach().to(torch.float32).reshape(-1) for p in model.parameters()]
+    """Every *encoded* weight tensor, flattened, in a stable order.
+
+    Only rank-2 tensors: biases and LayerNorm parameters are passthrough in the format --
+    they are stored raw, never indexed -- so pooling them into a shared codebook's fit (or
+    its reconstruction) measures a scheme the codec does not have. An earlier version of
+    this probe did exactly that and reported the global codebook collapsing to 0.818
+    cosine; with the raw tensors excluded it is indistinguishable from per-tensor fitting.
+    """
+    return [
+        p.detach().to(torch.float32).reshape(-1)
+        for p in model.parameters()
+        if p.dim() >= 2
+    ]
 
 
 def huffman_bits(symbols: np.ndarray, alphabet: int) -> Tuple[int, int]:
