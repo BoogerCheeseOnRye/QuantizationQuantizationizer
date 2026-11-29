@@ -11,11 +11,13 @@
 #   ./scripts/local.sh conv               the conv-net frontier, §5.48       (~2 min/seed)
 #   ./scripts/local.sh entropy            prefix tax vs rANS, §5.47          (~1 min)
 #   ./scripts/local.sh all                test, then conv at seeds 0 1 2, then entropy
+#   ./scripts/local.sh drives             which disks are mounted and writable (start here
+#                                         if --home is refused)
 #   ./scripts/local.sh shell              a shell with the venv active
 #
 # Options, in any position:
 #   --home DIR      where .venv, logs, pip cache and build temp live (default: this repo;
-#                   point it at an SD card: --home /run/media/$USER/CARD/bat)
+#                   point it at an SD card — `./scripts/local.sh drives` prints the path)
 #   --threads N     torch threads (default 2, the protocol the paper was measured under; a
 #                   4 GB machine can pass 4, but the results stop matching the paper)
 #   --seeds "0 1 2" seeds for the conv job (default "0")
@@ -73,7 +75,8 @@ usage() {
 
 jobs
   setup      create .venv, install CPU-only torch, pytest and flake8   (once, ~10 min)
-  test       run the 233-test suite and flake8                          (~4 min)
+  drives     list mounted disks, writable paths and free space (for --home)
+  test       run the 234-test suite and flake8                          (~4 min)
   conv       train and charge the conv net (paper §5.48)                (~2 min/seed)
   entropy    measure the prefix tax against rANS (paper §5.47)          (~1 min)
   all        test, then conv at seeds 0 1 2, then entropy
@@ -81,7 +84,7 @@ jobs
 
 options
   --home DIR      put .venv, logs, pip cache and build temp on another disk
-                  (e.g. an SD card: --home /run/media/$USER/CARD/bat)
+                  (e.g. an SD card; ./scripts/local.sh drives lists the paths)
   --threads N     torch threads (default 2, the protocol the paper was measured under)
   --seeds "0 1 2" seeds for the conv job (default "0")
   --epochs N      epochs for the conv job (default 3, as in §5.48)
@@ -95,13 +98,56 @@ EOF
   exit 0
 }
 
+drives() {
+  local candidate
+  say "disks and their mount points:"
+  if command -v lsblk >/dev/null 2>&1; then
+    lsblk -o NAME,SIZE,FSTYPE,LABEL,MOUNTPOINT 2>/dev/null | sed 's/^/  /'
+  else
+    df -h 2>/dev/null | sed 's/^/  /'
+  fi
+  say ""
+  say "candidate --home targets that already exist and are writable:"
+  for candidate in "$HOME" "$REPO" /run/media/"$(id -un)"/* /media/* /mnt/* /run/media/*/*; do
+    if [ -d "$candidate" ] && [ -w "$candidate" ]; then
+      say "  $candidate  ($(df -Ph "$candidate" 2>/dev/null | awk 'NR==2 {print $4}') free)"
+    fi
+  done
+  say ""
+  say "if the card is plugged in but not listed as a mount point:"
+  say "  udisksctl mount -b /dev/mmcblk0p1     # or: sudo mount /dev/mmcblk0p1 /mnt"
+  say "  sudo chown -R $(id -un) /mnt          # only if it mounted root-owned"
+  say "then: ./scripts/local.sh setup --home <that path>/bat"
+}
+
+ensure_home() {
+  local probe
+  if ! mkdir -p "$HOME_DIR" 2>/dev/null; then
+    say ""
+    say "cannot create $HOME_DIR — that path is not writable."
+    say ""
+    drives
+    exit 2
+  fi
+  probe="$(mktemp -d "$HOME_DIR/.bat-probe.XXXXXX" 2>/dev/null)" || probe=""
+  if [ -z "$probe" ]; then
+    say ""
+    say "$HOME_DIR exists but cannot be written to — mounted read-only, or owned by root?"
+    say ""
+    drives
+    exit 2
+  fi
+  rmdir "$probe"
+  mkdir -p "$LOGDIR" "$TMPDIR"
+}
+
 preflight() {
   local cores mem_kb mem_gib free_gib cpu
   cores="$(nproc 2>/dev/null || echo '?')"
   mem_kb="$(awk '/MemTotal/ {print $2}' /proc/meminfo 2>/dev/null || echo 0)"
   mem_gib="$((mem_kb / 1024 / 1024))"
   cpu="$(awk -F': ' '/model name/ {print $2; exit}' /proc/cpuinfo 2>/dev/null || uname -m)"
-  mkdir -p "$HOME_DIR" "$LOGDIR" "$TMPDIR"
+  ensure_home
   free_gib="$(df -Pk "$HOME_DIR" | awk 'NR==2 {printf "%d", $4 / 1024 / 1024}')"
   say "repo     $REPO"
   say "disk     $HOME_DIR — ${free_gib} GiB free"
@@ -225,6 +271,7 @@ job_all() {
 
 case "$JOB" in
   help|-h|--help) usage ;;
+  drives) drives ;;
   setup) preflight; setup ;;
   test) preflight; job_test ;;
   conv) preflight; job_conv ;;

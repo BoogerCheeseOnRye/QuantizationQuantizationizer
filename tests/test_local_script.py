@@ -26,11 +26,24 @@ def test_the_local_runner_parses():
 def test_the_local_runner_documents_every_job():
     done = subprocess.run(["bash", str(SCRIPT), "--help"], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
-    for job in ("setup", "test", "conv", "entropy", "all", "shell"):
+    for job in ("setup", "drives", "test", "conv", "entropy", "all", "shell"):
         assert job in done.stdout, f"--help must list the {job} job"
     for option in ("--home", "--threads", "--seeds", "--epochs", "--dry-run"):
         assert option in done.stdout, f"--help must document {option}"
     assert "Termux" in done.stdout, "the phone path is the one people get stuck on"
+
+
+def test_the_local_runner_refuses_an_unwritable_home_with_guidance():
+    """The E200HA failure: --home pointed at a path the card was not mounted on."""
+    done = subprocess.run(
+        ["bash", str(SCRIPT), "test", "--home", "/proc/self/no-such-dir"],
+        capture_output=True, text=True, timeout=120,
+    )
+    assert done.returncode == 2, done.stdout + done.stderr
+    output = done.stdout + done.stderr
+    assert "not writable" in output, "it must say why it stopped"
+    assert "lsblk" in output or "mount" in output, "it must show what is mounted instead"
+    assert "cannot create" in output
 
 
 def test_the_local_runner_points_at_files_that_exist():
