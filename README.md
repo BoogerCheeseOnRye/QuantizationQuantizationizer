@@ -69,7 +69,7 @@ pip install .                 # optional: installs the `bat` console script
 
 On a small machine `./scripts/local.sh setup` does all of that in one go and `./scripts/local.sh
 test` checks it: CPU-only PyTorch, two threads (the protocol the paper was measured under),
-every download on the disk you choose (`--home`; `drives` lists them), one job at a time. Docker:
+every download on the disk you choose (`--home`, remembered after `setup`; `drives` lists them), one job at a time. Docker:
 `docker build -t bat-compressor . && docker run --rm bat-compressor --help`.
 
 ## Quick start
@@ -261,7 +261,7 @@ from `file://`; to serve them locally, `python -m http.server -d docs 3000`.
 
 ## Testing
 
-`pytest tests/ -q` runs the 235 tests. The suite covers the codec, the CLI, all three
+`pytest tests/ -q` runs the 237 tests. The suite covers the codec, the CLI, all three
 containers, every roadmap feature and the docs themselves — pages, data and tables are
 cross-checked, so numbers cannot drift apart silently.
 

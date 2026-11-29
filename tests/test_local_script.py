@@ -6,6 +6,7 @@ runs a file that exists, and that the one protocol default the paper depends on 
 """
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -62,6 +63,58 @@ def test_a_filesystem_that_cannot_hold_a_venv_is_detected():
     for bad in ("exfat no", "vfat no", "ntfs no", "fuseblk no"):
         assert bad in done.stdout, f"{bad.split()[0]} must be refused"
     assert "cannot hold a Python venv" in text, "the refusal has to explain itself"
+
+
+def test_setup_remembers_its_home_so_later_jobs_need_no_flag(tmp_path):
+    """The E200HA run: setup --home /mnt/v10/bat succeeded, then plain `test` looked in the repo."""
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    local = scripts / "local.sh"
+    shutil.copy(SCRIPT, local)
+    local.chmod(0o755)
+    disk = tmp_path / "disk" / "bat"
+    disk.mkdir(parents=True)
+    (tmp_path / ".gitignore").write_text(".bat-home\n")
+
+    (tmp_path / ".bat-home").write_text(str(disk) + "\n")
+    done = subprocess.run([str(local), "test"], capture_output=True, text=True,
+                          cwd=tmp_path, timeout=120)
+    output = done.stdout + done.stderr
+    assert done.returncode == 2, output
+    assert str(disk) in output, "it must look in the remembered home, not the repo"
+    assert "no venv in" in output
+    assert "--home" not in output, "a remembered home needs no flag"
+
+    fake = disk / ".venv" / "bin" / "python"
+    fake.parent.mkdir(parents=True)
+    fake.write_text("#!/bin/sh\nexit 0\n")
+    fake.chmod(0o755)
+    (tmp_path / ".bat-home").unlink()
+    subprocess.run([str(local), "test", "--home", str(disk)], capture_output=True,
+                   text=True, cwd=tmp_path, timeout=120)
+    assert (tmp_path / ".bat-home").read_text().strip() == str(disk), \
+        "a --home that already holds a venv must be remembered by the next job"
+
+    gone = tmp_path / "unplugged" / "bat"
+    (tmp_path / ".bat-home").write_text(str(gone) + "\n")
+    done = subprocess.run([str(local), "test"], capture_output=True, text=True,
+                          cwd=tmp_path, timeout=120)
+    output = done.stdout + done.stderr
+    assert done.returncode == 2, output
+    assert "not there now" in output, "a vanished card must be named, not silently recreated"
+    assert not gone.exists(), "it must not create the path on whatever disk took the mount's place"
+
+
+def test_a_dry_run_does_not_remember_a_home(tmp_path):
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    local = scripts / "local.sh"
+    shutil.copy(SCRIPT, local)
+    local.chmod(0o755)
+    done = subprocess.run([str(local), "setup", "--dry-run", "--home", str(tmp_path / "disk" / "bat")],
+                          capture_output=True, text=True, cwd=tmp_path, timeout=120)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert not (tmp_path / ".bat-home").exists(), "nothing was installed, so nothing to remember"
 
 
 def test_the_local_runner_points_at_files_that_exist():

@@ -7,7 +7,7 @@
 # every byte it downloads on a disk you choose, and runs one job at a time, logging each.
 #
 #   ./scripts/local.sh setup              venv + CPU torch + pytest/flake8   (once, ~10 min)
-#   ./scripts/local.sh test               the 227-test suite and flake8      (~4 min)
+#   ./scripts/local.sh test               the 237-test suite and flake8      (~4 min)
 #   ./scripts/local.sh conv               the conv-net frontier, §5.48       (~2 min/seed)
 #   ./scripts/local.sh entropy            prefix tax vs rANS, §5.47          (~1 min)
 #   ./scripts/local.sh all                test, then conv at seeds 0 1 2, then entropy
@@ -17,7 +17,9 @@
 #
 # Options, in any position:
 #   --home DIR      where .venv, logs, pip cache and build temp live (default: this repo;
-#                   point it at an SD card — `./scripts/local.sh drives` prints the path)
+#                   point it at an SD card — `./scripts/local.sh drives` prints the path).
+#                   A successful setup remembers it in .bat-home, so later jobs need no
+#                   flag; --home overrides the memory.
 #   --threads N     torch threads (default 2, the protocol the paper was measured under; a
 #                   4 GB machine can pass 4, but the results stop matching the paper)
 #   --seeds "0 1 2" seeds for the conv job (default "0")
@@ -37,6 +39,8 @@ JOB="${1:-test}"
 [ "$#" -gt 0 ] && shift
 
 HOME_DIR="$REPO"
+HOME_GIVEN=0
+REMEMBERED=0
 VENV_OVERRIDE=""
 THREADS=2
 SEEDS="0"
@@ -47,7 +51,7 @@ DRY_RUN=0
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --home) HOME_DIR="${2:?--home needs a directory}"; shift 2 ;;
+    --home) HOME_DIR="${2:?--home needs a directory}"; HOME_GIVEN=1; shift 2 ;;
     --venv) VENV_OVERRIDE="${2:?--venv needs a directory}"; shift 2 ;;
     --threads) THREADS="${2:?--threads needs a number}"; shift 2 ;;
     --seeds) SEEDS="${2:?--seeds needs a list}"; shift 2 ;;
@@ -59,6 +63,14 @@ while [ "$#" -gt 0 ]; do
     *) echo "unknown option: $1 (try --help)" >&2; exit 2 ;;
   esac
 done
+
+if [ "$HOME_GIVEN" = 0 ] && [ -f "$REPO/.bat-home" ]; then
+  RECORDED="$(head -1 "$REPO/.bat-home")"
+  if [ -n "$RECORDED" ]; then
+    HOME_DIR="$RECORDED"
+    REMEMBERED=1
+  fi
+fi
 
 VENV="$HOME_DIR/.venv"
 PYTHON="$VENV/bin/python"
@@ -79,7 +91,7 @@ usage() {
 jobs
   setup      create .venv, install CPU-only torch, pytest and flake8   (once, ~10 min)
   drives     list mounted disks, writable paths and free space (for --home)
-  test       run the 235-test suite and flake8                          (~4 min)
+  test       run the 237-test suite and flake8                          (~4 min)
   conv       train and charge the conv net (paper §5.48)                (~2 min/seed)
   entropy    measure the prefix tax against rANS (paper §5.47)          (~1 min)
   all        test, then conv at seeds 0 1 2, then entropy
@@ -88,6 +100,7 @@ jobs
 options
   --home DIR      put .venv, logs, pip cache and build temp on another disk
                   (e.g. an SD card; ./scripts/local.sh drives lists the paths)
+                  setup remembers it in .bat-home, so later jobs need no flag
   --venv DIR      put the venv somewhere other than --home
                   (needed when the card is exFAT or NTFS: no symlinks, no exec bits)
   --threads N     torch threads (default 2, the protocol the paper was measured under)
@@ -134,7 +147,14 @@ venv_capable() {
 
 resolve_venv() {
   local fs home_free
+  if [ "$REMEMBERED" = 1 ] && [ ! -d "$HOME_DIR" ]; then
+    say ""
+    say "setup last used $HOME_DIR, and it is not there now (card unplugged?)."
+    say "plug it back in, or: ./scripts/local.sh setup --home <another disk>"
+    exit 2
+  fi
   ensure_home
+  if [ "$HOME_GIVEN" = 1 ] && [ -x "$HOME_DIR/.venv/bin/python" ]; then record_home; fi
   [ -n "$VENV_OVERRIDE" ] && { VENV="$VENV_OVERRIDE"; PYTHON="$VENV/bin/python"; return 0; }
   fs="$(stat -f -c %T "$HOME_DIR" 2>/dev/null || echo unknown)"
   venv_capable "$fs" && return 0
@@ -214,8 +234,8 @@ run() {
 }
 
 venv_hint() {
-  if [ "$HOME_DIR" = "$REPO" ]; then
-    say "no venv yet — run: ./scripts/local.sh setup"
+  if [ "$HOME_DIR" = "$REPO" ] || [ "$REMEMBERED" = 1 ]; then
+    say "no venv in $HOME_DIR — run: ./scripts/local.sh setup"
   else
     say "no venv yet — run: ./scripts/local.sh setup --home $HOME_DIR"
   fi
@@ -228,9 +248,15 @@ need_venv() {
   fi
 }
 
+record_home() {
+  [ "$DRY_RUN" = 1 ] && return 0
+  printf '%s\n' "$HOME_DIR" > "$REPO/.bat-home"
+}
+
 setup() {
   if [ "$FORCE" = 0 ] && [ -x "$PYTHON" ] \
      && "$PYTHON" -c 'import torch, numpy, click' >/dev/null 2>&1; then
+    record_home
     say "venv is ready: $("$PYTHON" -V 2>&1) at $VENV"
     "$PYTHON" -c 'import torch; print("torch", torch.__version__)'
     return 0
@@ -260,8 +286,13 @@ setup() {
   run devtools "$REPO" "$PYTHON" -m pip install pytest flake8
   say ""
   if [ "$DRY_RUN" = 1 ]; then say "dry run: nothing was installed"; return 0; fi
+  record_home
   say "done: $("$PYTHON" -c 'import torch; print("torch", torch.__version__)' 2>&1)"
-  say "next: ./scripts/local.sh test"
+  if [ "$HOME_DIR" = "$REPO" ]; then
+    say "next: ./scripts/local.sh test"
+  else
+    say "remembered $HOME_DIR in .bat-home; next: ./scripts/local.sh test"
+  fi
 }
 
 job_test() {
