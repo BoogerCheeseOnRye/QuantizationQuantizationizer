@@ -242,6 +242,15 @@ and keeps only the open items.
   from process start to first prediction the 30× smaller archive is 82 ms *slower* (1,564 vs
   1,482 ms), with torch import 1,468 ms of it and load-to-weights 18.3 ms packed against 13.7 ms
   dense. The archive buys disk and memory, not latency.
+
+- **A Norn-sized learner** — §5.41, Table 39. The 1996 brain rebuilt at second hand: 5,000
+  (input, class, strength) triples, an online perceptron update, and Grand's atrophy-and-migration
+  cycle every epoch. On MNIST it reaches 85.94% (coded 9,241 B) against
+  87.30% for a dense perceptron at 31,360 B; 20,000 synapses pass the
+  dense model at 88.10%. Migration is worth 2.51 points
+  (83.43% without it). The bytes split unevenly: trained strengths code to
+  5.26 bits, *below* the 7.00 of an untrained net, while the indices cost
+  9.52 — two thirds of the archive is the wiring, which no coder can compress.
 - **A stock INT8 kernel is 3.49× faster than fp32 BLAS** on this CPU (1.012 ms vs 3.533 ms,
   256×1024 by 1024×768, one thread, best of 25). So §5.34's conclusion gets split: no instruction
   multiplies a ternary symbol here, but compression is not inherently a storage-only result — an

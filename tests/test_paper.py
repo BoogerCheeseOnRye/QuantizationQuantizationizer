@@ -582,3 +582,31 @@ def test_the_1996_probe_is_quoted_correctly():
     assert f"{triples['bytes']:,}" in section
     assert f"{deflated['bytes']:,}" in section
     assert f"{packed['load_ms']:.1f} ms packed" in section
+
+
+def test_the_norn_section_quotes_the_probe():
+    """5.41 claims three things: Norn scale scores near dense, migration helps, the index dominates."""
+    import json
+
+    payload = json.loads((PAPER.parent / "data" / "norn.json").read_text(encoding="utf-8"))
+    budgets = {row["synapses"]: row for row in payload["budgets"]}
+    norn = budgets[5000]
+    dense = payload["dense"]
+
+    assert norn["accuracy"] < dense["accuracy"], "the sparse learner must not beat the dense one at 5k"
+    assert budgets[20000]["accuracy"] > dense["accuracy"], (
+        "5.41 says 20,000 synapses passes the dense perceptron; if not, rewrite it"
+    )
+    assert norn["accuracy"] > payload["ablation"]["accuracy"], "migration must help, or 5.41 is wrong"
+    assert norn["bits_per_synapse"] < payload["untrained_control"]["bits_per_synapse"], (
+        "5.41 says trained strengths code smaller than untrained ones"
+    )
+    # Two thirds of the coded archive is the index, by the section's own arithmetic.
+    strength_bytes = norn["snapshots"][-1]["huffman_bytes"]
+    index_bytes = norn["coded_bytes"] - strength_bytes
+    assert index_bytes > strength_bytes, "the index must dominate the archive, as 5.41 states"
+
+    html = PAPER.read_text(encoding="utf-8")
+    section = html.split("5.41 A Norn-sized learner")[1].split("<h2>")[0]
+    assert f"{norn['coded_bytes']:,}" in section
+    assert f"{norn['accuracy'] * 100:.2f}%" in section

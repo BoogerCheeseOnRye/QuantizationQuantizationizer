@@ -259,6 +259,20 @@ Time from process start to the first prediction, best of three, one thread:
 
 The smaller archive is slower to load, because decoding is Python.
 
+## A Norn-sized online learner (§5.41)
+
+MNIST, online perceptron, fixed synapse budget, three epochs, one seed. Dense reference:
+87.30% at 31,360 B fp32.
+
+| Synapses | Accuracy | Raw B | Coded B | bits/synapse | µs/sample |
+|---|---|---|---|---|---|
+| 1,000 | 65.65% | 3,000 | 1,809 | 5.49 | 12.9 |
+| 5,000 | 85.94% | 15,000 | 9,241 | 5.26 | 27.3 |
+| 20,000 | 88.10% | 60,000 | 37,092 | 5.21 | 80.0 |
+
+Atrophy and migration: 85.94% with, 83.43% without.
+Untrained strengths with the same support: 7.00 bits/synapse.
+
 ### Where this stands against 2025–2026 work
 
 The paper is revised against the 2025–2026 literature (paper section 7). The short

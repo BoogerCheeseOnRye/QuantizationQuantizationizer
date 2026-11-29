@@ -19,8 +19,7 @@ as it can, reads it back, and measures what the smaller file costs in accuracy:
 | A transformer, 242k params | codebook 16 | 6.59× | +0.099 bits/char |
 | A transformer, 1.8M params | codebook 16 | 7.52× | **+0.015 bits/char** (+1.0% perplexity) |
 
-On a transformer only the codebook survives; ternary and sparse land worse than a character
-unigram (§5.33), and fine-tuning rescues the mask but not the level (§5.39).
+On a transformer only the codebook survives (§5.33); fine-tuning rescues the mask, not the level.
 
 The ratio was never the hard part; whether the quantiser was allowed to shape the weights during
 training was. Every number is reproduced by a script under `scripts/`.
@@ -121,6 +120,7 @@ Full CLI, format and library reference: [docs/mechanics.md](docs/mechanics.md).
 | Three bits: codebook vs int3 | 9.98× vs 9.04× | **codebook smaller (−0.49 pts)**, int3 better (−0.14 pts) | paper §5.38, Table 36 |
 | Fine-tuning a transformer from dense | 15.88× (sparse) | mask: **5.36 bits/char**; level: 5.25, worse than rounding (4.38) | paper §5.39, Table 37 |
 | 1996 coordinate triples vs the mask | 13.35× vs 42.84× | the triples cost **3.2× the bytes** at the same 95% sparsity | paper §5.40, Table 38 |
+| A Norn-sized online learner | 9,241 B coded | **85.94%** on MNIST at 5,000 synapses; 88.10% at 20,000 | paper §5.41, Table 39 |
 
 The full survey — two models, 30 archives, the comparison against int8/int4/int2/low-rank, and
 the 2025–2026 literature cross-checks — is in [docs/measurements.md](docs/measurements.md).
@@ -211,14 +211,14 @@ and the sections they produced — is in [docs/history.md](docs/history.md).
 | The industry comparison | at 4 bits, plain int4 beats the codebook on size and accuracy; a stock INT8 kernel is 3.49× faster than fp32 |
 | Three bits | codebook wins bytes, int3 wins accuracy; a 3-bit file reaches a stock INT8 kernel after a 2.5 ms unpack — 2.67× smaller at rest, 3.6× faster in use |
 | Fine-tuning from dense | the mask learns (6.53 → 5.36 bits/char, beating scratch); the level does not — ternary fine-tuned is worse than rounded |
-| 1996 layouts | a Norn's (sender, receiver, strength) triples cost 3.2× the bytes of the blocked mask at 95%, and the 30× smaller archive loads *slower*, because decoding is Python |
+| 1996 layouts | triples cost 3.2× the bytes of the blocked mask at 95%, and the 30× smaller archive loads *slower*, because decoding is Python |
+| Norn-sized learner | 5,000 online synapses reach 85.94% for 9,241 B, but 9.52 of the 5.26 bits per synapse are the index; migration is worth 2.51 points |
 | Any-Rate coded bit-plane | the half-bit step lands above the chord, and still loses to Huffman + ternary at 1.5 bits |
 
 ### Still open
 
 1. **A fused kernel.** §5.34 measures the gap: packed weights are 16× smaller and 1.17× slower,
-   because this CPU has no instruction that multiplies packed ternary. Closing it needs CUDA or
-   AVX-512 and a toolchain, not another Python script.
+   because this CPU has no instruction that multiplies packed ternary. It needs CUDA or AVX-512.
 2. **Per-channel scales for the ternary arm.** §5.39's unexplained result — the level uses one scale
    per tensor. Cheap to test, and it is the last place the format could still win on accuracy.
 

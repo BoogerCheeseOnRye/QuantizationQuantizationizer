@@ -2728,6 +2728,73 @@
       between the file and the pointer — which is exactly the gap §5.38's fused kernel would close
       and this measurement does not.
     </p>
+    <h3>5.41 A Norn-sized learner, and the price of the index</h3>
+    <p>
+      §5.40 priced Creatures' storage and found it 3.2× the bytes of this paper's mask. But the
+      Norn was not just stored small: it learned while alive, at 30 Hz, using the three mechanisms
+      Grand described — reinforcement, atrophy and migration. That is a support which moves during
+      a lifetime, so the honest way to price it is to build the smallest version and measure what
+      it costs, in accuracy and in bytes. One synapse is one (input, class, strength) triple; the
+      support is fixed at a budget; the rule is a perceptron update applied one sample at a time,
+      which is the reward signal in miniature; and every epoch the least-used 5% of each class's
+      synapses die and are reborn on the inputs that still correlate with that class.
+    </p>
+    <table>
+      <caption><strong>Table 39.</strong> MNIST, online perceptron under a fixed synapse budget,
+      three epochs, one seed. Raw bytes are three per synapse (int8 strength, 16-bit index); coded
+      bytes are Huffman over the strengths plus Huffman over the indices. The dense reference is
+      the same learner with all 7,840 weights, fp32: 87.30% at 31,360 B.</caption>
+      <thead>
+        <tr><th>Synapses</th><th>Accuracy</th><th>Raw B</th><th>Coded B</th><th>bits/synapse</th><th>µs/sample</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>1,000</td><td>65.65%</td><td>3,000</td><td>1,809</td><td>5.49</td><td>12.9</td></tr>
+        <tr><td>5,000</td><td>85.94%</td><td>15,000</td><td>9,241</td><td>5.26</td><td>27.3</td></tr>
+        <tr><td>20,000</td><td>88.10%</td><td>60,000</td><td>37,092</td><td>5.21</td><td>80.0</td></tr>
+      </tbody>
+    </table>
+    <p>
+      At Norn scale — 5,000 synapses — the learner reaches 85.94%,
+      1.36 points under a dense perceptron that needs
+      3.39× the bytes. Four times the budget
+      (20,000) passes the dense model outright (88.10%). So the
+      historical budget is not the reason a 1996 creature was simple — 5,000 synapses is worth
+      about 86% of a digit classifier — and the survival of the design for sixteen years is
+      consistent with that.
+    </p>
+    <p>
+      Migration earns its place. With atrophy and rebirth switched off, the same budget and the same
+      three epochs land at 83.43% instead of 85.94%: Grand's support churn is
+      worth 2.51 points, and this is the first measurement in this paper where a learning rule beats
+      a fixed structure on moving the support rather than the levels — the same split §5.39 found on
+      a transformer, reached from the opposite direction.
+    </p>
+    <p>
+      The bytes split unevenly, and that is the result worth keeping. Trained strengths code to
+      5.26 bits each — <em>less</em> than the 7.00 of an untrained
+      network with the same support, so learning made the strengths more compressible, not less.
+      The indices cost 9.52 bits per synapse and cannot be compressed at all, because a
+      per-class support chosen by a training set has no pattern for a coder to find. Two thirds of
+      the 9,241 bytes are the address, not the value. A learned brain pays for its
+      <em>wiring</em>.
+    </p>
+    <p>
+      Put beside this paper's own archive, the comparison is the whole argument in one line: the
+      compressed 101,770-parameter MLP of §5.40 costs 9,503 B and reaches 97.15%; this Norn-sized
+      learner costs 9,241 B and reaches 85.94%. Nearly the same
+      bytes, 11 points apart — because the MLP spends its bits on a dense matrix whose weights are
+      correlated enough to entropy-code, while the sparse learner spends two thirds of its budget on
+      random addresses. That is the trade the 1996 design made for a machine with no coder: it bought
+      locality and paid in index. What this paper adds is the measurement that says when the trade is
+      worth it, and at 5,000 synapses it is not.
+    </p>
+    <p>
+      Limits, stated because they matter: one seed, three epochs, a linear perceptron rather than a
+      recurrent lobe structure, and timings in numpy on a 2026 CPU ({n5['per_sample_us']:.1f} µs per sample at
+      5,000 synapses), which say nothing about a Pentium and are reported only so the cost per
+      synapse is on the record. The 30 Hz claim needs an implementation on period hardware or a
+      cycle-accurate model, and this probe is neither.
+    </p>
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -2761,7 +2828,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 39.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 40.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -2849,11 +2916,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 40).
+      rule and the same coder (Table 41).
     </p>
     <table>
       <caption>
-        <strong>Table 40.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 41.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -2900,12 +2967,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 41 edits
+      an edit is representable only if it crosses a rounding boundary. Table 42 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 41.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 42.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the
