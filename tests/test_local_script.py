@@ -46,6 +46,24 @@ def test_the_local_runner_refuses_an_unwritable_home_with_guidance():
     assert "cannot create" in output
 
 
+def test_a_filesystem_that_cannot_hold_a_venv_is_detected():
+    """exFAT and NTFS have no symlinks and no exec bits, so .venv/bin/python would not run."""
+    text = SCRIPT.read_text(encoding="utf-8")
+    start = text.index("venv_capable() {")
+    body = text[start:text.index("\n}\n", start) + 3]
+    probe = body + (
+        'for fs in ext2/ext3 ext4 btrfs xfs overlay exfat vfat ntfs ntfs3 fuseblk; do\n'
+        '  if venv_capable "$fs"; then echo "$fs ok"; else echo "$fs no"; fi\n'
+        'done\n')
+    done = subprocess.run(["bash", "-c", probe], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    for good in ("ext2/ext3 ok", "ext4 ok", "btrfs ok", "overlay ok"):
+        assert good in done.stdout, f"{good.split()[0]} must be accepted"
+    for bad in ("exfat no", "vfat no", "ntfs no", "fuseblk no"):
+        assert bad in done.stdout, f"{bad.split()[0]} must be refused"
+    assert "cannot hold a Python venv" in text, "the refusal has to explain itself"
+
+
 def test_the_local_runner_points_at_files_that_exist():
     text = SCRIPT.read_text(encoding="utf-8")
     assert "set -euo pipefail" in text

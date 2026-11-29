@@ -22,6 +22,7 @@
 #                   4 GB machine can pass 4, but the results stop matching the paper)
 #   --seeds "0 1 2" seeds for the conv job (default "0")
 #   --epochs N      epochs for the conv job (default 3, as in §5.48)
+#   --venv DIR      put the venv somewhere other than --home (e.g. when the card is exFAT)
 #   --torch auto|system|pip   auto uses a system PyTorch if one imports, else pip's CPU wheel
 #   --force         rebuild the venv even if it looks ready
 #   --dry-run       print the commands instead of running them
@@ -36,6 +37,7 @@ JOB="${1:-test}"
 [ "$#" -gt 0 ] && shift
 
 HOME_DIR="$REPO"
+VENV_OVERRIDE=""
 THREADS=2
 SEEDS="0"
 EPOCHS=3
@@ -46,6 +48,7 @@ DRY_RUN=0
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --home) HOME_DIR="${2:?--home needs a directory}"; shift 2 ;;
+    --venv) VENV_OVERRIDE="${2:?--venv needs a directory}"; shift 2 ;;
     --threads) THREADS="${2:?--threads needs a number}"; shift 2 ;;
     --seeds) SEEDS="${2:?--seeds needs a list}"; shift 2 ;;
     --epochs) EPOCHS="${2:?--epochs needs a number}"; shift 2 ;;
@@ -76,7 +79,7 @@ usage() {
 jobs
   setup      create .venv, install CPU-only torch, pytest and flake8   (once, ~10 min)
   drives     list mounted disks, writable paths and free space (for --home)
-  test       run the 234-test suite and flake8                          (~4 min)
+  test       run the 235-test suite and flake8                          (~4 min)
   conv       train and charge the conv net (paper §5.48)                (~2 min/seed)
   entropy    measure the prefix tax against rANS (paper §5.47)          (~1 min)
   all        test, then conv at seeds 0 1 2, then entropy
@@ -85,6 +88,8 @@ jobs
 options
   --home DIR      put .venv, logs, pip cache and build temp on another disk
                   (e.g. an SD card; ./scripts/local.sh drives lists the paths)
+  --venv DIR      put the venv somewhere other than --home
+                  (needed when the card is exFAT or NTFS: no symlinks, no exec bits)
   --threads N     torch threads (default 2, the protocol the paper was measured under)
   --seeds "0 1 2" seeds for the conv job (default "0")
   --epochs N      epochs for the conv job (default 3, as in §5.48)
@@ -120,6 +125,34 @@ drives() {
   say "then: ./scripts/local.sh setup --home <that path>/bat"
 }
 
+venv_capable() {
+  case "$1" in
+    vfat|msdos|exfat|ntfs|ntfs3|fuseblk) return 1 ;;
+    *) return 0 ;;
+  esac
+}
+
+resolve_venv() {
+  local fs home_free
+  ensure_home
+  [ -n "$VENV_OVERRIDE" ] && { VENV="$VENV_OVERRIDE"; PYTHON="$VENV/bin/python"; return 0; }
+  fs="$(stat -f -c %T "$HOME_DIR" 2>/dev/null || echo unknown)"
+  venv_capable "$fs" && return 0
+  home_free="$(df -Pk "$HOME" | awk 'NR==2 {printf "%d", $4 / 1024 / 1024}')"
+  say ""
+  say "note: $HOME_DIR is $fs, which cannot hold a Python venv — that filesystem has no"
+  say "      symlinks and no executable bits, so .venv/bin/python would not run."
+  if [ "$home_free" -lt 3 ]; then
+    say "      format the card as ext4, or free space on $HOME (it has ${home_free} GiB, the"
+    say "      venv needs about 2.5). Nothing was installed."
+    exit 2
+  fi
+  VENV="$HOME/.bat-venv"
+  PYTHON="$VENV/bin/python"
+  say "      keeping the venv at $VENV (${home_free} GiB free there) and the caches, logs"
+  say "      and build temp on the card. --venv chooses another place instead."
+}
+
 ensure_home() {
   local probe
   if ! mkdir -p "$HOME_DIR" 2>/dev/null; then
@@ -147,7 +180,7 @@ preflight() {
   mem_kb="$(awk '/MemTotal/ {print $2}' /proc/meminfo 2>/dev/null || echo 0)"
   mem_gib="$((mem_kb / 1024 / 1024))"
   cpu="$(awk -F': ' '/model name/ {print $2; exit}' /proc/cpuinfo 2>/dev/null || uname -m)"
-  ensure_home
+  resolve_venv
   free_gib="$(df -Pk "$HOME_DIR" | awk 'NR==2 {printf "%d", $4 / 1024 / 1024}')"
   say "repo     $REPO"
   say "disk     $HOME_DIR — ${free_gib} GiB free"
@@ -226,6 +259,7 @@ setup() {
   run requirements "$REPO" "$PYTHON" -m pip install -r "$REPO/requirements.txt"
   run devtools "$REPO" "$PYTHON" -m pip install pytest flake8
   say ""
+  if [ "$DRY_RUN" = 1 ]; then say "dry run: nothing was installed"; return 0; fi
   say "done: $("$PYTHON" -c 'import torch; print("torch", torch.__version__)' 2>&1)"
   say "next: ./scripts/local.sh test"
 }
@@ -278,6 +312,7 @@ case "$JOB" in
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;
   shell)
+    resolve_venv
     need_venv
     say "activating $VENV (exit to leave)"
     # shellcheck disable=SC1091
