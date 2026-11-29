@@ -24,7 +24,8 @@ Model (FP32 state dict)
     ↓                    (or) [Weight sharing] → signed k-means codebook + indices
 [Entropy coding]       → canonical Huffman bitstream over the code symbols
     ↓
-.thebat archive  (codes + scales/codebook + code lengths + raw 1-D tensors)
+.thebat archive  (codes + scales/codebook + code lengths + raw 1-D tensors;
+                 or 8-bit values + entropy-coded positions in sparse mode)
     ↓
 [Decompress]           → state dict with the original keys, shapes and dtypes
 ```
@@ -91,6 +92,15 @@ python bat.py estimate model.pt --mode codebook --codebook-size 16
 
 # Compress -> decompress -> compare against the original weights
 python bat.py verify model.pt --threshold 0.2
+
+# Sparse-index codec: 8-bit values at entropy-coded positions
+python bat.py compress model.pt --mode sparse --sparsity 0.99 -o model.thebat
+
+# Least-squares scales instead of mean |w|: same archive size, lower error
+python bat.py compress model.pt --threshold 0.3 --scale ls -o model.thebat
+
+# Apply recorded weight edits as a small delta instead of re-encoding
+python bat.py patch model.thebat edits.json -o model.patched.thebat
 ```
 
 `compress` writes `model.thebat` plus `model_report.json` (per-layer bits, sparsity,
@@ -267,17 +277,43 @@ version:
   reach 90–99% sparsity with recovery training. They narrow this paper's claim rather
   than refute it: the numbers here are post-hoc, and at the ≥95% sparsity a 100×
   archive needs, the strongest published method still reports about 2.5× dense
-  perplexity (Table 8's source paper reports 13.48 vs 5.47).
+  perplexity (BEST reports 13.48 vs 5.47 at 99%).
 - **Compression order is nearly irrelevant in this pipeline.** Both orders tested at
   matched settings: |Δcos| ≤ 0.0006 on the random model, because block pruning removes
-  whole output channels — the same groups the per-channel scale uses (Table 8).
+  whole output channels — the same groups the per-channel scale uses (paper §7.2).
 - **Individual weight editing is not representable here.** In a ternary archive, edits
   below the channel scale (0.0221 on the random model) are stored as nothing, and any
   surviving edit costs a full layer re-encode: 50.9 kB and ~100 ms for one layer of a
-  123 kB archive (Table 9).
+  123 kB archive (paper §7.3).
 
 Measured by `python scripts/literature_probe.py`, which writes
 [`docs/data/literature.json`](docs/data/literature.json).
+
+## Roadmap
+
+The paper named three next steps. All three are implemented and measured by
+`python scripts/roadmap.py` → [`docs/data/roadmap.json`](docs/data/roadmap.json)
+(paper sections 5.11–5.13):
+
+- [x] **Sparse-index coding.** Positions are delta-encoded and Huffman-coded, values
+  are 8-bit per channel. On the 526k-parameter MLP: 20.57× at 90% sparsity (cosine
+  0.521), 32.82× at 95%, 44.33× at 97%, **71.21× at 99%** (cosine 0.172). The 50×
+  point needs roughly 97–98% sparsity, where fidelity is already gone.
+- [x] **Least-squares scales.** `--scale ls` stores `s* = (q·w)/(q·q)` instead of
+  `mean |w|`. The archive size is unchanged; RMSE falls 2.21% at τ = 0.1 and 18.06% at
+  τ = 0.3 on the random model, 8.03% and 17.41% on the trained one. At τ = 0 there is
+  nothing to gain, exactly as Corollary 1 requires.
+- [x] **Delta patches.** A patch records the intended values plus a SHA-256 of the
+  base archive; applying it decodes, edits and re-encodes only the touched tensors. 100
+  edits cost 3.4 kB against 50.9 kB to rewrite the layer, and a stale patch is
+  rejected. The edit still snaps to the codec, so resolution is unchanged.
+- [ ] **Recovery stage.** At 97%+ sparsity the archive needs fine-tuning to be useful.
+  Nothing here does that, and it is now the binding constraint rather than the coder.
+- [ ] **Adaptive per-layer settings.** One global threshold per model is still the
+  default; per-layer rate–distortion optimisation is unimplemented.
+- [ ] **Random access.** Huffman codes are per layer and not seekable. The patch
+  sidecar avoids rewrites, but the decoder still reads whole layers.
+- [ ] **Real-model benchmarks.** Both models are synthetic; no perplexity is claimed.
 
 ## Documentation
 
@@ -343,9 +379,11 @@ versions and foreign files are rejected.
 | `analyze MODEL [--limit N]` | Per-layer measured bits and ratio |
 | `estimate MODEL` | Encode in memory, print the measured ratio |
 | `verify MODEL` | Compress → decompress → cosine/error metrics |
+| `patch ARCHIVE EDITS.json [-o OUT]` | Apply recorded weight edits as a delta sidecar |
 
-Shared options: `--mode {ternary,codebook}`, `--threshold`, `--codebook-size`,
-`--block-size`, `--prune-ratio`.
+Shared options: `--mode {ternary,codebook,sparse}`, `--threshold`, `--codebook-size`,
+`--block-size`, `--prune-ratio`, `--sparsity` (sparse mode), `--scale {mean,ls}`
+(ternary scale rule).
 
 ## How the pieces work
 

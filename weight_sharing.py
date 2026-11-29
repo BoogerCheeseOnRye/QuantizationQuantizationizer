@@ -7,6 +7,7 @@ reported sizes are measured from the serialized artifact, not extrapolated.
 """
 from __future__ import annotations
 
+import hashlib
 import heapq
 import io
 import os
@@ -20,6 +21,7 @@ from quantization import (
     BITS_PER_FP32,
     OneBitQuantizer,
     StructuredPruner,
+    UniformQuantizer,
     flatten_out_channels,
 )
 
@@ -407,6 +409,106 @@ class StructuredWeightSharing:
         return codebook.reshape(-1)[indices].reshape(tuple(layer["shape"]))
 
 
+def _gap_symbols(gaps: torch.Tensor) -> np.ndarray:
+    """Encode position gaps as symbols below 256; larger gaps become 255-chunks."""
+    symbols: list = []
+    for gap in gaps.tolist():
+        while gap >= 255:
+            symbols.append(255)
+            gap -= 255
+        symbols.append(int(gap))
+    return np.asarray(symbols, dtype=np.uint8)
+
+
+class SparseIndexCoder:
+    """Sparse storage: 8-bit values at Huffman-coded positions.
+
+    Only the largest-magnitude weights are kept. This is the code the rate-floor
+    section asks for: at 95% sparsity the average gap between survivors is 20, so a
+    fixed-width index would cost more than the value it addresses. Positions are
+    therefore delta-encoded and Huffman-coded, with gaps of 255 or more split into
+    255-chunks so the alphabet stays at 256 symbols.
+    """
+
+    def __init__(self, sparsity: float = 0.95, value_bits: int = 8):
+        if not 0.0 < float(sparsity) < 1.0:
+            raise ValueError(f"sparsity must be in (0, 1), got {sparsity}")
+        self.sparsity = float(sparsity)
+        self.value_bits = int(value_bits)
+        self.quantizer = UniformQuantizer(self.value_bits)
+
+    def compress_layer(self, weight: torch.Tensor) -> Dict[str, object]:
+        """Quantise the surviving weights and code their positions."""
+        flat = flatten_out_channels(weight).to(torch.float32)
+        codes, scale = self.quantizer.quantize_tensor(weight)
+        numel = int(flat.numel())
+        keep = max(1, min(int(round((1.0 - self.sparsity) * numel)), numel))
+
+        magnitude = flat.reshape(-1).abs()
+        indices = torch.topk(magnitude, keep).indices.sort().values
+        gaps = torch.diff(indices, prepend=torch.zeros(1, dtype=indices.dtype))
+        symbols = _gap_symbols(gaps)
+
+        coder = HuffmanCoder.from_symbols(symbols, 256)
+        data, nbits = coder.encode(symbols)
+        # Codes are integers in [-127, 127] at 8 bits; shift them into bytes.
+        stored = (codes.reshape(-1)[indices] + 128).clamp(0, 255).to(torch.uint8)
+
+        payload_bits = (
+            keep * self.value_bits
+            + int(nbits)
+            + len(coder.lengths) * 8
+            + int(scale.numel()) * BITS_PER_FP32
+        )
+        return {
+            "scale": scale.to(torch.float32),
+            "values": stored,
+            "data": torch.from_numpy(np.asarray(data).copy()),
+            "nbits": int(nbits),
+            "code_lengths": torch.from_numpy(coder.lengths.copy()),
+            "position_symbols": int(symbols.size),
+            "nnz": keep,
+            "channels": int(scale.numel()),
+            "payload_bits": int(payload_bits),
+        }
+
+    def decode_layer(self, layer: Dict[str, object]) -> torch.Tensor:
+        """Rebuild the dense tensor from positions and values."""
+        shape = tuple(int(d) for d in layer["shape"])
+        numel = int(torch.as_tensor(shape).prod().item())
+        coder = HuffmanCoder(_to_numpy(layer["code_lengths"]))
+        symbols = coder.decode(
+            _to_numpy(layer["data"]), int(layer["nbits"]), int(layer["position_symbols"])
+        )
+
+        # Gaps are cumulative: 255-chunks contribute to the current gap, and each
+        # terminating symbol closes it at the running absolute position.
+        positions = []
+        position = 0
+        pending = 0
+        for symbol in symbols.tolist():
+            if symbol == 255:
+                pending += 255
+                continue
+            position += pending + int(symbol)
+            pending = 0
+            positions.append(position)
+        indices = torch.as_tensor(positions, dtype=torch.int64)
+
+        scale = torch.as_tensor(layer["scale"], dtype=torch.float32)
+        channels = max(int(scale.numel()), 1)
+        rest = max(numel // channels, 1)
+        codes = torch.as_tensor(layer["values"], dtype=torch.int64) - 128
+
+        dense = torch.zeros(numel, dtype=torch.float32)
+        dense[indices] = codes.to(torch.float32) * scale[indices // rest]
+        dtype = getattr(torch, str(layer.get("dtype", "float32")), torch.float32)
+        return dense.reshape(shape).to(dtype)
+
+
+PATCH_FORMAT = "the-bat-patch"
+
+
 class ModelCompressor:
     """End-to-end: pruning + 1-bit quantization or weight sharing + Huffman.
 
@@ -416,7 +518,7 @@ class ModelCompressor:
 
     FORMAT = "the-bat"
     VERSION = 2
-    MODES = ("ternary", "codebook")
+    MODES = ("ternary", "codebook", "sparse")
 
     def __init__(
         self,
@@ -425,6 +527,8 @@ class ModelCompressor:
         codebook_size: int = 64,
         block_size: int = 8,
         prune_ratio: float = 0.0,
+        sparsity: float = 0.95,
+        scale: str = "mean",
         min_weight_numel: int = 64,
         dtype_aware: bool = True,
     ):
@@ -432,7 +536,13 @@ class ModelCompressor:
             raise ValueError(f"mode must be one of {self.MODES}, got {mode!r}")
         if not 0.0 <= prune_ratio < 1.0:
             raise ValueError(f"prune_ratio must be in [0, 1), got {prune_ratio}")
+        if not 0.0 < float(sparsity) < 1.0:
+            raise ValueError(f"sparsity must be in (0, 1), got {sparsity}")
+        if scale not in ("mean", "ls"):
+            raise ValueError(f"scale must be 'mean' or 'ls', got {scale!r}")
         self.mode = mode
+        self.sparsity = float(sparsity)
+        self.scale_mode = str(scale)
         self.threshold = float(threshold)
         self.codebook_size = int(codebook_size)
         self.block_size = int(block_size)
@@ -443,6 +553,7 @@ class ModelCompressor:
         self.quantizer = OneBitQuantizer(self.threshold)
         self.pruner = StructuredPruner(self.block_size)
         self.sharer = StructuredWeightSharing(self.codebook_size)
+        self.sparse_coder = SparseIndexCoder(self.sparsity)
 
     # -- helpers ---------------------------------------------------------
     @staticmethod
@@ -502,6 +613,8 @@ class ModelCompressor:
 
         if self.mode == "ternary":
             ternary, scale = self.quantizer.quantize_tensor(weight)
+            if self.scale_mode == "ls":
+                scale = self._least_squares_scale(weight, ternary, scale)
             channels = flatten_out_channels(ternary).shape[0]
             # Shift {-1, 0, +1} to the symbol alphabet {0, 1, 2}.
             codes = (flatten_out_channels(ternary) + 1).to(torch.int64).numpy()
@@ -518,6 +631,23 @@ class ModelCompressor:
                     "channels": channels,
                 }
             )
+        elif self.mode == "sparse":
+            comp = self.sparse_coder.compress_layer(weight)
+            base.update(
+                {
+                    "scale": comp["scale"],
+                    "values": comp["values"],
+                    "data": comp["data"],
+                    "nbits": int(comp["nbits"]),
+                    "code_lengths": comp["code_lengths"],
+                    "position_symbols": int(comp["position_symbols"]),
+                    "nnz": int(comp["nnz"]),
+                    "zeros": int(weight.numel() - int(comp["nnz"])),
+                    "channels": int(comp["channels"]),
+                }
+            )
+            base["payload_bits"] = int(comp["payload_bits"])
+            return base
         else:
             comp = self.sharer.compress_layer(weight)
             base.update(
@@ -594,6 +724,8 @@ class ModelCompressor:
                 "codebook_size": self.codebook_size,
                 "block_size": self.block_size,
                 "prune_ratio": self.prune_ratio,
+                "sparsity": self.sparsity,
+                "scale": self.scale_mode,
                 "dtype_aware": self.dtype_aware,
             },
             "layers": layers,
@@ -620,12 +752,33 @@ class ModelCompressor:
         }
         return {"artifact": artifact, "report": report}
 
+    @staticmethod
+    def _least_squares_scale(
+        weight: torch.Tensor, ternary: torch.Tensor, fallback: torch.Tensor
+    ) -> torch.Tensor:
+        """Optimal per-channel scale for fixed codes (Proposition 1).
+
+        ``s* = (q . w) / (q . q)`` needs the original weights at encode time, which
+        is why it is an encoding choice rather than something the decoder can do.
+        Channels whose codes are all zero keep the fallback scale.
+        """
+        flat_w = flatten_out_channels(weight).to(torch.float32)
+        flat_q = flatten_out_channels(ternary).to(torch.float32)
+        numerator = (flat_q * flat_w).sum(dim=1)
+        denominator = (flat_q * flat_q).sum(dim=1)
+        scale = fallback.clone().to(torch.float32)
+        usable = denominator > 0
+        scale[usable] = numerator[usable] / denominator[usable]
+        return scale
+
     def _decode_layer(self, layer: Dict[str, object]) -> torch.Tensor:
         shape = tuple(int(d) for d in layer["shape"])
         count = int(torch.as_tensor(shape).prod().item())
 
         if layer["kind"] == "raw":
             return torch.as_tensor(layer["tensor"]).clone()
+        if layer["kind"] == "sparse":
+            return self.sparse_coder.decode_layer(layer)
 
         coder = HuffmanCoder(_to_numpy(layer["code_lengths"]))
         symbols = coder.decode(_to_numpy(layer["data"]), int(layer["nbits"]), count)
@@ -754,3 +907,73 @@ class ModelCompressor:
         if not isinstance(artifact, dict) or artifact.get("format") != cls.FORMAT:
             raise ValueError(f"{path} is not a {cls.FORMAT} archive")
         return artifact
+
+    # -- delta patches ---------------------------------------------------
+    @staticmethod
+    def artifact_digest(artifact: Dict[str, object]) -> str:
+        """SHA-256 of the serialised archive, used to bind a patch to its base."""
+        buffer = io.BytesIO()
+        torch.save(artifact, buffer)
+        return hashlib.sha256(buffer.getvalue()).hexdigest()
+
+    @classmethod
+    def make_patch(cls, artifact: Dict[str, object], edits: Dict[str, tuple]) -> Dict:
+        """Record intended weight values so they can be replayed on load.
+
+        ``edits`` maps a tensor name to ``(indices, values)`` over the flattened
+        tensor. The patch stores the intended values, not code changes: applying it
+        re-encodes only the tensors that were touched.
+        """
+        payload: Dict[str, Dict[str, torch.Tensor]] = {}
+        for name, (indices, values) in edits.items():
+            if name not in artifact["layers"]:
+                raise KeyError(f"{name} is not in this archive")
+            payload[name] = {
+                "indices": torch.as_tensor(indices, dtype=torch.int64),
+                "values": torch.as_tensor(values, dtype=torch.float32),
+            }
+        return {
+            "format": PATCH_FORMAT,
+            "version": 1,
+            "base_digest": cls.artifact_digest(artifact),
+            "config": dict(artifact.get("config", {})),
+            "edits": payload,
+        }
+
+    @classmethod
+    def apply_patch(cls, artifact: Dict[str, object], patch: Dict[str, object]) -> Dict:
+        """Return a new archive with the patched tensors re-encoded."""
+        if patch.get("format") != PATCH_FORMAT:
+            raise ValueError(f"not a {PATCH_FORMAT} patch: {patch.get('format')!r}")
+        if patch.get("base_digest") != cls.artifact_digest(artifact):
+            raise ValueError("patch was made for a different archive")
+
+        compressor = cls(**dict(patch.get("config", {})))
+        patched = dict(artifact)
+        patched["layers"] = dict(artifact["layers"])
+        for name, edit in patch["edits"].items():
+            weight = compressor._decode_layer(artifact["layers"][name])
+            flat = flatten_out_channels(weight).reshape(-1)
+            flat[edit["indices"]] = edit["values"].to(flat.dtype)
+            encoded = compressor._encode_weight(name, flat.reshape(weight.shape))
+            encoded["shape"] = tuple(weight.shape)
+            encoded["dtype"] = str(weight.dtype).replace("torch.", "")
+            encoded["numel"] = int(weight.numel())
+            patched["layers"][name] = encoded
+        return patched
+
+    @classmethod
+    def save_patch(cls, patch: Dict[str, object], path) -> int:
+        """Write a patch and return its exact size in bytes."""
+        torch.save(patch, path)
+        return int(os.path.getsize(path))
+
+    @classmethod
+    def load_patch(cls, path) -> Dict[str, object]:
+        try:
+            patch = torch.load(path, map_location="cpu", weights_only=True)
+        except Exception:
+            patch = torch.load(path, map_location="cpu", weights_only=False)
+        if not isinstance(patch, dict) or patch.get("format") != PATCH_FORMAT:
+            raise ValueError(f"{path} is not a {PATCH_FORMAT} file")
+        return patch

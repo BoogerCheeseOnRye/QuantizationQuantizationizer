@@ -625,7 +625,7 @@
 
     <h3>5.10 Comparison with other quantisation levels and storage architectures</h3>
     <p>
-      A ratio on its own says little, so Table 10 places this pipeline next to the
+      A ratio on its own says little, so Table 7 places this pipeline next to the
       schemes it would replace, measured on the same weights with the same metric.
       Fixed-width rows quantise symmetrically per output channel and store
       <span class="math"><i>b</i></span> bits per weight; the Huffman rows entropy-code
@@ -636,7 +636,7 @@
     </p>
     <table>
       <caption>
-        <strong>Table 10.</strong> Quantisation levels and storage architectures on the
+        <strong>Table 7.</strong> Quantisation levels and storage architectures on the
         same weights. Cosine is over encoded weights for the fixed-width and coded rows,
         over all tensors for the sparse and low-rank rows; bits/weight includes scales,
         indices, factors and verbatim tensors.
@@ -688,6 +688,115 @@
       trained row here (0.5993 at 4.23×) is only mildly better.
     </p>
 
+    <h3>5.11 Sparse-index coding: the 50–100× regime, measured</h3>
+    <p>
+      Section 6 computes what an ideal sparse code would cost. This subsection
+      implements one and measures it. The codec keeps the largest-magnitude weights,
+      quantises the survivors to 8 bits per channel, and codes their positions as
+      gaps: the gaps are delta-encoded and Huffman-coded, with gaps of 255 or more
+      split into 255-chunks so the alphabet stays at 256 symbols. Per-channel scales
+      and verbatim tensors are stored as everywhere else.
+    </p>
+    <table>
+      <caption>
+        <strong>Table 8.</strong> Sparse-index coding, archive bytes measured from the
+        serialised artifact. Positions are included in the rate; the 8-bit value stream
+        is not entropy-coded.
+      </caption>
+      <thead>
+        <tr><th>Sparsity</th><th>M<sub>rand</sub> bytes</th><th>M<sub>rand</sub> ratio</th><th>M<sub>rand</sub> cosine</th><th>M<sub>train</sub> bytes</th><th>M<sub>train</sub> ratio</th><th>M<sub>train</sub> cosine</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>90%</td><td>102,320</td><td>20.57×</td><td>0.5208</td><td>22,070</td><td>13.46×</td><td>0.5837</td></tr>
+        <tr><td>95%</td><td>64,112</td><td>32.82×</td><td>0.3778</td><td>16,758</td><td>17.72×</td><td>0.4460</td></tr>
+        <tr><td>97%</td><td>47,472</td><td>44.33×</td><td>0.2956</td><td>14,262</td><td>20.83×</td><td>0.3638</td></tr>
+        <tr class="highlight"><td>99%</td><td>29,552</td><td>71.21×</td><td>0.1724</td><td>11,766</td><td>25.24×</td><td>0.2327</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The 50–200× range is therefore not unreachable, but it costs the fidelity that
+      Section 6 predicted. On M<sub>rand</sub>, 50× sits between 97% and 99% sparsity;
+      at 99% the archive is 29,552 bytes and cosine is 0.172. The ideal table in
+      Section 6 is also visibly optimistic: it assumed 0.32 bits/weight at 95%
+      sparsity, while the measured code needs 0.97, because the gap codes, the
+      per-channel scales and the 6% of verbatim tensors all cost something the ideal
+      index did not. The honest statement is narrower and stronger than the original
+      one: a real sparse code reaches 50× near 97–98% sparsity, and at that point the
+      archive has lost most of its signal before any recovery.
+    </p>
+
+    <h3>5.12 Least-squares scales, now stored</h3>
+    <p>
+      Section 5.8 measured the gap between the mean-magnitude scale and the
+      least-squares scale <span class="math"><i>s</i>*</span> from Proposition 1, but
+      did not store the better one. The archive now does, behind
+      <code>scale="ls"</code>. Because the codes are unchanged and the scale count is
+      identical, the archive size does not move; the improvement is free.
+    </p>
+    <table>
+      <caption><strong>Table 9.</strong> Stored scale rule at identical archive size. Negative is better.</caption>
+      <thead>
+        <tr><th>Model</th><th>τ</th><th>RMSE, mean |w|</th><th>RMSE, s*</th><th>Change</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>M<sub>rand</sub></td><td>0.1</td><td>0.012288</td><td>0.012016</td><td>−2.21%</td></tr>
+        <tr class="highlight"><td>M<sub>rand</sub></td><td>0.3</td><td>0.011601</td><td>0.009506</td><td>−18.06%</td></tr>
+        <tr><td>M<sub>train</sub></td><td>0.1</td><td>0.022952</td><td>0.021110</td><td>−8.03%</td></tr>
+        <tr><td>M<sub>train</sub></td><td>0.3</td><td>0.032294</td><td>0.026671</td><td>−17.41%</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The gain grows with the threshold, which is what Proposition 1 predicts: at
+      τ = 0 the mean scale is already optimal (Corollary 1), so there is nothing to
+      recover, while zeroing half the weights breaks the identity between
+      <span class="math">mean|<i>w</i>|</span> and the least-squares solution. Two
+      caveats. Storing <span class="math"><i>s</i>*</span> requires the original weights
+      at encode time, so it is a quantisation-aware choice and not a decode-time
+      improvement. And a channel whose codes are all zero has no
+      <span class="math"><i>q</i>·<i>q</i></span> to divide by; those channels keep the
+      fallback scale.
+    </p>
+
+    <h3>5.13 Delta patches for weight edits</h3>
+    <p>
+      Section 7.3 called the tension between weight editing and sub-bit storage the
+      sharpest open problem this paper leaves. One half of the fix is now
+      implemented. A patch records the intended values of the edited weights together
+      with a SHA-256 digest of the archive it was made from; applying it decodes only
+      the touched tensors, sets the values, and re-encodes them. A stale patch is
+      rejected instead of silently corrupting an archive. Two properties are worth
+      stating plainly: re-encoding a touched tensor recomputes its per-channel scales,
+      so the rest of that channel moves slightly; and the patch stores float32 values
+      that the codec then snaps, so it does not make an unrepresentable edit
+      representable.
+    </p>
+    <table>
+      <caption>
+        <strong>Table 10.</strong> Delta patch cost on M<sub>rand</sub>, τ = 0.1, largest
+        layer (262,144 weights, 50,902 bytes). The archive is 119,417 bytes. Apply time
+        includes re-encoding the touched layer.
+      </caption>
+      <thead>
+        <tr><th>Edits</th><th>Patch bytes</th><th>Archive before</th><th>Archive after</th><th>Apply time</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>1</td><td>2,277</td><td>119,417</td><td>119,417</td><td>91 ms</td></tr>
+        <tr><td>10</td><td>2,341</td><td>119,417</td><td>119,417</td><td>92 ms</td></tr>
+        <tr class="highlight"><td>100</td><td>3,429</td><td>119,417</td><td>119,417</td><td>92 ms</td></tr>
+        <tr><td>1,000</td><td>14,181</td><td>119,417</td><td>119,353</td><td>90 ms</td></tr>
+      </tbody>
+    </table>
+    <p>
+      A hundred edits cost 3,429 bytes — about twice the two-kilobyte container
+      overhead plus roughly twelve bytes per edit — against 50,902 bytes to re-encode
+      the layer and 119,417 for the whole archive. The patch therefore solves the
+      storage side of editing. It does not solve the resolution side: the applied
+      value still snaps to the codec, so an edit smaller than the channel scale is
+      still lost, exactly as Section 7.3 measures. What changes is that an edit no
+      longer requires rewriting the archive, which is what the editing literature
+      assumes a weight store can do.
+    </p>
+
     <h2>6. The rate floor: why 50–200× is not reachable here</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -721,7 +830,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 7.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 11.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -760,7 +869,7 @@
       appeared that edits individual weights to change model behaviour. This section
       separates what those results change here from what they do not, and reports two
       probes of the claims that are testable on this artifact. Both are reproducible
-      with <code>python scripts/literature_probe.py</code>; Tables 8 and 9 are the
+      with <code>python scripts/literature_probe.py</code>; Tables 12 and 13 are the
       contents of <code>docs/data/literature.json</code>.
     </p>
 
@@ -796,11 +905,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 8).
+      rule and the same coder (Table 12).
     </p>
     <table>
       <caption>
-        <strong>Table 8.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 12.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -847,12 +956,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 9 edits
+      an edit is representable only if it crosses a rounding boundary. Table 13 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 9.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 13.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the
@@ -888,8 +997,10 @@
       put post-hoc weight editing and sub-bit archives in tension, and the editing
       literature does not discuss the tension, because it assumes dense storage. A
       system that wants both needs either a delta sidecar, with edits stored
-      separately and replayed on load, or a code with random access. Neither is
-      implemented here; it is the sharpest open problem this paper leaves.
+      separately and replayed on load, or a code with random access. Section 5.13
+      implements the sidecar for this format; random access is still missing, and the
+      sidecar does not lift the resolution limit, which is a property of the code
+      rather than of the storage layer.
     </p>
 
     <h3>7.4 Provenance</h3>
@@ -949,9 +1060,13 @@
       the best fidelity–rate compromise at 17.11× and cosine 0.933. The 50–200× range
       in the project's original description would require sub-1-bit coding plus heavy
       sparsity, and at the sparsity that such coding implies this pipeline loses about
-      half the model's signal before retraining. The useful next steps are therefore
-      not more quantisation tuning but sparse-index coding, learned or least-squares
-      scales, and a recovery stage.
+      half the model's signal before retraining. Three of the next steps named in the
+      first version of this paper are now implemented and measured: sparse-index
+      coding reaches 71.21× at 99% sparsity (cosine 0.172), least-squares scales are
+      stored and cut RMSE by up to 18% at identical size, and a delta patch makes a
+      weight edit cost 3.4 kB instead of a layer rewrite. The binding constraint is
+      now the recovery stage: at the sparsity that buys 50×, the archive needs
+      fine-tuning to be useful, and no coder change fixes that.
     </p>
 
     <h2>Appendix A. Proof of Proposition 1</h2>

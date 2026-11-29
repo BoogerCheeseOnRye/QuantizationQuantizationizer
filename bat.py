@@ -55,7 +55,9 @@ def load_tensors(path: str) -> Dict[str, torch.Tensor]:
         raise click.ClickException(f"could not read {path}: {exc}") from exc
 
 
-def build_compressor(mode, threshold, codebook_size, block_size, prune_ratio) -> ModelCompressor:
+def build_compressor(
+    mode, threshold, codebook_size, block_size, prune_ratio, sparsity=0.95, scale="mean"
+) -> ModelCompressor:
     try:
         return ModelCompressor(
             mode=mode,
@@ -63,6 +65,8 @@ def build_compressor(mode, threshold, codebook_size, block_size, prune_ratio) ->
             codebook_size=codebook_size,
             block_size=block_size,
             prune_ratio=prune_ratio,
+            sparsity=sparsity,
+            scale=scale,
         )
     except ValueError as exc:
         raise click.BadParameter(str(exc)) from exc
@@ -82,6 +86,15 @@ def compressor_options(function):
         click.option("--codebook-size", default=64, show_default=True, help="Codebook entries (codebook mode)."),
         click.option("--block-size", default=8, show_default=True, help="Output channels per prune block."),
         click.option("--prune-ratio", default=0.0, show_default=True, help="Fraction of blocks to prune (0-1)."),
+        click.option("--sparsity", default=0.95, show_default=True, help="Target sparsity (sparse mode)."),
+        click.option(
+            "--scale",
+            "scale_mode",
+            type=click.Choice(["mean", "ls"]),
+            default="mean",
+            show_default=True,
+            help="Ternary scale rule: mean magnitude or least squares.",
+        ),
     ]
     for option in reversed(options):
         function = option(function)
@@ -110,7 +123,18 @@ def reject_batch_suffix(path) -> None:
 @click.option("--output", "-o", default="compressed.thebat", show_default=True, help="Archive path.")
 @click.option("--report", "report_path", default=None, help="JSON report path (default: <output>_report.json).")
 @compressor_options
-def compress(model_path, output, report_path, mode, threshold, codebook_size, block_size, prune_ratio):
+def compress(
+    model_path,
+    output,
+    report_path,
+    mode,
+    threshold,
+    codebook_size,
+    block_size,
+    prune_ratio,
+    sparsity,
+    scale_mode,
+):
     """Compress a model into a .thebat archive."""
     reject_batch_suffix(output)
     click.echo(f"🦇 Loading {model_path}...")
@@ -118,10 +142,12 @@ def compress(model_path, output, report_path, mode, threshold, codebook_size, bl
     original_bytes = int(get_model_size(state, in_bytes=True))
     click.echo(f"   {len(state)} tensors, {human_bytes(original_bytes)} of FP32")
 
-    compressor = build_compressor(mode, threshold, codebook_size, block_size, prune_ratio)
+    compressor = build_compressor(
+        mode, threshold, codebook_size, block_size, prune_ratio, sparsity, scale_mode
+    )
     click.echo(
         f"   mode={mode} threshold={threshold} codebook={codebook_size} "
-        f"block={block_size} prune={prune_ratio}"
+        f"block={block_size} prune={prune_ratio} sparse={sparsity} scale={scale_mode}"
     )
     result = compressor.compress(state)
     artifact, report = result["artifact"], result["report"]
@@ -205,10 +231,14 @@ def analyze(model_path, threshold, limit):
 @cli.command()
 @click.argument("model_path", type=click.Path(exists=True, dir_okay=False))
 @compressor_options
-def estimate(model_path, mode, threshold, codebook_size, block_size, prune_ratio):
+def estimate(
+    model_path, mode, threshold, codebook_size, block_size, prune_ratio, sparsity, scale_mode
+):
     """Encode in memory and report the measured compression (no file written)."""
     state = load_tensors(model_path)
-    compressor = build_compressor(mode, threshold, codebook_size, block_size, prune_ratio)
+    compressor = build_compressor(
+        mode, threshold, codebook_size, block_size, prune_ratio, sparsity, scale_mode
+    )
     report = compressor.compress(state)["report"]
 
     click.echo(f"🦇 Measured on {model_path} ({mode} mode)")
@@ -237,10 +267,14 @@ def estimate(model_path, mode, threshold, codebook_size, block_size, prune_ratio
 @cli.command()
 @click.argument("model_path", type=click.Path(exists=True, dir_okay=False))
 @compressor_options
-def verify(model_path, mode, threshold, codebook_size, block_size, prune_ratio):
+def verify(
+    model_path, mode, threshold, codebook_size, block_size, prune_ratio, sparsity, scale_mode
+):
     """Compress, decompress and compare against the original weights."""
     state = load_tensors(model_path)
-    compressor = build_compressor(mode, threshold, codebook_size, block_size, prune_ratio)
+    compressor = build_compressor(
+        mode, threshold, codebook_size, block_size, prune_ratio, sparsity, scale_mode
+    )
     artifact = compressor.compress(state)["artifact"]
     metrics = compressor.verify(artifact, state)
 
@@ -256,6 +290,46 @@ def verify(model_path, mode, threshold, codebook_size, block_size, prune_ratio):
     if metrics["missing"] or metrics["shape_mismatch"]:
         raise click.ClickException("round trip did not preserve the state dict structure")
     click.echo("✅ Structure preserved")
+
+
+@cli.command()
+@click.argument("archive_path", type=click.Path(exists=True, dir_okay=False))
+@click.argument("edits_path", type=click.Path(exists=True, dir_okay=False))
+@click.option("--output", "-o", default=None, help="Patched archive (default: <archive>.patched.thebat).")
+@click.option("--patch-out", "patch_path", default="edits.patch", show_default=True, help="Delta sidecar path.")
+def patch(archive_path, edits_path, output, patch_path):
+    """Apply recorded weight edits to an archive as a small delta.
+
+    EDITS is a JSON object mapping tensor names to {"indices": [...], "values": [...]}.
+    """
+    try:
+        artifact = ModelCompressor.load(archive_path)
+    except Exception as exc:  # noqa: BLE001 - clean CLI error
+        raise click.ClickException(f"could not read archive {archive_path}: {exc}") from exc
+
+    try:
+        edits = json.loads(Path(edits_path).read_text(encoding="utf-8"))
+        payload = {
+            name: (spec["indices"], spec["values"]) for name, spec in edits.items()
+        }
+    except (ValueError, KeyError, TypeError) as exc:
+        raise click.ClickException(f"could not parse {edits_path}: {exc}") from exc
+
+    try:
+        delta = ModelCompressor.make_patch(artifact, payload)
+        patched = ModelCompressor.apply_patch(artifact, delta)
+    except (KeyError, ValueError) as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    sidecar = ModelCompressor.save_patch(delta, patch_path)
+    destination = output or str(Path(archive_path).with_suffix(".patched.thebat"))
+    reject_batch_suffix(destination)
+    written = ModelCompressor.save(patched, destination)
+
+    total_edits = sum(len(spec["indices"]) for spec in edits.values())
+    click.echo(f"🦇 Patched {len(edits)} tensor(s), {total_edits} weights")
+    click.echo(f"   sidecar:  {human_bytes(sidecar)}  ({patch_path})")
+    click.echo(f"   archive:  {human_bytes(written)}  ({destination})")
 
 
 if __name__ == "__main__":
