@@ -1,0 +1,174 @@
+import pytest
+import torch
+import torch.nn as nn
+
+from weight_sharing import ModelCompressor
+
+
+class ToyNet(nn.Module):
+    """Linear + Conv2d + LayerNorm, so all layer kinds are exercised."""
+
+    def __init__(self):
+        super().__init__()
+        self.fc1 = nn.Linear(32, 64)
+        self.conv = nn.Conv2d(3, 8, 3)
+        self.norm = nn.LayerNorm(64)
+        self.fc2 = nn.Linear(64, 4)
+
+    def forward(self, x):  # pragma: no cover - not used by the tests
+        x = torch.relu(self.fc1(x))
+        return self.norm(self.fc2(x))
+
+
+@pytest.fixture
+def model():
+    torch.manual_seed(0)
+    return ToyNet()
+
+
+def cosine(a, b):
+    return float(
+        torch.nn.functional.cosine_similarity(
+            a.reshape(-1).float(), b.reshape(-1).float(), dim=0
+        )
+    )
+
+
+def test_report_matches_measured_archive_size(model):
+    result = ModelCompressor(mode="ternary", threshold=0.1).compress(model)
+    report = result["report"]
+
+    assert report["compressed_bytes"] == ModelCompressor.artifact_bytes(result["artifact"])
+    assert report["ratio"] > 1.0
+    assert report["encoded_layers"] == 3  # fc1, conv, fc2
+    # 5 raw tensors: fc1.bias, conv.bias, fc2.bias, norm.weight, norm.bias
+    assert report["raw_layers"] == 5
+    assert 0.0 <= report["sparsity"] < 1.0
+
+
+def test_roundtrip_preserves_structure_and_accuracy(model):
+    compressor = ModelCompressor(mode="ternary", threshold=0.1)
+    artifact = compressor.compress(model)["artifact"]
+    rebuilt = compressor.decompress(artifact)
+    reference = model.state_dict()
+
+    assert set(rebuilt) == set(reference)
+    for name, tensor in reference.items():
+        assert rebuilt[name].shape == tensor.shape
+        assert rebuilt[name].dtype == tensor.dtype
+
+    metrics = compressor.verify(artifact, reference)
+    assert metrics["missing"] == []
+    assert metrics["shape_mismatch"] == []
+    assert metrics["cosine_similarity"] > 0.5
+    assert metrics["mean_abs_error"] < metrics["max_abs_error"]
+    assert torch.isfinite(torch.tensor(metrics["rmse"]))
+
+
+def test_one_dimensional_parameters_are_lossless(model):
+    compressor = ModelCompressor(mode="ternary")
+    artifact = compressor.compress(model)["artifact"]
+    rebuilt = compressor.decompress(artifact)
+
+    assert artifact["layers"]["fc2.bias"]["kind"] == "raw"
+    assert torch.equal(rebuilt["fc2.bias"], model.fc2.bias)
+    assert torch.equal(rebuilt["norm.weight"], model.norm.weight)
+    assert torch.equal(rebuilt["conv.bias"], model.conv.bias)
+
+
+def test_archive_saves_and_loads_identically(model, tmp_path):
+    compressor = ModelCompressor(mode="ternary")
+    artifact = compressor.compress(model)["artifact"]
+    path = tmp_path / "model.bat"
+
+    compressor.save(artifact, path)
+    loaded = ModelCompressor.load(path)
+
+    assert loaded["format"] == ModelCompressor.FORMAT
+    assert loaded["mode"] == "ternary"
+    first = compressor.decompress(artifact)
+    second = compressor.decompress(loaded)
+    for name in first:
+        assert torch.equal(first[name], second[name])
+
+
+def test_archive_is_smaller_than_fp32_state(model):
+    report = ModelCompressor(mode="ternary").compress(model)["report"]
+    original = sum(t.numel() * t.element_size() for t in model.state_dict().values())
+    assert report["original_bytes"] == original
+    assert report["compressed_bytes"] < original
+
+
+def test_pruning_increases_sparsity(model):
+    baseline = ModelCompressor(mode="ternary", threshold=0.05).compress(model)["report"]
+    pruned = ModelCompressor(
+        mode="ternary", threshold=0.05, prune_ratio=0.5
+    ).compress(model)["report"]
+    assert pruned["sparsity"] > baseline["sparsity"]
+
+    artifact = ModelCompressor(mode="ternary", prune_ratio=0.5).compress(model)["artifact"]
+    rebuilt = ModelCompressor(mode="ternary").decompress(artifact)
+    zero_fraction = float((rebuilt["fc1.weight"] == 0).float().mean())
+    assert zero_fraction > 0.4
+
+
+def test_codebook_mode_roundtrip(model):
+    compressor = ModelCompressor(mode="codebook", codebook_size=16)
+    result = compressor.compress(model)
+    artifact, report = result["artifact"], result["report"]
+
+    rebuilt = compressor.decompress(artifact)
+    assert report["ratio"] > 1.0
+    assert report["config"]["codebook_size"] == 16
+    for name in ("fc1.weight", "conv.weight", "fc2.weight"):
+        assert artifact["layers"][name]["kind"] == "codebook"
+        assert cosine(rebuilt[name], model.state_dict()[name]) > 0.9
+
+
+def test_compress_accepts_state_dict_and_wrapped_dicts(model):
+    state = model.state_dict()
+    for candidate in (state, {"state_dict": state}, {"model": model}):
+        artifact = ModelCompressor(mode="ternary").compress(candidate)["artifact"]
+        assert set(ModelCompressor().decompress(artifact)) == set(state)
+
+
+def test_compress_rejects_non_model_input():
+    with pytest.raises(TypeError):
+        ModelCompressor().compress("not a model")
+    with pytest.raises(TypeError):
+        ModelCompressor().compress({"a": 1})
+
+
+def test_invalid_configuration_rejected():
+    with pytest.raises(ValueError):
+        ModelCompressor(mode="binary")
+    with pytest.raises(ValueError):
+        ModelCompressor(prune_ratio=1.0)
+    with pytest.raises(ValueError):
+        ModelCompressor(threshold=1.5)
+
+
+def test_decompress_rejects_foreign_archive():
+    with pytest.raises(ValueError):
+        ModelCompressor().decompress({"format": "something-else"})
+    with pytest.raises(ValueError):
+        ModelCompressor().decompress(
+            {"format": ModelCompressor.FORMAT, "version": 999}
+        )
+
+
+def test_verify_detects_missing_tensors(model):
+    artifact = ModelCompressor().compress(model)["artifact"]
+    reference = dict(model.state_dict())
+    reference["extra.weight"] = torch.zeros(2, 2)
+
+    metrics = ModelCompressor().verify(artifact, reference)
+    assert metrics["missing"] == ["extra.weight"]
+
+
+def test_tiny_layers_are_stored_raw():
+    model = nn.Linear(2, 2)
+    artifact = ModelCompressor().compress(model)["artifact"]
+    assert artifact["layers"]["weight"]["kind"] == "raw"
+    state = ModelCompressor().decompress(artifact)
+    assert torch.equal(state["weight"], model.weight)

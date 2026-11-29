@@ -1,0 +1,95 @@
+import json
+
+import torch
+import torch.nn as nn
+from click.testing import CliRunner
+
+from bat import cli
+
+
+def make_model():
+    torch.manual_seed(0)
+    return nn.Sequential(nn.Linear(32, 64), nn.ReLU(), nn.Linear(64, 8))
+
+
+def test_help_lists_commands():
+    result = CliRunner().invoke(cli, ["--help"])
+    assert result.exit_code == 0
+    for command in ("compress", "decompress", "analyze", "estimate", "verify"):
+        assert command in result.output
+
+
+def test_compress_then_decompress(tmp_path):
+    model = make_model()
+    model_path = tmp_path / "model.pt"
+    torch.save(model, model_path)  # pickled module, not a state dict
+
+    archive = tmp_path / "model.bat"
+    result = CliRunner().invoke(
+        cli, ["compress", str(model_path), "-o", str(archive), "--threshold", "0.2"]
+    )
+    assert result.exit_code == 0, result.output
+    assert archive.exists()
+
+    report = json.loads((tmp_path / "model_report.json").read_text())
+    assert report["ratio"] > 1.0
+    assert report["compressed_bytes"] == archive.stat().st_size
+
+    output = tmp_path / "decompressed.pt"
+    result = CliRunner().invoke(cli, ["decompress", str(archive), "-o", str(output)])
+    assert result.exit_code == 0, result.output
+
+    state = torch.load(output, map_location="cpu", weights_only=True)
+    assert set(state) == set(model.state_dict())
+    for name, tensor in model.state_dict().items():
+        assert state[name].shape == tensor.shape
+
+
+def test_compress_accepts_state_dict_file(tmp_path):
+    model_path = tmp_path / "state.pt"
+    torch.save(make_model().state_dict(), model_path)
+
+    archive = tmp_path / "state.bat"
+    result = CliRunner().invoke(cli, ["compress", str(model_path), "-o", str(archive)])
+    assert result.exit_code == 0, result.output
+    assert archive.exists()
+
+
+def test_analyze_estimate_and_verify(tmp_path):
+    model_path = tmp_path / "model.pt"
+    torch.save(make_model(), model_path)
+
+    runner = CliRunner()
+    analyze = runner.invoke(cli, ["analyze", str(model_path), "--threshold", "0.2"])
+    assert analyze.exit_code == 0, analyze.output
+    assert "TOTAL" in analyze.output
+    assert "0.weight" in analyze.output
+
+    estimate = runner.invoke(cli, ["estimate", str(model_path), "--mode", "codebook"])
+    assert estimate.exit_code == 0, estimate.output
+    assert "Ratio" in estimate.output
+
+    verify = runner.invoke(cli, ["verify", str(model_path)])
+    assert verify.exit_code == 0, verify.output
+    assert "cosine similarity" in verify.output
+    assert "Structure preserved" in verify.output
+
+
+def test_compress_rejects_missing_file(tmp_path):
+    result = CliRunner().invoke(cli, ["compress", str(tmp_path / "nope.pt")])
+    assert result.exit_code != 0
+
+
+def test_decompress_rejects_foreign_file(tmp_path):
+    path = tmp_path / "random.pt"
+    torch.save({"weight": torch.zeros(2, 2)}, path)
+    result = CliRunner().invoke(cli, ["decompress", str(path)])
+    assert result.exit_code != 0
+    assert "could not read archive" in result.output
+
+
+def test_invalid_option_is_reported(tmp_path):
+    model_path = tmp_path / "model.pt"
+    torch.save(make_model(), model_path)
+    result = CliRunner().invoke(cli, ["compress", str(model_path), "--threshold", "1.5"])
+    assert result.exit_code != 0

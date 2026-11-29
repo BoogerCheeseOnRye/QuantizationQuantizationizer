@@ -1,121 +1,728 @@
-"""Weight Sharing & Entropy Coding Module"""
-import torch
+"""Weight sharing (k-means codebooks), entropy coding (canonical Huffman),
+and the end-to-end compression pipeline.
+
+Unlike a pure estimator, ``ModelCompressor`` emits a self-contained archive
+that :meth:`ModelCompressor.decompress` can turn back into a state dict.  All
+reported sizes are measured from the serialized artifact, not extrapolated.
+"""
+from __future__ import annotations
+
+import heapq
+import io
+import os
+from typing import Dict, Optional, Tuple
+
 import numpy as np
-from collections import Counter
-import struct
+import torch
+import torch.nn as nn
+
+from quantization import (
+    BITS_PER_FP32,
+    OneBitQuantizer,
+    StructuredPruner,
+    flatten_out_channels,
+)
+
+# Code lengths above this make table-driven decoding impractically large; the
+# Huffman builder flattens the distribution until it fits (see _code_lengths).
+MAX_CODE_LENGTH = 16
+MIN_CODEBOOK_SIZE = 2
+MAX_CODEBOOK_SIZE = 256
 
 
-class CodebookGenerator:
-    """Generate shared codebook for weight clustering"""
-    
-    def __init__(self, codebook_size: int = 256):
-        self.codebook_size = codebook_size
-    
-    def build_codebook(self, tensor: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
-        """K-means clustering for weight sharing"""
-        flat = tensor.flatten()
-        
-        # Initialize codebook with kmeans (simplified: quantile-based)
-        codebook = torch.quantile(
-            flat.abs(),
-            torch.linspace(0, 1, self.codebook_size).to(flat.device)
+def _to_numpy(value) -> np.ndarray:
+    if isinstance(value, torch.Tensor):
+        return value.detach().cpu().numpy()
+    return np.asarray(value)
+
+
+def _huffman_lengths(freqs: np.ndarray) -> np.ndarray:
+    """Code length per symbol for a Huffman tree built from ``freqs``."""
+    freqs = np.asarray(freqs, dtype=np.float64)
+    lengths = np.zeros(len(freqs), dtype=np.uint8)
+    used = np.flatnonzero(freqs > 0)
+    if used.size == 0:
+        return lengths
+    if used.size == 1:
+        lengths[used[0]] = 1
+        return lengths
+
+    # Heap entries are (frequency, node id). Node ids at or above ``next_id``
+    # are internal nodes; leaves keep their symbol index.
+    next_id = int(used.size) + len(freqs)
+    heap = [(float(freqs[i]), int(i)) for i in used]
+    heapq.heapify(heap)
+    children: Dict[int, Tuple[int, int]] = {}
+    node_id = next_id
+
+    while len(heap) > 1:
+        f_left, left = heapq.heappop(heap)
+        f_right, right = heapq.heappop(heap)
+        children[node_id] = (left, right)
+        heapq.heappush(heap, (f_left + f_right, node_id))
+        node_id += 1
+
+    root = heap[0][1]
+    stack = [(root, 0)]
+    while stack:
+        node, depth = stack.pop()
+        if node in children:
+            left, right = children[node]
+            stack.append((left, depth + 1))
+            stack.append((right, depth + 1))
+        else:
+            lengths[node] = min(depth, 255)
+    return lengths
+
+
+def code_lengths_from_frequencies(
+    freqs: np.ndarray, max_length: int = MAX_CODE_LENGTH
+) -> np.ndarray:
+    """Huffman code lengths, flattened if the tree would exceed ``max_length``.
+
+    Squaring the frequencies would *sharpen* the distribution; taking square
+    roots flattens it, which shortens the deepest codes.  If that still does not
+    fit, a fixed-length code is used, which is still a valid prefix code.
+    """
+    freqs = np.asarray(freqs, dtype=np.float64)
+    used = int(np.count_nonzero(freqs > 0))
+    if used == 0:
+        return np.zeros(len(freqs), dtype=np.uint8)
+
+    current = freqs.copy()
+    for _ in range(16):
+        lengths = _huffman_lengths(current)
+        if int(lengths.max()) <= max_length:
+            return lengths
+        current = np.sqrt(np.maximum(current, 1.0))
+
+    width = max(1, int(np.ceil(np.log2(used))))
+    lengths = np.zeros(len(freqs), dtype=np.uint8)
+    lengths[freqs > 0] = width
+    return lengths
+
+
+def _canonical_codes(lengths: np.ndarray) -> np.ndarray:
+    """Assign canonical codes: shortest codes first, symbol order within a length."""
+    codes = np.zeros(len(lengths), dtype=np.uint32)
+    if lengths.size == 0:
+        return codes
+    code = 0
+    for length in range(1, int(lengths.max()) + 1):
+        for symbol in np.flatnonzero(lengths == length):
+            codes[symbol] = code
+            code += 1
+        code <<= 1
+    return codes
+
+
+class HuffmanCoder:
+    """Canonical Huffman encoder/decoder over a fixed symbol alphabet."""
+
+    def __init__(self, lengths):
+        self.lengths = _to_numpy(lengths).astype(np.uint8).reshape(-1)
+        self.num_symbols = int(self.lengths.size)
+        self.max_length = int(self.lengths.max()) if self.num_symbols else 0
+        if self.max_length > MAX_CODE_LENGTH:
+            raise ValueError(
+                f"max code length {self.max_length} exceeds {MAX_CODE_LENGTH}"
+            )
+        self.codes = _canonical_codes(self.lengths)
+        self._lut_symbol, self._lut_length = self._build_lut()
+
+    @classmethod
+    def from_frequencies(cls, freqs) -> "HuffmanCoder":
+        return cls(code_lengths_from_frequencies(_to_numpy(freqs).reshape(-1)))
+
+    @classmethod
+    def from_symbols(cls, symbols, num_symbols: int) -> "HuffmanCoder":
+        symbols = _to_numpy(symbols).astype(np.int64).reshape(-1)
+        freqs = np.bincount(symbols, minlength=num_symbols)
+        return cls.from_frequencies(freqs[:num_symbols])
+
+    def _build_lut(self) -> Tuple[np.ndarray, np.ndarray]:
+        """Lookup table from the next ``max_length`` bits to (symbol, length)."""
+        if self.max_length == 0:
+            return np.zeros(1, dtype=np.int64), np.zeros(1, dtype=np.int64)
+        size = 1 << self.max_length
+        lut_symbol = np.full(size, -1, dtype=np.int64)
+        lut_length = np.zeros(size, dtype=np.int64)
+        for symbol in range(self.num_symbols):
+            length = int(self.lengths[symbol])
+            if length == 0:
+                continue
+            span = 1 << (self.max_length - length)
+            start = int(self.codes[symbol]) << (self.max_length - length)
+            lut_symbol[start : start + span] = symbol
+            lut_length[start : start + span] = length
+        return lut_symbol, lut_length
+
+    def encoded_bits(self, symbols) -> int:
+        symbols = _to_numpy(symbols).astype(np.int64).reshape(-1)
+        if symbols.size == 0:
+            return 0
+        return int(self.lengths[symbols].astype(np.int64).sum())
+
+    def encode(self, symbols) -> Tuple[np.ndarray, int]:
+        """Encode symbols into big-endian packed bytes plus the exact bit count."""
+        symbols = _to_numpy(symbols).astype(np.int64).reshape(-1)
+        if symbols.size == 0:
+            return np.zeros(0, dtype=np.uint8), 0
+
+        if int(symbols.max()) >= self.num_symbols:
+            raise ValueError(
+                f"symbol {int(symbols.max())} is outside the {self.num_symbols}-symbol "
+                "alphabet of this code"
+            )
+
+        lengths = self.lengths[symbols].astype(np.int64)
+        if np.any(lengths == 0):
+            bad = int(symbols[lengths == 0][0])
+            raise ValueError(f"symbol {bad} has no code (zero frequency)")
+
+        codes = self.codes[symbols].astype(np.int64)
+        offsets = np.cumsum(lengths) - lengths
+        total_bits = int(lengths.sum())
+        bits = np.zeros(total_bits, dtype=np.uint8)
+        for bit_index in range(int(lengths.max())):
+            active = lengths > bit_index
+            shift = lengths[active] - 1 - bit_index
+            bits[offsets[active] + bit_index] = ((codes[active] >> shift) & 1).astype(
+                np.uint8
+            )
+
+        # packbits pads the final byte with zeros; ``total_bits`` records the
+        # real length so the padding is ignored on decode.
+        return np.packbits(bits), total_bits
+
+    def decode(self, data, nbits: int, count: int) -> np.ndarray:
+        """Decode ``count`` symbols from ``data`` (exactly ``nbits`` valid bits)."""
+        count = int(count)
+        nbits = int(nbits)
+        if count == 0:
+            return np.zeros(0, dtype=np.int64)
+        if self.max_length == 0:
+            raise ValueError("cannot decode with an empty code")
+
+        bits = np.unpackbits(_to_numpy(data).astype(np.uint8).reshape(-1))
+        if nbits > bits.size:
+            raise ValueError(f"need {nbits} bits but only {bits.size} are available")
+
+        max_length = self.max_length
+        padded = np.concatenate(
+            [bits[:nbits], np.zeros(max_length, dtype=np.uint8)]
         )
-        
-        # Assign indices
-        distances = (flat.unsqueeze(1) - codebook.unsqueeze(0)).abs()
-        indices = distances.argmin(dim=1)
-        
-        return codebook, indices.reshape(tensor.shape)
+        windows = np.zeros(nbits, dtype=np.int64)
+        for offset in range(max_length):
+            windows = (windows << 1) | padded[offset : offset + nbits].astype(np.int64)
+
+        out = np.empty(count, dtype=np.int64)
+        position = 0
+        for index in range(count):
+            if position >= nbits:
+                raise ValueError(
+                    f"bitstream exhausted after {index} of {count} symbols"
+                )
+            window = windows[position]
+            symbol = self._lut_symbol[window]
+            if symbol < 0:
+                raise ValueError(f"invalid code at bit offset {position}")
+            out[index] = symbol
+            position += self._lut_length[window]
+        return out
+
+    def average_bits(self, symbols) -> float:
+        symbols = _to_numpy(symbols).astype(np.int64).reshape(-1)
+        if symbols.size == 0:
+            return 0.0
+        return self.encoded_bits(symbols) / symbols.size
 
 
 class EntropyCoder:
-    """Huffman-like encoding for sparse index distributions"""
-    
+    """Shannon entropy measurement plus Huffman coding helpers."""
+
     @staticmethod
-    def entropy(values: torch.Tensor) -> float:
-        """Shannon entropy of distribution"""
-        counts = torch.bincount(values.long())
-        probs = counts.float() / counts.sum()
-        return -(probs * torch.log2(probs + 1e-10)).sum().item()
-    
+    def entropy(values, num_symbols: Optional[int] = None) -> float:
+        """Empirical entropy of ``values`` in bits/symbol."""
+        values = _to_numpy(values).astype(np.int64).reshape(-1)
+        if values.size == 0:
+            return 0.0
+        minlength = 0 if num_symbols is None else int(num_symbols)
+        counts = np.bincount(values, minlength=minlength).astype(np.float64)
+        probs = counts[counts > 0] / counts.sum()
+        return float(-(probs * np.log2(probs)).sum())
+
     @staticmethod
-    def estimate_compression(indices: torch.Tensor, codebook_bits: int) -> dict:
-        """Estimate bits saved via entropy coding"""
+    def estimate_compression(indices, codebook_bits: float) -> Dict[str, float]:
+        """Entropy of an index stream versus a fixed-width encoding."""
         entropy = EntropyCoder.entropy(indices)
-        
         return {
-            'original_bits': codebook_bits,
-            'entropy_bits': entropy,
-            'savings_percent': (1 - entropy / codebook_bits) * 100,
+            "uniform_bits": float(codebook_bits),
+            "entropy_bits": entropy,
+            "savings_percent": (1.0 - entropy / codebook_bits) * 100.0
+            if codebook_bits > 0
+            else 0.0,
         }
+
+    @staticmethod
+    def huffman(symbols, num_symbols: int) -> HuffmanCoder:
+        return HuffmanCoder.from_symbols(symbols, num_symbols)
+
+
+class CodebookGenerator:
+    """K-means codebook for weight sharing.
+
+    Centroids are *signed* (weights are clustered as they are, not by
+    magnitude), so negative weights are preserved.
+    """
+
+    def __init__(
+        self,
+        codebook_size: int = 64,
+        iterations: int = 12,
+        max_fit_samples: int = 65536,
+        seed: int = 0,
+    ):
+        if not MIN_CODEBOOK_SIZE <= codebook_size <= MAX_CODEBOOK_SIZE:
+            raise ValueError(
+                f"codebook_size must be in [{MIN_CODEBOOK_SIZE}, {MAX_CODEBOOK_SIZE}], "
+                f"got {codebook_size}"
+            )
+        self.codebook_size = int(codebook_size)
+        self.iterations = int(iterations)
+        self.max_fit_samples = int(max_fit_samples)
+        self.seed = int(seed)
+
+    def _init_centroids(self, data: torch.Tensor) -> torch.Tensor:
+        k = self.codebook_size
+        if data.numel() == 0:
+            return torch.zeros(k)
+        steps = (torch.arange(k, dtype=torch.float64) + 0.5) / k
+        init = torch.quantile(data.to(torch.float64), steps)
+        # Duplicate centroids (e.g. mostly-zero tensors) are replaced by values
+        # drawn from the data so clusters stay distinct.
+        if torch.unique(init).numel() < k:
+            generator = torch.Generator().manual_seed(self.seed)
+            picks = torch.randint(0, data.numel(), (k,), generator=generator)
+            jittered = data.reshape(-1).to(torch.float64)[picks]
+            mask = torch.zeros(k, dtype=torch.bool)
+            seen = set()
+            for index, value in enumerate(init.tolist()):
+                rounded = round(float(value), 12)
+                if rounded in seen:
+                    mask[index] = True
+                else:
+                    seen.add(rounded)
+            init[mask] = jittered[mask]
+        return init.to(torch.float32)
+
+    def assign(self, flat: torch.Tensor, codebook: torch.Tensor, chunk: int = 1 << 20):
+        """Nearest-centroid index for each element (chunked to bound memory)."""
+        k = int(codebook.numel())
+        flat = flat.to(torch.float32).reshape(-1)
+        indices = torch.empty(flat.numel(), dtype=torch.int64)
+        step = max(1, chunk // max(k, 1))
+        centroids = codebook.reshape(1, k)
+        for start in range(0, flat.numel(), step):
+            segment = flat[start : start + step].unsqueeze(1)
+            indices[start : start + step] = (segment - centroids).abs().argmin(dim=1)
+        return indices
+
+    def fit(self, tensor: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        """Return (codebook, indices reshaped like ``tensor``)."""
+        flat = tensor.detach().to(torch.float32).reshape(-1)
+        if flat.numel() == 0:
+            return torch.zeros(self.codebook_size), torch.zeros_like(flat, dtype=torch.int64)
+
+        if flat.numel() > self.max_fit_samples:
+            stride = flat.numel() // self.max_fit_samples
+            sample = flat[::stride][: self.max_fit_samples]
+        else:
+            sample = flat
+
+        centroids = self._init_centroids(sample)
+        for _ in range(self.iterations):
+            assignment = self.assign(sample, centroids)
+            totals = torch.zeros(self.codebook_size, dtype=torch.float32)
+            totals.scatter_add_(0, assignment, sample.to(torch.float32))
+            counts = torch.bincount(assignment, minlength=self.codebook_size).to(
+                torch.float32
+            )
+            nonempty = counts > 0
+            # Empty clusters keep their previous centroid.
+            centroids[nonempty] = totals[nonempty] / counts[nonempty]
+
+        indices = self.assign(flat, centroids)
+        return centroids, indices.reshape(tensor.shape)
+
+    # Backwards-compatible name used by the original API.
+    def build_codebook(self, tensor: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        return self.fit(tensor)
+
+    def reconstruct(self, codebook: torch.Tensor, indices: torch.Tensor) -> torch.Tensor:
+        return codebook.reshape(-1)[indices.reshape(-1)].reshape(indices.shape)
 
 
 class StructuredWeightSharing:
-    """Combine codebook + entropy coding"""
-    
-    def __init__(self, codebook_size: int = 256):
+    """Encode one weight tensor as a codebook plus Huffman-coded indices."""
+
+    def __init__(self, codebook_size: int = 64):
         self.codebook_gen = CodebookGenerator(codebook_size)
         self.entropy_coder = EntropyCoder()
-    
-    def compress_layer(self, weight: torch.Tensor) -> dict:
-        """Full compression pipeline: codebook + entropy"""
-        original_size = weight.numel() * 32  # bits (FP32)
-        
-        codebook, indices = self.codebook_gen.build_codebook(weight)
-        
-        codebook_bits = np.log2(len(codebook))
-        compressed_size = indices.numel() * codebook_bits
-        
-        entropy_analysis = self.entropy_coder.estimate_compression(
-            indices, 
-            codebook_bits
-        )
-        
+        self.codebook_size = codebook_size
+
+    def compress_layer(self, weight: torch.Tensor) -> Dict[str, object]:
+        original_bits = int(weight.numel()) * BITS_PER_FP32
+        codebook, indices = self.codebook_gen.fit(weight)
+        flat_indices = indices.reshape(-1).to(torch.int64).numpy()
+
+        coder = HuffmanCoder.from_symbols(flat_indices, self.codebook_size)
+        data, nbits = coder.encode(flat_indices)
+        codebook_bits = int(codebook.numel()) * BITS_PER_FP32
+        compressed_bits = nbits + codebook_bits + int(coder.lengths.size) * 8
+
         return {
-            'codebook': codebook,
-            'indices': indices,
-            'original_bits': original_size,
-            'compressed_bits': compressed_size,
-            'compression_ratio': original_size / compressed_size,
-            'entropy_analysis': entropy_analysis,
+            "codebook": codebook,
+            "indices": indices,
+            "code_lengths": torch.from_numpy(coder.lengths.copy()),
+            "data": torch.from_numpy(data.copy()),
+            "nbits": nbits,
+            "original_bits": original_bits,
+            "compressed_bits": compressed_bits,
+            "compression_ratio": original_bits / max(compressed_bits, 1),
+            "bits_per_weight": compressed_bits / max(weight.numel(), 1),
+            "entropy_analysis": self.entropy_coder.estimate_compression(
+                flat_indices, float(np.log2(self.codebook_size))
+            ),
         }
+
+    def decompress_layer(self, layer: Dict[str, object]) -> torch.Tensor:
+        coder = HuffmanCoder(_to_numpy(layer["code_lengths"]))
+        count = int(layer["numel"]) if "numel" in layer else int(
+            torch.as_tensor(layer["shape"]).prod().item()
+        )
+        symbols = coder.decode(_to_numpy(layer["data"]), int(layer["nbits"]), count)
+        codebook = torch.as_tensor(layer["codebook"])
+        indices = torch.from_numpy(symbols.astype(np.int64))
+        return codebook.reshape(-1)[indices].reshape(tuple(layer["shape"]))
 
 
 class ModelCompressor:
-    """End-to-end: 1-bit + structured pruning + weight sharing + entropy coding"""
-    
-    def __init__(self, 
-                 sparsity_target: float = 0.9,
-                 codebook_size: int = 256):
-        self.sparsity_target = sparsity_target
-        self.weight_sharer = StructuredWeightSharing(codebook_size)
-    
-    def compress(self, model: torch.nn.Module) -> dict:
-        """Apply full compression pipeline"""
-        compression_report = {
-            'total_original_size': 0,
-            'total_compressed_size': 0,
-            'layers': {},
-        }
-        
-        for name, module in model.named_modules():
-            if isinstance(module, torch.nn.Linear):
-                weight = module.weight.data
-                
-                comp = self.weight_sharer.compress_layer(weight)
-                compression_report['layers'][name] = {
-                    'original_mb': comp['original_bits'] / (8 * 1024 * 1024),
-                    'compressed_mb': comp['compressed_bits'] / (8 * 1024 * 1024),
-                    'ratio': comp['compression_ratio'],
-                    'entropy_savings': comp['entropy_analysis']['savings_percent'],
-                }
-                
-                compression_report['total_original_size'] += comp['original_bits']
-                compression_report['total_compressed_size'] += comp['compressed_bits']
-        
-        compression_report['final_ratio'] = (
-            compression_report['total_original_size'] / 
-            max(compression_report['total_compressed_size'], 1)
+    """End-to-end: pruning + 1-bit quantization or weight sharing + Huffman.
+
+    The result is an archive dict that can be saved with :meth:`save` and read
+    back with :meth:`load`; :meth:`decompress` rebuilds the state dict.
+    """
+
+    FORMAT = "the-bat"
+    VERSION = 2
+    MODES = ("ternary", "codebook")
+
+    def __init__(
+        self,
+        mode: str = "ternary",
+        threshold: float = 0.1,
+        codebook_size: int = 64,
+        block_size: int = 8,
+        prune_ratio: float = 0.0,
+        min_weight_numel: int = 64,
+        dtype_aware: bool = True,
+    ):
+        if mode not in self.MODES:
+            raise ValueError(f"mode must be one of {self.MODES}, got {mode!r}")
+        if not 0.0 <= prune_ratio < 1.0:
+            raise ValueError(f"prune_ratio must be in [0, 1), got {prune_ratio}")
+        self.mode = mode
+        self.threshold = float(threshold)
+        self.codebook_size = int(codebook_size)
+        self.block_size = int(block_size)
+        self.prune_ratio = float(prune_ratio)
+        self.min_weight_numel = int(min_weight_numel)
+        self.dtype_aware = bool(dtype_aware)
+
+        self.quantizer = OneBitQuantizer(self.threshold)
+        self.pruner = StructuredPruner(self.block_size)
+        self.sharer = StructuredWeightSharing(self.codebook_size)
+
+    # -- helpers ---------------------------------------------------------
+    @staticmethod
+    def state_dict_of(model) -> Dict[str, torch.Tensor]:
+        """Accept an ``nn.Module``, a state dict, or a dict wrapping one."""
+        if isinstance(model, nn.Module):
+            return {k: v.detach().clone() for k, v in model.state_dict().items()}
+        if isinstance(model, dict):
+            for key in ("state_dict", "model"):
+                inner = model.get(key)
+                if isinstance(inner, nn.Module):
+                    return {k: v.detach().clone() for k, v in inner.state_dict().items()}
+                if isinstance(inner, dict) and inner and all(
+                    isinstance(v, torch.Tensor) for v in inner.values()
+                ):
+                    return {k: v.detach().clone() for k, v in inner.items()}
+            if model and all(isinstance(v, torch.Tensor) for v in model.values()):
+                return {k: v.detach().clone() for k, v in model.items()}
+        raise TypeError(
+            "expected an nn.Module or a dict of tensors (state dict), "
+            f"got {type(model)!r}"
         )
-        
-        return compression_report
+
+    @staticmethod
+    def artifact_bytes(artifact: Dict) -> int:
+        """Size of the archive when serialized to an in-memory buffer.
+
+        This is within a few dozen bytes of the size on disk (the zip container
+        records the file name); :meth:`save` returns the exact figure.
+        """
+        buffer = io.BytesIO()
+        torch.save(artifact, buffer)
+        return int(buffer.getbuffer().nbytes)
+
+    def _should_encode(self, tensor: torch.Tensor) -> bool:
+        return (
+            tensor.is_floating_point()
+            and tensor.dim() >= 2
+            and tensor.numel() >= self.min_weight_numel
+        )
+
+    def _encode_weight(self, name: str, tensor: torch.Tensor) -> Dict[str, object]:
+        weight = tensor.detach().to(torch.float64 if tensor.dtype == torch.float64 else torch.float32)
+        original_dtype = str(tensor.dtype).replace("torch.", "")
+
+        if self.prune_ratio > 0.0:
+            weight = self.pruner.prune_by_saliency(weight, self.prune_ratio)
+
+        shape = tuple(weight.shape)
+        base = {
+            "name": name,
+            "kind": self.mode,
+            "shape": shape,
+            "dtype": original_dtype if self.dtype_aware else "float32",
+            "numel": int(weight.numel()),
+        }
+
+        if self.mode == "ternary":
+            ternary, scale = self.quantizer.quantize_tensor(weight)
+            channels = flatten_out_channels(ternary).shape[0]
+            # Shift {-1, 0, +1} to the symbol alphabet {0, 1, 2}.
+            codes = (flatten_out_channels(ternary) + 1).to(torch.int64).numpy()
+            coder = HuffmanCoder.from_symbols(codes, 3)
+            data, nbits = coder.encode(codes)
+            zeros = int((codes == 1).sum())
+            base.update(
+                {
+                    "scale": scale.to(torch.float32),
+                    "code_lengths": torch.from_numpy(coder.lengths.copy()),
+                    "data": torch.from_numpy(data.copy()),
+                    "nbits": nbits,
+                    "zeros": zeros,
+                    "channels": channels,
+                }
+            )
+        else:
+            comp = self.sharer.compress_layer(weight)
+            base.update(
+                {
+                    "codebook": torch.as_tensor(comp["codebook"]).to(torch.float32),
+                    "code_lengths": comp["code_lengths"],
+                    "data": comp["data"],
+                    "nbits": int(comp["nbits"]),
+                    "zeros": 0,
+                    "channels": int(comp["codebook"].numel()),
+                }
+            )
+
+        base["payload_bits"] = (
+            int(base["data"].numel()) * 8
+            + int(base["code_lengths"].numel()) * 8
+            + (int(base["scale"].numel()) if "scale" in base else 0) * BITS_PER_FP32
+            + (int(base["codebook"].numel()) if "codebook" in base else 0) * BITS_PER_FP32
+        )
+        return base
+
+    # -- public API ------------------------------------------------------
+    def compress(self, model) -> Dict[str, object]:
+        """Compress a model/state dict; returns ``{"artifact", "report"}``."""
+        state = self.state_dict_of(model)
+        layers: Dict[str, Dict[str, object]] = {}
+        layer_reports: Dict[str, Dict[str, float]] = {}
+
+        original_bytes = 0
+        encoded_weights = 0
+        total_zeros = 0
+
+        for name, tensor in state.items():
+            original_bytes += int(tensor.numel()) * int(tensor.element_size())
+            if self._should_encode(tensor):
+                layer = self._encode_weight(name, tensor)
+                layers[name] = layer
+                numel = int(layer["numel"])
+                encoded_weights += numel
+                total_zeros += int(layer["zeros"])
+                layer_reports[name] = {
+                    "kind": self.mode,
+                    "shape": list(layer["shape"]),
+                    "numel": numel,
+                    "zeros": int(layer["zeros"]),
+                    "sparsity": int(layer["zeros"]) / numel if numel else 0.0,
+                    "payload_bits": int(layer["payload_bits"]),
+                    "bits_per_weight": int(layer["payload_bits"]) / numel if numel else 0.0,
+                    "ratio": (numel * BITS_PER_FP32) / max(int(layer["payload_bits"]), 1),
+                }
+            else:
+                layers[name] = {
+                    "kind": "raw",
+                    "tensor": tensor.detach().clone(),
+                    "shape": tuple(tensor.shape),
+                    "dtype": str(tensor.dtype).replace("torch.", ""),
+                }
+                layer_reports[name] = {
+                    "kind": "raw",
+                    "shape": list(tensor.shape),
+                    "numel": int(tensor.numel()),
+                    "payload_bits": int(tensor.numel()) * BITS_PER_FP32,
+                    "bits_per_weight": float(BITS_PER_FP32),
+                    "ratio": 1.0,
+                }
+
+        artifact = {
+            "format": self.FORMAT,
+            "version": self.VERSION,
+            "mode": self.mode,
+            "config": {
+                "mode": self.mode,
+                "threshold": self.threshold,
+                "codebook_size": self.codebook_size,
+                "block_size": self.block_size,
+                "prune_ratio": self.prune_ratio,
+                "dtype_aware": self.dtype_aware,
+            },
+            "layers": layers,
+            "tensor_order": list(state.keys()),
+        }
+
+        compressed_bytes = self.artifact_bytes(artifact)
+        report = {
+            "format": self.FORMAT,
+            "version": self.VERSION,
+            "mode": self.mode,
+            "config": artifact["config"],
+            "tensors": len(state),
+            "encoded_layers": sum(1 for layer in layers.values() if layer["kind"] != "raw"),
+            "raw_layers": sum(1 for layer in layers.values() if layer["kind"] == "raw"),
+            "encoded_params": encoded_weights,
+            "total_params": int(sum(t.numel() for t in state.values())),
+            "sparsity": total_zeros / encoded_weights if encoded_weights else 0.0,
+            "original_bytes": original_bytes,
+            "compressed_bytes": compressed_bytes,
+            "ratio": original_bytes / max(compressed_bytes, 1),
+            "bits_per_weight": compressed_bytes * 8 / max(sum(t.numel() for t in state.values()), 1),
+            "layers": layer_reports,
+        }
+        return {"artifact": artifact, "report": report}
+
+    def _decode_layer(self, layer: Dict[str, object]) -> torch.Tensor:
+        shape = tuple(int(d) for d in layer["shape"])
+        count = int(torch.as_tensor(shape).prod().item())
+
+        if layer["kind"] == "raw":
+            return torch.as_tensor(layer["tensor"]).clone()
+
+        coder = HuffmanCoder(_to_numpy(layer["code_lengths"]))
+        symbols = coder.decode(_to_numpy(layer["data"]), int(layer["nbits"]), count)
+
+        if layer["kind"] == "ternary":
+            codes = torch.from_numpy(symbols.astype(np.int64)).reshape(shape) - 1
+            scale = torch.as_tensor(layer["scale"], dtype=torch.float32)
+            flat = flatten_out_channels(codes.to(torch.float32))
+            weight = (flat * scale.reshape(-1, 1)).reshape(shape)
+        elif layer["kind"] == "codebook":
+            codebook = torch.as_tensor(layer["codebook"], dtype=torch.float32)
+            indices = torch.from_numpy(symbols.astype(np.int64))
+            weight = codebook.reshape(-1)[indices].reshape(shape)
+        else:
+            raise ValueError(f"unknown layer kind {layer['kind']!r}")
+
+        dtype = getattr(torch, str(layer.get("dtype", "float32")), torch.float32)
+        return weight.to(dtype)
+
+    def decompress(self, artifact: Dict[str, object]) -> Dict[str, torch.Tensor]:
+        """Rebuild the state dict from an archive produced by :meth:`compress`."""
+        if artifact.get("format") != self.FORMAT:
+            raise ValueError(f"not a {self.FORMAT} archive: {artifact.get('format')!r}")
+        if int(artifact.get("version", 0)) > self.VERSION:
+            raise ValueError(
+                f"archive version {artifact.get('version')} is newer than {self.VERSION}"
+            )
+        layers = artifact["layers"]
+        return {name: self._decode_layer(layers[name]) for name in artifact["tensor_order"]}
+
+    def verify(
+        self, artifact: Dict[str, object], reference: Dict[str, torch.Tensor]
+    ) -> Dict[str, object]:
+        """Compare a decompressed archive against the original tensors."""
+        rebuilt = self.decompress(artifact)
+        reference = {k: v.detach() for k, v in reference.items()}
+
+        missing = [k for k in reference if k not in rebuilt]
+        shape_mismatch = [
+            k
+            for k in reference
+            if k in rebuilt and tuple(rebuilt[k].shape) != tuple(reference[k].shape)
+        ]
+
+        originals = []
+        reconstructions = []
+        squared_error = 0.0
+        absolute_error = 0.0
+        max_abs_error = 0.0
+        numel = 0
+        for name, tensor in reference.items():
+            if name not in rebuilt or name in shape_mismatch:
+                continue
+            candidate = rebuilt[name].to(torch.float32)
+            target = tensor.to(torch.float32)
+            diff = (candidate - target).abs()
+            squared_error += float(diff.pow(2).sum().item())
+            absolute_error += float(diff.sum().item())
+            max_abs_error = max(max_abs_error, float(diff.max().item()) if diff.numel() else 0.0)
+            numel += target.numel()
+            originals.append(target.reshape(-1))
+            reconstructions.append(candidate.reshape(-1))
+
+        metrics: Dict[str, object] = {
+            "tensors": len(reference),
+            "missing": missing,
+            "shape_mismatch": shape_mismatch,
+            "numel": numel,
+            "max_abs_error": max_abs_error,
+            "mean_abs_error": 0.0,
+            "rmse": 0.0,
+            "cosine_similarity": 0.0,
+        }
+        if numel:
+            metrics["mean_abs_error"] = absolute_error / numel
+            metrics["rmse"] = (squared_error / numel) ** 0.5
+        if originals:
+            left = torch.cat(originals)
+            right = torch.cat(reconstructions)
+            denominator = float(left.norm() * right.norm())
+            metrics["cosine_similarity"] = (
+                float((left * right).sum().item()) / denominator if denominator else 0.0
+            )
+        return metrics
+
+    @classmethod
+    def save(cls, artifact: Dict[str, object], path) -> int:
+        """Write the archive and return its exact size in bytes."""
+        torch.save(artifact, path)
+        return int(os.path.getsize(path))
+
+    @classmethod
+    def load(cls, path) -> Dict[str, object]:
+        try:
+            artifact = torch.load(path, map_location="cpu", weights_only=True)
+        except Exception:
+            artifact = torch.load(path, map_location="cpu", weights_only=False)
+        if not isinstance(artifact, dict) or artifact.get("format") != cls.FORMAT:
+            raise ValueError(f"{path} is not a {cls.FORMAT} archive")
+        return artifact

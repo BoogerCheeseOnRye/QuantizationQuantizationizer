@@ -1,127 +1,248 @@
-"""CLI tool: The Bat - Model compression utility"""
+"""CLI: The Bat - model compression utility.
+
+``compress`` writes a real archive (measured, reloadable), ``decompress``
+rebuilds a state dict from it, and ``verify`` reports reconstruction accuracy.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Dict
+
+import click
 import torch
 import torch.nn as nn
-import click
-from pathlib import Path
-import json
-from quantization import OneBitQuantizer, StructuredPruner, apply_1bit_quantization
+
 from weight_sharing import ModelCompressor
 
+DEFAULT_CRITERIA = "ternary"
 
-def get_model_size(model: nn.Module, in_bytes: bool = False) -> float:
-    """Calculate model size in MB"""
-    total_params = sum(p.numel() for p in model.parameters())
-    size_bytes = total_params * 4  # FP32 = 4 bytes
-    size_mb = size_bytes / (1024 * 1024)
-    return size_bytes if in_bytes else size_mb
+
+def get_model_size(model, in_bytes: bool = False) -> float:
+    """Size of a model or state dict in MB (or bytes when ``in_bytes``)."""
+    if isinstance(model, nn.Module):
+        tensors = model.state_dict().values()
+    elif isinstance(model, dict):
+        tensors = model.values()
+    else:
+        raise TypeError(f"cannot size object of type {type(model)!r}")
+    size_bytes = sum(t.numel() * t.element_size() for t in tensors if isinstance(t, torch.Tensor))
+    return float(size_bytes) if in_bytes else size_bytes / (1024 * 1024)
+
+
+def human_bytes(count: float) -> str:
+    """Format a byte count with a sensible unit."""
+    value = float(count)
+    for unit in ("B", "KB", "MB", "GB"):
+        if abs(value) < 1024.0 or unit == "GB":
+            return f"{value:.1f} {unit}" if unit != "B" else f"{int(value)} B"
+        value /= 1024.0
+    return f"{value:.1f} GB"
+
+
+def load_tensors(path: str) -> Dict[str, torch.Tensor]:
+    """Load a model file as a state dict, accepting modules or plain dicts."""
+    try:
+        try:
+            obj = torch.load(path, map_location="cpu", weights_only=True)
+        except Exception:
+            # Older checkpoints (and pickled nn.Modules) need full unpickling.
+            obj = torch.load(path, map_location="cpu", weights_only=False)
+        return ModelCompressor.state_dict_of(obj)
+    except click.ClickException:
+        raise
+    except Exception as exc:  # noqa: BLE001 - surfaced as a clean CLI error
+        raise click.ClickException(f"could not read {path}: {exc}") from exc
+
+
+def build_compressor(mode, threshold, codebook_size, block_size, prune_ratio) -> ModelCompressor:
+    try:
+        return ModelCompressor(
+            mode=mode,
+            threshold=threshold,
+            codebook_size=codebook_size,
+            block_size=block_size,
+            prune_ratio=prune_ratio,
+        )
+    except ValueError as exc:
+        raise click.BadParameter(str(exc)) from exc
+
+
+def compressor_options(function):
+    """Shared compression options for every measurement command."""
+    options = [
+        click.option(
+            "--mode",
+            type=click.Choice(ModelCompressor.MODES),
+            default=DEFAULT_CRITERIA,
+            show_default=True,
+            help="ternary: 1-bit codes; codebook: k-means weight sharing.",
+        ),
+        click.option("--threshold", default=0.1, show_default=True, help="Relative zero cut-off (ternary mode)."),
+        click.option("--codebook-size", default=64, show_default=True, help="Codebook entries (codebook mode)."),
+        click.option("--block-size", default=8, show_default=True, help="Output channels per prune block."),
+        click.option("--prune-ratio", default=0.0, show_default=True, help="Fraction of blocks to prune (0-1)."),
+    ]
+    for option in reversed(options):
+        function = option(function)
+    return function
 
 
 @click.group()
 def cli():
-    """The Bat: Extreme model compression tool"""
-    pass
+    """The Bat: extreme model compression (1-bit + pruning + sharing + Huffman)."""
 
 
 @cli.command()
-@click.argument('model_path', type=click.Path(exists=True))
-@click.option('--threshold', default=0.1, help='Pruning threshold (0-1)')
-@click.option('--codebook-size', default=256, help='Weight sharing codebook size')
-@click.option('--output', default='compressed_model.pt', help='Output path')
-def compress(model_path: str, threshold: float, codebook_size: int, output: str):
-    """Compress a model: 1-bit + structured pruning + weight sharing"""
-    click.echo(f"🦇 Loading model from {model_path}...")
-    
-    model = torch.load(model_path, map_location='cpu')
-    if isinstance(model, dict):
-        model = model.get('model', model)
-    
-    original_size = get_model_size(model)
-    click.echo(f"Original size: {original_size:.2f} MB")
-    
-    click.echo(f"Applying 1-bit quantization + pruning (threshold={threshold})...")
-    q_stats = apply_1bit_quantization(model, threshold=threshold)
-    
-    click.echo(f"Average sparsity: {q_stats.get('avg_sparsity', 0)*100:.1f}%")
-    click.echo(f"Average compression: {q_stats.get('avg_compression_ratio', 0):.2f}x")
-    
-    click.echo("Computing weight sharing + entropy coding...")
-    compressor = ModelCompressor(codebook_size=codebook_size)
-    comp_report = compressor.compress(model)
-    
-    compressed_size = comp_report['total_compressed_size'] / (8 * 1024 * 1024)
-    final_ratio = comp_report['final_ratio']
-    
-    click.echo(f"\n✅ Compression Results:")
-    click.echo(f"   Original:   {original_size:.2f} MB")
-    click.echo(f"   Compressed: {compressed_size:.2f} MB")
-    click.echo(f"   Ratio:      {final_ratio:.1f}x")
-    click.echo(f"   Reduction:  {(1 - compressed_size/original_size)*100:.1f}%")
-    
-    torch.save(model, output)
-    click.echo(f"\n💾 Saved to {output}")
-    
-    # Save report
-    report_path = Path(output).stem + '_report.json'
-    with open(report_path, 'w') as f:
-        json.dump(comp_report, f, indent=2, default=str)
-    click.echo(f"📊 Report saved to {report_path}")
+@click.argument("model_path", type=click.Path(exists=True, dir_okay=False))
+@click.option("--output", "-o", default="compressed.bat", show_default=True, help="Archive path.")
+@click.option("--report", "report_path", default=None, help="JSON report path (default: <output>_report.json).")
+@compressor_options
+def compress(model_path, output, report_path, mode, threshold, codebook_size, block_size, prune_ratio):
+    """Compress a model into a .bat archive."""
+    click.echo(f"🦇 Loading {model_path}...")
+    state = load_tensors(model_path)
+    original_bytes = int(get_model_size(state, in_bytes=True))
+    click.echo(f"   {len(state)} tensors, {human_bytes(original_bytes)} of FP32")
+
+    compressor = build_compressor(mode, threshold, codebook_size, block_size, prune_ratio)
+    click.echo(
+        f"   mode={mode} threshold={threshold} codebook={codebook_size} "
+        f"block={block_size} prune={prune_ratio}"
+    )
+    result = compressor.compress(state)
+    artifact, report = result["artifact"], result["report"]
+
+    written = ModelCompressor.save(artifact, output)
+    # Report the size of the file we just wrote, not the in-memory estimate.
+    report["compressed_bytes"] = written
+    report["ratio"] = original_bytes / max(written, 1)
+
+    click.echo("\n✅ Compression results")
+    click.echo(f"   original:   {human_bytes(original_bytes)}")
+    click.echo(f"   archive:    {human_bytes(written)}")
+    click.echo(f"   ratio:      {report['ratio']:.2f}x")
+    click.echo(f"   bits/weight: {report['bits_per_weight']:.2f} (vs 32 for FP32)")
+    click.echo(f"   sparsity:    {report['sparsity'] * 100:.1f}% of encoded weights")
+
+    report_file = (
+        Path(report_path)
+        if report_path
+        else Path(output).with_name(Path(output).stem + "_report.json")
+    )
+    with open(report_file, "w", encoding="utf-8") as handle:
+        json.dump(report, handle, indent=2, default=str)
+    click.echo(f"\n💾 Archive: {output}")
+    click.echo(f"📊 Report:  {report_file}")
 
 
 @cli.command()
-@click.argument('model_path', type=click.Path(exists=True))
-@click.option('--threshold', default=0.1, help='Pruning threshold')
-def analyze(model_path: str, threshold: float):
-    """Analyze compression potential without saving"""
-    click.echo(f"🔍 Analyzing {model_path}...")
-    
-    model = torch.load(model_path, map_location='cpu')
-    if isinstance(model, dict):
-        model = model.get('model', model)
-    
-    original_size = get_model_size(model)
-    click.echo(f"Original size: {original_size:.2f} MB")
-    
-    click.echo("\nLayer Analysis:")
-    click.echo(f"{'Layer':<40} {'Sparsity':<12} {'Compression':<12}")
-    click.echo("-" * 64)
-    
-    q_stats = apply_1bit_quantization(model, threshold=threshold)
-    for layer_name, stats in q_stats.get('layers', {}).items():
-        sparsity = stats['sparsity'] * 100
-        ratio = stats['compression_ratio']
-        click.echo(f"{layer_name:<40} {sparsity:>10.1f}% {ratio:>10.1f}x")
-    
-    if 'avg_sparsity' in q_stats:
-        click.echo("-" * 64)
-        click.echo(f"{'AVERAGE':<40} {q_stats['avg_sparsity']*100:>10.1f}% {q_stats['avg_compression_ratio']:>10.1f}x")
+@click.argument("archive_path", type=click.Path(exists=True, dir_okay=False))
+@click.option("--output", "-o", default="decompressed.pt", show_default=True, help="State dict output path.")
+def decompress(archive_path, output):
+    """Rebuild a state dict from a .bat archive."""
+    try:
+        artifact = ModelCompressor.load(archive_path)
+    except Exception as exc:  # noqa: BLE001 - clean CLI error
+        raise click.ClickException(f"could not read archive {archive_path}: {exc}") from exc
+
+    compressor = ModelCompressor(mode=artifact.get("mode", DEFAULT_CRITERIA))
+    state = compressor.decompress(artifact)
+    total = sum(t.numel() for t in state.values())
+    torch.save(state, output)
+
+    click.echo(f"🦇 Decompressed {archive_path} ({artifact.get('mode')} mode)")
+    click.echo(f"   {len(state)} tensors, {total:,} parameters")
+    click.echo(f"💾 Saved state dict to {output}")
 
 
 @cli.command()
-@click.argument('model_path', type=click.Path(exists=True))
-def estimate(model_path: str):
-    """Estimate extreme compression: 1-bit + pruning + weight sharing + entropy"""
-    model = torch.load(model_path, map_location='cpu')
-    if isinstance(model, dict):
-        model = model.get('model', model)
-    
-    original_mb = get_model_size(model)
-    
-    # Conservative estimate: 1-bit + 90% sparsity + entropy
-    # ~2 bits per weight after quantization
-    # 99% sparsity: 0.99 * 1 + 0.01 * 2 = 1.01 bits
-    # With entropy coding on indices: ~0.5 bits effective
-    
-    extreme_estimate_mb = original_mb * 32 * 0.005 / 32  # ~0.5% of original
-    conservative_estimate_mb = original_mb * 0.05  # ~5%
-    
-    click.echo(f"Original Model: {original_mb:.2f} MB")
-    click.echo(f"\nCompression Estimates:")
-    click.echo(f"  Conservative (1-bit + 90% sparse): {conservative_estimate_mb:.2f} MB ({conservative_estimate_mb/original_mb*100:.1f}%)")
-    click.echo(f"  Extreme (1-bit + 99% sparse + entropy): {extreme_estimate_mb:.2f} MB ({extreme_estimate_mb/original_mb*100:.1f}%)")
-    click.echo(f"\nFor 14B model → ~100MB: Need ~1400x compression")
-    click.echo(f"  With current pipeline: ~200x realistic")
-    click.echo(f"  Gap: Requires additional techniques (LoRA pruning, distillation)")
+@click.argument("model_path", type=click.Path(exists=True, dir_okay=False))
+@click.option("--threshold", default=0.1, show_default=True, help="Relative zero cut-off.")
+@click.option("--limit", default=40, show_default=True, help="Maximum layers to print (0 = all).")
+def analyze(model_path, threshold, limit):
+    """Measure per-layer compression without writing an archive."""
+    state = load_tensors(model_path)
+    compressor = build_compressor("ternary", threshold, 64, 8, 0.0)
+    report = compressor.compress(state)["report"]
+
+    click.echo(f"🔍 {model_path}: {human_bytes(report['original_bytes'])} of FP32")
+    click.echo(f"{'Layer':<40} {'Params':>12} {'Sparsity':>10} {'Bits/w':>8} {'Ratio':>8}")
+    click.echo("-" * 82)
+
+    rows = sorted(report["layers"].items(), key=lambda item: -item[1]["numel"])
+    shown = rows if limit <= 0 else rows[:limit]
+    for name, stats in shown:
+        click.echo(
+            f"{name[:40]:<40} {stats['numel']:>12,} "
+            f"{stats.get('sparsity', 0.0) * 100:>9.1f}% "
+            f"{stats['bits_per_weight']:>8.2f} {stats['ratio']:>7.2f}x"
+        )
+    if limit > 0 and len(rows) > limit:
+        click.echo(f"... {len(rows) - limit} more layers")
+
+    click.echo("-" * 82)
+    click.echo(
+        f"{'TOTAL':<40} {report['total_params']:>12,} "
+        f"{report['sparsity'] * 100:>9.1f}% "
+        f"{report['bits_per_weight']:>8.2f} {report['ratio']:>7.2f}x"
+    )
 
 
-if __name__ == '__main__':
+@cli.command()
+@click.argument("model_path", type=click.Path(exists=True, dir_okay=False))
+@compressor_options
+def estimate(model_path, mode, threshold, codebook_size, block_size, prune_ratio):
+    """Encode in memory and report the measured compression (no file written)."""
+    state = load_tensors(model_path)
+    compressor = build_compressor(mode, threshold, codebook_size, block_size, prune_ratio)
+    report = compressor.compress(state)["report"]
+
+    click.echo(f"🦇 Measured on {model_path} ({mode} mode)")
+    click.echo(f"   FP32:    {human_bytes(report['original_bytes'])}")
+    click.echo(f"   Archive: {human_bytes(report['compressed_bytes'])}")
+    click.echo(f"   Ratio:   {report['ratio']:.2f}x")
+    click.echo(f"   Bits/w:  {report['bits_per_weight']:.2f}")
+
+    best = min(
+        (layer for layer in report["layers"].values() if layer["kind"] != "raw"),
+        key=lambda layer: layer["bits_per_weight"],
+        default=None,
+    )
+    worst = max(
+        (layer for layer in report["layers"].values() if layer["kind"] != "raw"),
+        key=lambda layer: layer["bits_per_weight"],
+        default=None,
+    )
+    if best and worst:
+        click.echo(
+            f"   Best layer:  {best['bits_per_weight']:.2f} bits/w ({best['ratio']:.1f}x); "
+            f"worst: {worst['bits_per_weight']:.2f} bits/w ({worst['ratio']:.1f}x)"
+        )
+
+
+@cli.command()
+@click.argument("model_path", type=click.Path(exists=True, dir_okay=False))
+@compressor_options
+def verify(model_path, mode, threshold, codebook_size, block_size, prune_ratio):
+    """Compress, decompress and compare against the original weights."""
+    state = load_tensors(model_path)
+    compressor = build_compressor(mode, threshold, codebook_size, block_size, prune_ratio)
+    artifact = compressor.compress(state)["artifact"]
+    metrics = compressor.verify(artifact, state)
+
+    click.echo(f"🦇 Round trip: {model_path} ({mode} mode)")
+    click.echo(f"   tensors:          {metrics['tensors']}")
+    click.echo(f"   missing tensors:  {len(metrics['missing'])}")
+    click.echo(f"   shape mismatches: {len(metrics['shape_mismatch'])}")
+    click.echo(f"   cosine similarity: {metrics['cosine_similarity']:.4f}")
+    click.echo(f"   mean |error|:     {metrics['mean_abs_error']:.6f}")
+    click.echo(f"   max |error|:      {metrics['max_abs_error']:.6f}")
+
+    if metrics["missing"] or metrics["shape_mismatch"]:
+        raise click.ClickException("round trip did not preserve the state dict structure")
+    click.echo("✅ Structure preserved")
+
+
+if __name__ == "__main__":
     cli()

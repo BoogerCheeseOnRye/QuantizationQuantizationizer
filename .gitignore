@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.coverage
+coverage.xml
+build/
+dist/
+*.egg-info/
+
+# Demo and CLI output
+models/
+output/
+test_model*
+compressed*
+decompressed.pt
+*_report.json
