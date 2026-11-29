@@ -1,0 +1,182 @@
+# Revision history, and every roadmap item in full
+
+The paper is a living preprint, revised in place rather than forked, so the numbers in it
+keep matching the code. This page keeps the full record: the per-revision table, the commit
+sequence, and the long form of every roadmap item with the numbers it was closed on.
+
+The top-level [README](../README.md) carries the short version — what the project is, how to
+use it, headline numbers, and what is still open.
+
+## Revision history
+
+The paper is a living preprint, revised in place rather than forked, so the numbers in it
+keep matching the code. Revisions add sections and leave earlier tables byte for byte
+unchanged; the options behind every new section are opt-in for exactly that reason.
+
+| Revision | What it added | Headline number |
+|---|---|---|
+| **v1** — codec and rate floor | End-to-end codec, analytic error model, Propositions 1–2, the 30-archive survey, the rate-floor argument, two probes of 2026 claims (§3–§7) | 25.33× at cosine 0.866 |
+| **v2** — the roadmap | Real-model benchmark, packed container, per-layer thresholds (measured, not adopted), recovery stage, sparse-index coding, least-squares scales, delta patches (§5.11–§5.17) | 71.21× at cosine 0.172; 95% of task damage recovered for 0 bytes |
+| **v3** — cost, scoring, fidelity | Decode speed, random access, Weissman and W<sub>D</sub> scores, the three containers, activation steering, the accuracy benchmark, value-stream coding, the scale-invariant axis; retitled (§5.18–§5.27) | 50.2× at 95% sparsity; 2.4× faster decode; drift shown gameable |
+
+[`docs/paper.html`](docs/paper.html) carries the authoritative per-version changelog
+("Changes in this version") and a `v3` stamp in its header. The archive format is
+versioned separately (`version: 2` in every `.thebat`) and has not changed across any of
+these revisions.
+
+**The split.** The measurement argument now has its own paper:
+[`docs/fidelity.html`](docs/fidelity.html) is *Part II* — "What Compression Fidelity
+Metrics Hide" — at **v1**, reusing the same datasets and sections 5.20–5.27 of the main
+paper but making a different claim. Its tables number independently from 1 and its figures
+are quote-checked against `docs/data/*.json` by the test suite, so the two papers cannot
+drift apart silently. Part I keeps every section it had; nothing was removed to make the
+split.
+
+Commits, if you want to see the sequence: [`c3c02ab`](https://github.com/BoogerCheeseOnRye/QuantizationQuantizationizer/commit/c3c02ab)
+added the paper (v1), [`1e36f82`](https://github.com/BoogerCheeseOnRye/QuantizationQuantizationizer/commit/1e36f82)
+through [`40b449c`](https://github.com/BoogerCheeseOnRye/QuantizationQuantizationizer/commit/40b449c)
+are v2, and [`b79a02f`](https://github.com/BoogerCheeseOnRye/QuantizationQuantizationizer/commit/b79a02f)
+onwards are v3.
+
+
+## Roadmap, in full
+
+Every item below was closed by a measurement, not by a decision. Three of them came back
+negative and are recorded as such; the top-level README compresses this list to one line each
+and keeps only the open items.
+
+- [x] **Sparse-index coding.** Positions are delta-encoded and Huffman-coded, values
+  are 8-bit per channel. On the 526k-parameter MLP: 20.57× at 90% sparsity (cosine
+  0.521), 32.82× at 95%, 44.33× at 97%, **71.21× at 99%** (cosine 0.172). The 50×
+  point needs roughly 97–98% sparsity, where fidelity is already gone.
+- [x] **Least-squares scales.** `--scale ls` stores `s* = (q·w)/(q·q)` instead of
+  `mean |w|`. The archive size is unchanged; RMSE falls 2.21% at τ = 0.1 and 18.06% at
+  τ = 0.3 on the random model, 8.03% and 17.41% on the trained one. At τ = 0 there is
+  nothing to gain, exactly as Corollary 1 requires.
+- [x] **Delta patches.** A patch records the intended values plus a SHA-256 of the
+  base archive; applying it decodes, edits and re-encodes only the touched tensors. 100
+  edits cost 3.4 kB against 50.9 kB to rewrite the layer, and a stale patch is
+  rejected. The edit still snaps to the codec, so resolution is unchanged.
+- [x] **Recovery stage.** `recovery.py` trains after decompression against any
+  `loss_fn(state)`. Keeping the ternary codes fixed and learning only the per-channel
+  scales recovers **95% of the damage** at τ = 0.2 and 0.3, and 65% at τ = 0.5, on a
+  distillation task scored on held-out inputs — for **zero extra bytes**, because the
+  scale count is unchanged and `replace_scales` writes them straight back into the
+  archive (the decoded archive reproduces the recovered error exactly). Full
+  straight-through QAT did worse (41/26/11%) and its gains vanish on re-encoding, which
+  is the finding worth keeping: recovery has to know how the result will be stored.
+  Weight cosine *falls* while the task recovers, which is the third time weight-space
+  metrics point the wrong way (paper §5.17).
+- [x] **Adaptive per-layer settings** — measured, and deliberately not the default.
+  `threshold="auto"` gives each tensor its own cut-off from a grid, constrained to spend
+  no more bits than the global reference, so it cannot lose per layer. Under a
+  squared-error objective it saves 0.28–0.71% of the archive and cuts RMSE 0.5–2.3%, but
+  it *lowers* cosine by 0.6–2.0%; pointed at cosine instead it buys ≤0.01% and costs up
+  to 8.6% RMSE on the random MLP. The global threshold is already near the per-tensor
+  optimum, and the search costs 45–80× the encode time (paper §5.16).
+- [x] **Coding the sparse value stream.** The 8-bit codes carried 3.78 bits of entropy
+  at 95% sparsity. `--code-values` Huffman-codes them with one shared table per archive:
+  **64,112 → 51,117 B** (zip) and **46,900 → 41,887 B** (deflate), i.e. **50.2×** — the
+  first sparse setting past 50×. Two design facts came out of it: a per-layer table makes
+  small archives *bigger* (256 B each), so the table is shared and a gate leaves the
+  stream raw when coding would not pay; and decode is **1.3× slower**, so the §5.23
+  prediction that this would also be faster was wrong. Paper §5.26.
+- [x] **Downstream accuracy, on a synthetic benchmark.** §5.25 trains a 10-class MLP to
+  1.000 test accuracy and measures what compression and each correction cost. Three
+  findings: raw drift is **scale-dominated** (τ = 0.2 keeps 90.5% accuracy at drift 0.950
+  because its logits are 16.5× too small; 76% of the drift vanishes under optimal
+  rescaling), the drift metric is **gameable** (steering fitted to it drops accuracy to
+  30.4%), and the objective decides the outcome (KL steering restores 0.999). Correlation
+  between drift and accuracy loss over 18 points: r = 0.65.
+- [x] **Model steering.** Instead of retraining weights, add a fitted offset to a hidden
+  activation. Held-out output drift falls 39% (τ = 0.2), 50% (τ = 0.3) and 60%
+  (τ = 0.5) for **4,096 bytes** — 3.6% of the archive — and beats the free scale-only
+  recovery by 13% relative at every threshold. Steered τ = 0.5 is better than unsteered
+  τ = 0.2, so the offsets buy back more than halving the threshold costs. The textbook
+  mean-difference steering vector, with no fitting, removes only 5% and loses to
+  refitting scales — on this network the drift is not one direction in activation space.
+  `steering.py` · paper §5.24.
+- [x] **Deflated container.** Section 5.22's outer-pass finding is now a container:
+  `--container deflate` is the packed stream compressed with zlib -9, verified to load
+  and decode identically. **−20.15% on the sparse archive (32.82× → 44.87×)**, −4.10% on
+  ternary (17.10× → 18.56×), −0.71% on codebook, −1.06% on the GNN. Deterministic, and
+  patch digests are unaffected because they hash the packed stream (paper §5.23).
+- [x] **Downstream accuracy on a real task.** MNIST, a trained 784→128→10 classifier
+  (96.10% baseline, 101,770 parameters), compressed and evaluated with no retraining:
+  **codebook 16 keeps 95.89% at 7.47×**, ternary 0.1 gives 16.77× for 3.05 points, and
+  ternary 0.2 / sparse 0.9 cost 21.2 / 64.8 points. The result that matters is an inversion —
+  drift ranks sparse 0.9 (0.881) as *better* than ternary 0.2 (0.945) while accuracy says
+  31.3% against 74.9%, a **43.6-point disagreement** in the metric Part I ranks codecs with.
+  `docs/data/real_task.json` · paper §5.31.
+- [x] **Timing the option stack.** Decode, best of seven on the 526k MLP: fp16 side
+  channels are free (ternary 55.2 → 55.4 ms, codebook 65.4 → 65.3 ms, sparse 9.8 → 9.9 ms).
+  The coded value stream is the only option that costs — **9.8 → 13.2 ms (+35%)** — and
+  sparse decoding stays **5.6× faster than ternary** because it decodes 5% of the weights.
+  `docs/data/decode_options.json` · paper §5.30.
+- [x] **Entropy-coding the float32 side channels.** §5.22 found 18% of the sparse archive
+  uncoded; the scales, codebooks and passthrough tensors are now stored as fp16
+  (`--side-dtype fp16`, opt-in, default byte-identical). Alone: **−4.9%** on ternary,
+  **−9.4%** on sparse 0.95, −1.3% on codebook. Stacked with `--container deflate
+  --code-values`: **64,112 → 36,422 B**, i.e. **57.78×** at 95% sparsity at cosine 0.3778
+  (unchanged in the sixth decimal). `scripts/side_probe.py` · paper §5.30.
+- [x] **Error-compensated quantisation as a baseline.** `scripts/competitors.py` implements
+  GPTQ (4-bit, 128-wide groups, per-layer inverse-Hessian rounding) and its round-to-nearest
+  baseline. At identical 264.6 kB GPTQ lowers output drift 30% (0.0146 → 0.0102) and lifts
+  the reference gain from 0.99 to 1.24 — so it edges out the codebook at the same size on
+  that axis (1.20) — while being *worse* by weight cosine (0.99679 vs 0.99845). The lossy
+  score then ranks plain rounding 34× above GPTQ, entirely on encode time, which is what
+  motivated §5.29. Paper §5.27, companion §5.1.
+- [x] **An LZ stage over the coded stream** — this is what `--container deflate` is, and it
+  is measured: −4.10% ternary, −20.15% sparse, −0.71% codebook, −1.06% on the GNN (§5.23).
+  The order-1 residue it cannot find is now covered by the fp16 side channels above.
+- [x] **Outer compression and media containers.** Asked whether gzip on top helps, and
+  whether an archive can live in an image: xz over the archive saves **6.9%** (ternary),
+  **4.2%** (packed ternary), **0.7–1.7%** (codebook) and **28–32%** (sparse). PNG is only
+  gzip with worse framing, base64 costs a third, and a video container would corrupt the
+  payload because H.264/H.265 are lossy. The diagnosis is the useful part: Huffman is
+  order-0, so the coded stream still holds ~2.4%, and sparse `values` (44% compressible)
+  plus float32 side channels (18–31%) are **never entropy-coded at all** — 18% of the
+  sparse archive is sitting in plain sight (paper §5.22).
+- [x] **Random access.** Huffman codes are not self-synchronising, so reading one
+  slice meant decoding the whole tensor. `checkpoint_every=N` now records
+  `(symbol index, bit offset)` pairs, and `decompress_slice(artifact, name, start,
+  stop)` seeks to the nearest one: on a 4.19M-weight layer, **0.05% overhead buys a
+  0.6 ms slice instead of a 455 ms full decode (756×)**. Off by default, so every
+  archive measured earlier is bit-identical. Sparse layers refuse to slice, since
+  they store positions rather than a dense stream (paper §5.19).
+- [x] **Real trained weights.** `scripts/real_model.py` runs the codec over two
+  checkpoints of a 405k-parameter trained GNN (225 tensors) from
+  [mandala-gnn](https://github.com/BoogerCheeseOnRye/mandala-gnn). It reaches only
+  **6.09–6.69×**, because 48–57% of the archive is `torch.save` framing at ~290 bytes
+  per tensor object — visible only on a model with many small tensors. At matched
+  weight RMSE, random noise moves the model's output 1.4–2.7× *less* than the ternary
+  code does, so the error is structured, not benign noise.
+- [x] **Packed container.** `container="packed"` writes one zlib-compressed header
+  plus contiguous tensor bytes instead of a pickle of tensor objects. Measured: 266,133
+  → **145,536 bytes** on the GNN above, **6.09× → 11.14×**, with the payload
+  byte-identical and both containers decoding to the same weights. Saves 3.9% on the
+  four-tensor MLP and 45.3–45.7% on 225 tensors (paper §5.15); opt-in, since
+  `torch.save` archives stay inspectable.
+- [x] **Faster decoding.** The decoder was rewriting each symbol's window with NumPy
+  scalar lookups; a packed `symbol << 5 | length` table, Python-list lookups, `uint16`
+  windows and block-wise conversion made it **2.1–2.4×** faster — 4.18 → 8.93M
+  weights/s on the GNN archive (89.2 → 41.7 ms to decode 372,513 symbols), and 3.74 →
+  8.66M/s on a 4.2M-weight layer. Output is asserted bit-identical to the old decoder.
+  What remains is interpreter dispatch, and it cannot be vectorised: the length of the
+  code just read decides where the next one starts. There is still no ternary kernel,
+  so the archive must be expanded to float32 before inference — this is decode, not
+  inference.
+
+### Still open (and measured, not guessed)
+
+1. **A ternary kernel.** Everything here decompresses to FP32 before inference, so the
+   archive is a storage format, not an inference speedup. The decode path is 2.1–2.4×
+   faster than it was (§5.18) and the symbols are still not usable in place.
+2. **Quantisation-aware training.** §5.31 measures post-training quantisation, which is the
+   hardest case for the quantiser: codebook 16 is shippable at −0.21 points but ternary 0.2
+   costs 21.2. Deep Compression reached its 35–49× by retraining through the quantiser [2],
+   and nothing here reproduces or refutes that — it is simply outside what this format does.
+3. **A transformer.** Every accuracy number in both papers comes from a 101k-parameter MLP on
+   MNIST. Perplexity on a trained transformer is the number a reader of this literature
+   wants, and it is not in either paper.
+

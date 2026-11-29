@@ -1,0 +1,184 @@
+# Archive format, CLI and mechanics
+
+Reference material moved out of the top-level README so that page can stay about what the
+project is and what it measures. Everything here is the current implementation, not history.
+
+## Archive format
+
+Archives use the extension `.thebat`, not `.bat`: on Windows `.bat` is a batch
+script, so an archive with that name would be executable. The CLI refuses to write
+one; reading an older `.bat` archive still works, because it is only a file.
+
+A `.thebat` file is `torch.save` of a dict, readable with `weights_only=True`:
+
+```python
+{
+  "format": "the-bat",
+  "version": 2,
+  "mode": "ternary" | "codebook" | "sparse",
+  "config": {...},
+  "tensor_order": ["fc1.weight", ...],
+  "layers": {
+    "fc1.weight": {
+      "kind": "ternary",
+      "shape": [64, 32],
+      "dtype": "float32",
+      "numel": 2048,
+      "scale": Tensor[64],         # per-output-channel scale
+      "code_lengths": Tensor[3],   # canonical Huffman lengths
+      "data": Tensor[uint8],       # packed bitstream
+      "nbits": 3212,               # exact number of valid bits
+      "zeros": 221,
+    },
+    "fc1.bias": {"kind": "raw", "tensor": Tensor[64], ...},
+  },
+}
+```
+
+`decompress` rebuilds every tensor from the code streams and casts it back to the
+stored dtype, so a bf16 checkpoint round-trips as bf16. Unknown/newer archive
+versions and foreign files are rejected.
+
+## CLI reference
+
+| Command | Purpose |
+|---|---|
+| `compress MODEL [-o ARCHIVE]` | Write `.thebat` archive + JSON report |
+| `decompress ARCHIVE [-o STATE.pt]` | Rebuild a state dict from an archive |
+| `analyze MODEL [--limit N]` | Per-layer measured bits and ratio |
+| `estimate MODEL` | Encode in memory, print the measured ratio |
+| `verify MODEL` | Compress → decompress → cosine/error metrics |
+| `patch ARCHIVE EDITS.json [-o OUT]` | Apply recorded weight edits as a delta sidecar |
+
+Shared options: `--mode {ternary,codebook,sparse}`, `--threshold` (a number, or `auto`
+for the per-layer search of paper §5.16), `--codebook-size`, `--block-size`,
+`--prune-ratio`, `--sparsity` (sparse mode), `--scale {mean,ls}` (ternary scale rule),
+`--container {zip,packed,deflate}` (archive serialisation; `load` sniffs the magic, so
+all three read through the same call).
+
+## How the pieces work
+
+### 1-bit quantization
+
+```
+scale  = mean(|W|) per output channel, clamped to >= 1e-8
+n      = W / scale
+code   = sign(n), zeroed where |n| < threshold * max(|n|)
+```
+
+`threshold` is relative to the layer's largest normalized magnitude, so it behaves
+the same regardless of weight scale.
+
+The scale is not arbitrary: for a fixed ternary support, the least-squares optimal
+scale is `s* = (q·w)/(q·q)`. When nothing is zeroed, `q = sign(w)` and that
+expression collapses to `mean(|w|)` — the heuristic used here is exactly optimal.
+It is also possible to predict fidelity in closed form for uniformly initialised
+layers: cosine `√3/2` and RMSE `σ/2`. The measured values on the demo model are
+0.8663 and 0.01425 against predictions of 0.8660 and 0.01426. See the paper,
+Corollaries 1–2, and `analysis.py` for the code behind those checks.
+
+### Structured pruning
+
+Output channels are grouped into blocks of `block_size`. Each block's L2 norm is
+its saliency; blocks below the `prune_ratio` quantile are zeroed as a unit. At
+least one block survives, and the final partial block is handled.
+
+### Weight sharing
+
+Signed k-means: centroids initialized from quantiles, refined with Lloyd
+iterations on a bounded sample, then every weight assigned in chunks. The codebook
+is stored as FP32 and the indices are Huffman-coded.
+
+### Recovery (optional)
+
+Compression is lossy, so the archive is a starting point rather than a finished model.
+`recovery.py` trains after decompression through a plain `loss_fn(state)` callback:
+
+```python
+from recovery import scale_recovery
+
+state = compressor.decompress(artifact)
+recovered, scales = scale_recovery(state, loss_fn, steps=200, threshold=0.2,
+                                   return_scales=True)
+artifact = ModelCompressor.replace_scales(artifact, scales)  # same size, better model
+```
+
+Keeping the codes fixed and learning one scale per channel is what works: it recovers
+95% of the task damage at τ = 0.2 for zero extra bytes. A straight-through fine-tune is
+also provided, and measured to do worse — its gains do not survive re-encoding (§5.17).
+
+### Entropy coding
+
+Canonical Huffman codes are built from symbol frequencies and stored as
+`code_lengths`, so decoding needs no extra metadata. Symbols are packed
+big-endian with an explicit `nbits`, and decoding is table-driven. Code lengths
+are capped at 16 bits; if a very skewed distribution would exceed that, the
+frequencies are square-rooted (flattened) and rebuilt, falling back to fixed-width
+codes. Kraft equality, the `nH ≤ L < n(H+1)` bound and round-trip behaviour are
+covered by tests.
+
+## Testing
+
+```bash
+pytest tests/ -q          # 200 tests
+```
+
+Coverage includes:
+
+- ternary alphabet, per-channel scales, threshold monotonicity, degenerate
+  (all-zero, tiny, more-channels-than-block) tensors
+- block pruning boundaries and the never-prune-everything guarantee
+- k-means sign preservation, error decreasing with codebook size, constant and
+  empty tensors
+- Huffman round trips (skewed, single-symbol, padded, 16-symbol), Kraft equality,
+  truncation and out-of-alphabet errors
+- full archive round trip in both modes: keys, shapes, dtypes, lossless raw
+  tensors, measured sizes, save/load, pruning sparsity, rejected inputs
+- the analytic model: least-squares optimality, the uniform-weight closed form,
+  entropy bounds, bit budgets
+- every CLI command, including the measured report size matching the file on disk
+- the roadmap features: sparse round trips, least-squares scales at identical
+  archive size, delta patches (apply, stale rejection, save/load), and the
+  generated roadmap dataset
+- the real-model benchmark: byte accounting, constant container framing, and the
+  matched-RMSE noise control
+- both containers: packed streams decode bit-exactly in all three modes, are never
+  larger than the zip form, load through the same classmethod, and reject corrupt or
+  foreign files
+- per-layer allocation: every layer stays within its reference bit budget and never
+  scores worse under its objective, for both objectives, and "auto" round-trips
+- recovery: scale fitting keeps the ternary codes, written-back scales reproduce the
+  recovered weights bit-exactly at unchanged archive size, and the straight-through
+  estimator passes gradients
+- decoding: the fast path matches a reference decoder on four stream lengths, gives the
+  same symbols for five block sizes, caches its packed table, and still raises on
+  truncated streams and unassigned codes
+- random access: seeked slices equal the full decode for ternary, codebook and raw
+  layers, checkpoints land on symbol boundaries, the index stays under 1% of the tensor,
+  and out-of-range or sparse-layer slices raise
+- lossy score: code packing keeps every bit, quantiser error falls monotonically with
+  width, constant tensors survive, the distortion lookup is a step over measured points,
+  and the score reduces to gain × speed
+- deflate container: round-trips equal to the packed artifact, is never larger than
+  packed for any mode, saves and loads by magic-byte sniffing, is byte-deterministic, and
+  rejects tampered or truncated streams
+- scale-invariant distortion: zero shape error on identical outputs, invariance of the
+  residual under any positive rescaling, never worse than raw error, a collapsed output
+  falls back to raw error instead of producing NaN, and the fitted factor is reciprocal
+  to the scale
+- sparse value coding: default archives keep the raw stream in its original field order,
+  coded layers decode identically, one table is shared per archive, a small model stays
+  byte-identical when coding would cost more, all three containers round-trip, and the
+  option is a no-op in other modes
+- steering: activation hooks do not leak between calls, a zero offset is a no-op, the
+  mean-shift vector equals the mean activation difference, a fitted offset cuts held-out
+  drift by more than 10%, a custom loss changes what the fit optimises, the best
+  rescaling never increases error, and fitting never touches the weights
+- docs integrity: pages, assets and the generated dataset are present and
+  internally consistent; paper tables are numbered in reading order and every row
+  has a cell for every column
+
+CI (`.github/workflows/ci.yml`) runs the suite on Python 3.10–3.12, lints for
+syntax errors, smoke-tests the demo/CLI, and builds the Docker image.
+`.github/workflows/pages.yml` publishes `docs/`.
+

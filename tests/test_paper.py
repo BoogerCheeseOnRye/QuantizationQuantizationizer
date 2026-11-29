@@ -129,14 +129,33 @@ def test_the_paper_carries_a_version_stamp_and_a_changelog():
     assert len(bullets) >= 6, f"changelog only lists {len(bullets)} changes"
 
 
-def test_readme_documents_every_revision():
-    """The README's version history has to name the revisions the paper claims."""
-    readme = (PAPER.parents[1] / "README.md").read_text(encoding="utf-8")
-    assert "## Version history" in readme
+def test_the_history_page_documents_every_revision():
+    """The revision table moved to docs/history.md; it still has to match the paper."""
+    history = (PAPER.parent / "history.md").read_text(encoding="utf-8")
+    assert "## Revision history" in history
     for revision in ("**v1**", "**v2**", "**v3**"):
-        assert revision in readme, revision
+        assert revision in history, revision
     stamp = re.search(r"Preprint · not peer reviewed · v(\d+)", PAPER.read_text(encoding="utf-8"))
-    assert f"**v{stamp.group(1)}**" in readme
+    assert f"**v{stamp.group(1)}**" in history
+
+
+def test_the_readme_stays_an_entry_point():
+    """The README grew into a paper plus a manual; keep it an entry point.
+
+    Everything long lives in docs/ now. This caps the page and requires the links that make
+    the split navigable, so the next increment cannot quietly rebuild a 850-line README.
+    """
+    readme = (PAPER.parents[1] / "README.md").read_text(encoding="utf-8")
+    assert len(readme.split("\n")) <= 290, "README is growing again; move detail into docs/"
+    for page in ("docs/paper.html", "docs/fidelity.html", "docs/measurements.md",
+                 "docs/mechanics.md", "docs/history.md"):
+        assert page in readme, page
+    for heading in ("## What it is", "## Quick start", "## Current numbers", "## Roadmap",
+                    "### Still open", "## Known limitations"):
+        assert heading in readme, heading
+    # The long forms must exist where the README points.
+    for page in ("measurements.md", "mechanics.md", "history.md"):
+        assert (PAPER.parent / page).read_text(encoding="utf-8").strip(), page
 
 
 FIDELITY = PAPER.parent / "fidelity.html"
