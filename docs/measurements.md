@@ -193,6 +193,22 @@ The codebook is seed-independent; the ternary collapse is not (−5.61 to −21.
 in the loop removes both the damage and its variance; the 51.94× headline reproduces at
 51.88× mean with a −3.33 worst seed.
 
+## The industry format at the same four bits (§5.37)
+
+MNIST classifier of §5.31, seed 0, baseline 96.07%. Percentage points.
+
+| Scheme | Bits | Bytes | Ratio | Accuracy | Δ |
+|---|---|---|---|---|---|
+| k-means codebook, 16 entries (this paper) | 4 | 54,477 | 7.47× | 0.9584 | -0.23 |
+| groupwise int4, group 32 (industry) | 4 | 57,720 | 7.05× | 0.9598 | -0.09 |
+| per-tensor int4 | 4 | 51,376 | 7.92× | 0.9596 | -0.11 |
+| per-channel int8 (what INT8 kernels eat) | 8 | 102,736 | 3.96× | 0.9608 | +0.01 |
+
+Stock dynamic-INT8 linear: 1.012 ms against fp32's 3.533 ms on
+256×1024 by 1024×768, one thread, best of 25 — **3.49× faster, no custom code**.
+At 4 bits the industry format beats the codebook on both axes; the codebook's case is below
+4 bits.
+
 ### Where this stands against 2025–2026 work
 
 The paper is revised against the 2025–2026 literature (paper section 7). The short

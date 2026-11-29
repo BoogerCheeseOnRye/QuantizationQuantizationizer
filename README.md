@@ -117,6 +117,8 @@ Full CLI, format and library reference: [docs/mechanics.md](docs/mechanics.md).
 | Char transformer, 1.8M, codebook 16 | 7.52× | +0.015 bits/char (+1.0% perplexity) | paper §5.35, Table 33 |
 | 2-bit packed ternary weights, CPU | 16× less memory | **1.17× slower** than fp32 BLAS (fp16: 67× slower) | paper §5.34, Table 32 |
 | MNIST frontier, three seeds | 7.47–51.88× | codebook **−0.18 pts** (span 0.08); ternary **−5.6 to −21.2** | paper §5.36, Table 34 |
+| Against the industry format at 4 bits | 7.92× (int4) vs 7.47× (codebook) | **int4 wins both**: −0.11 vs −0.23 points | paper §5.37, Table 35 |
+| Stock INT8 linear layer, CPU | 3.96× on disk | **3.49× faster than fp32**, no custom code | paper §5.37 |
 
 The full survey — two models, 30 archives, the comparison against int8/int4/int2/low-rank, and
 the 2025–2026 literature cross-checks — is in [docs/measurements.md](docs/measurements.md).
@@ -204,6 +206,7 @@ and the sections they produced — is in [docs/history.md](docs/history.md).
 | A transformer | 242k and 1.8M char models: codebook 16 keeps 6.59× at +0.099 bits/char and 7.52× at +0.015 — the penalty shrinks with size. Ternary, sparse and both trained variants stay unusable |
 | What a kernel would have to beat | 2-bit packing is 16× smaller and 1.17× slower than fp32 BLAS; fp16 is 67× slower; the speedup needs an ISA, not a format |
 | Three seeds | every §5.31 claim survives; post-training ternary costs 5.6–21.2 points, so the single-seed 21.2 was the worst draw; the trained row reproduces at 51.88×, −3.03 |
+| The industry comparison | at 4 bits, plain int4 beats the codebook on size and accuracy; a stock INT8 kernel is 3.49× faster than fp32. This codec's case is below 4 bits, not at them |
 | Any-Rate coded bit-plane | the half-bit step lands above the chord, and still loses to Huffman + ternary at 1.5 bits |
 
 ### Still open
@@ -211,10 +214,9 @@ and the sections they produced — is in [docs/history.md](docs/history.md).
 1. **A fused kernel.** §5.34 now measures the gap: packed weights are 16× smaller and 1.17×
    slower to multiply, because on this CPU there is no instruction that multiplies packed ternary.
    Closing it needs CUDA or AVX-512 and a build toolchain, not another Python script.
-2. **A format a stock kernel already accepts.** Shifter Quantization's route: lay a codebook out as
-   groupwise integers an existing INT4 instruction consumes, so the 16× in memory becomes tokens per
-   second without writing a kernel. Plus, on the transformer: a fine-tune from a dense checkpoint
-   rather than training under the constraint from scratch, and the seed spread.
+2. **A 3-bit integer format.** §5.37 shows int4 and int8 need no work from this project; what does
+   not exist is a stock 3-bit or 1.58-bit kernel, which is where the codebook still wins. Shifter
+   Quantization's route is the one to try, plus a transformer fine-tune from a dense checkpoint.
 
 ## Documentation
 
@@ -244,7 +246,8 @@ from `file://`; to serve them locally, `python -m http.server -d docs 3000`.
    classifier with a trained mask; the same pipeline on a transformer tops out at 6.59× (§5.33).
 3. **Decode is Python-bound.** ~9M weights/second after §5.18's speedup, and the loop is
    inherently serial: fine for experiments, not for a runtime.
-4. **Memory savings only.** No ternary kernel, so decompress to FP32 before inference.
+4. **This format buys memory, not time.** No kernel multiplies ternary symbols; a per-channel INT8
+   format does have one and is 3.49× faster than fp32 (§5.37), so if speed is the goal, use that.
 5. **Container overhead.** Small models lose about half their archive to serialisation framing
    on a many-tensor network; `--container packed` removes it (§5.15), but the default writer is
    still `torch.save` so archives stay inspectable.
@@ -254,12 +257,11 @@ from `file://`; to serve them locally, `python -m http.server -d docs 3000`.
 ## Testing
 
 ```bash
-pytest tests/ -q          # 210 tests
+pytest tests/ -q          # 211 tests
 ```
 
 The suite covers the codec, the CLI, all three containers, every roadmap feature and the docs
-themselves — pages, data and paper tables are checked against each other, so numbers cannot drift
-apart silently. Itemised in [docs/mechanics.md](docs/mechanics.md#testing).
+themselves — pages, data and tables are cross-checked, so numbers cannot drift apart silently.
 
 ## Citation
 

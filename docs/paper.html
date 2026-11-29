@@ -2421,7 +2421,9 @@
       is the right trade for an archive and the wrong one for a runtime. That is the whole content
       of the "storage format, not an inference speedup" line, now measured rather than asserted —
       and it is also why the speed ratios in §7 (273× [29], 100–200× [30]) are not comparable to
-      any ratio here.
+      any ratio here. One caveat belongs in this paragraph rather than a footnote, and §5.37 measures
+      it: the gap is about ternary's symbol, not about compression in general. A per-channel int8
+      format has a stock kernel on this same CPU and runs 3.49× faster than fp32 BLAS.
     </p>
     <h3>5.35 A transformer at 7.5× the size</h3>
     <p>
@@ -2516,6 +2518,55 @@
       remains single-seed: the transformer (§5.33, §5.35), where each seed costs sixteen minutes,
       the kernel timings (§5.34), and the 30-archive survey.
     </p>
+    <h3>5.37 The industry format, at the same four bits</h3>
+    <p>
+      Thirty-seven sections of this paper use k-means codebooks and Huffman coding, and not one of
+      them asks the obvious question: at the same four bits per weight, is the format every
+      deployment stack actually consumes — integer codes with a scale per group of 32 — better? It
+      is a fair question because that format has something this one does not: an INT8/INT4 GEMM
+      that already exists in every maths library. Same classifier, same seed, same held-out set.
+    </p>
+    <table>
+      <caption><strong>Table 35.</strong> Four schemes at matched precision on the MNIST
+      classifier of §5.31: bytes on disk, ratio, test accuracy and its change in points.</caption>
+      <thead>
+        <tr><th>Scheme</th><th>Bits</th><th>Bytes</th><th>Ratio</th><th>Accuracy</th><th>Δ</th><th>Cosine</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>k-means codebook, 16 entries (this paper)</td><td>4</td><td>54,477</td><td>7.47×</td><td>0.9584</td><td>-0.23</td><td>0.99057</td></tr>
+        <tr><td>groupwise int4, group 32 (industry)</td><td>4</td><td>57,720</td><td>7.05×</td><td>0.9598</td><td>-0.09</td><td>0.99567</td></tr>
+        <tr class="highlight"><td>per-tensor int4</td><td>4</td><td>51,376</td><td>7.92×</td><td>0.9596</td><td>-0.11</td><td>0.95756</td></tr>
+        <tr><td>per-channel int8 (what INT8 kernels eat)</td><td>8</td><td>102,736</td><td>3.96×</td><td>0.9608</td><td>+0.01</td><td>0.99996</td></tr>
+      </tbody>
+    </table>
+    <p>
+      At four bits the industry format wins, and it is not close on the axis that matters. Plain
+      per-tensor int4 stores this model in 51,376 bytes against the codebook's
+      54,477, and holds 95.96% against
+      95.84% — smaller <em>and</em> less damaging. Sixteen levels fitted by
+      k-means per tensor do not beat sixteen evenly spaced levels on this weight distribution. The
+      codebook's case was never that it was the best four-bit scheme; it was that it can go below
+      four bits, where an int4 kernel has no levels left to spare.
+    </p>
+    <p>
+      That is the comparison this paper can still win, and the honest way to state it is a range:
+      at 3 bits the codebook-8 row of §5.31 (10.01× for −0.23 points, trained through the
+      quantiser) has no stock-integer counterpart, because no deployment format spends three bits
+      on a weight. Above 3 bits, use the integer format; the k-means codebook is a sub-4-bit tool
+      that has been presented as a general one.
+    </p>
+    <p>
+      The speed half is worse for §5.34's framing, and better for a reader. A stock dynamic-INT8
+      linear layer on this CPU runs 256×1024 by
+      1024×768 in 1.01 ms against fp32's
+      3.53 ms — <strong>3.49× faster, no custom code</strong> — and
+      it consumes the per-channel int8 row above: 3.96× on disk for -0.01 points. So §5.34's conclusion has to be split in two. A 1.58-bit ternary symbol cannot be
+      multiplied by any instruction on this machine, and that part stands. But "the archive is a
+      storage format, not an inference speedup" is not a fact about compression — it is a fact
+      about this codec's symbol set, and anyone willing to spend eight bits gets 3.5× for free.
+      The recommendation that follows is not the one this paper set out to make: **int8 groupwise
+      if you want speed, int4 if you want four bits, and this codec only below four.**
+    </p>
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -2549,7 +2600,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 35.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 36.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -2637,11 +2688,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 36).
+      rule and the same coder (Table 37).
     </p>
     <table>
       <caption>
-        <strong>Table 36.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 37.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -2688,12 +2739,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 37 edits
+      an edit is representable only if it crosses a rounding boundary. Table 38 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 37.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 38.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the
@@ -2786,7 +2837,9 @@
       already multiplies. Its 2-bit form reports 2.71–3.77× the prefill throughput of llama.cpp on
       a Q2_K checkpoint with 6.6–7.8% lower KL. That is the route this paper cannot take and the
       one it should have named: no format change makes fp32 BLAS faster, but a format that lands
-      in an existing INT4 instruction needs no new kernel at all. Whether a 16-entry codebook plus
+      in an existing INT4 instruction needs no new kernel at all — and §5.37 confirms the shape of
+      that claim from the other side: a stock INT8 kernel is 3.49× faster than fp32 here, no custom
+      code, for a 3.96× archive. Whether a 16-entry codebook plus
       a per-tensor scale can be laid out as groupwise integers a stock INT4 kernel accepts is
       testable, and is the first item on the list §8 leaves open.
     </p>

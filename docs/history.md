@@ -213,6 +213,15 @@ and keeps only the open items.
   prefill, 6.6–7.8% lower KL), which is the alternative to writing a kernel; SELFWRITE writes
   low-rank weight edits as programs with no gradients, which §5.27 says this codec cannot represent
   at 0.19 bits per weight.
+
+- **The industry format at the same four bits** — §5.37, Table 35. On the §5.31 classifier, plain
+  per-tensor int4 stores 51,376 B against the codebook's 54,477 and holds 95.96% against 95.84%:
+  smaller *and* less damaging. Groupwise int4 (7.05×) and per-channel int8 (3.96×, −0.01) follow.
+  The codebook's case is below 4 bits, where no stock integer format has levels to spare.
+- **A stock INT8 kernel is 3.49× faster than fp32 BLAS** on this CPU (1.012 ms vs 3.533 ms,
+  256×1024 by 1024×768, one thread, best of 25). So §5.34's conclusion gets split: no instruction
+  multiplies a ternary symbol here, but compression is not inherently a storage-only result — an
+  eight-bit format gets 3.5× for free.
 - [x] **A coded bit-plane** — Any-Rate's half-bit construction, measured rather than cited
   (§5.32, after [Lee et al. 2026](https://arxiv.org/abs/2611.34402)). Snapping the low plane
   of each 8-weight block to an extended Hamming codeword lands **above the chord** between

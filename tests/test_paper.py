@@ -474,3 +474,28 @@ def test_the_seed_section_quotes_the_probe():
     section = html.split("5.36 Three seeds, and which claims survived")[1].split("<h2>")[0]
     assert f"{rows['codebook 16']['mean_delta'] * 100:+.2f}" in section
     assert "51.88×" in section
+
+
+def test_the_groupwise_section_quotes_the_probe():
+    """5.37 concedes four bits to int4 and claims the 3.49x INT8 speedup; both must be real."""
+    import json
+
+    probe = json.loads((PAPER.parent / "data" / "groupwise.json").read_text(encoding="utf-8"))
+    rows = {row["scheme"]: row for row in probe["quality"]}
+    codebook = rows["k-means codebook, 16 entries (this paper)"]
+    int4 = rows["per-tensor int4"]
+    int8 = rows["per-channel int8 (what INT8 kernels eat)"]
+
+    # The concession: at 4 bits the stock format must actually beat the codebook.
+    assert int4["archive_bytes"] < codebook["archive_bytes"]
+    assert int4["accuracy"] > codebook["accuracy"]
+    # And the speedup must be a speedup.
+    assert probe["speed"]["speedup"] > 2.0
+    assert probe["speed"]["int8_ms"] < probe["speed"]["fp32_ms"]
+    # int8 costs more bytes than the codebook; the section says so by quoting the ratio.
+    assert int8["ratio"] < codebook["ratio"]
+
+    html = PAPER.read_text(encoding="utf-8")
+    section = html.split("5.37 The industry format, at the same four bits")[1].split("<h2>")[0]
+    assert f"{probe['speed']['speedup']}×" in section
+    assert f"{int4['archive_bytes']:,}" in section
