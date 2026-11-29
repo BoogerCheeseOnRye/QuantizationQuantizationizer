@@ -16,7 +16,8 @@ as it can, reads it back, and measures what the smaller file costs in accuracy:
 | The best balance | sparse 90%, mask trained | 20.45× | **−1.91 points** |
 | The smallest usable file | sparse 95%, mask trained, all container options | **51.94×** (7,838 B) | **−2.90 points** |
 | The same file, no training | sparse 95%, quantised after training | 30.28× | −79.39 points — a file, not a model |
-| A transformer (TinyShakespeare) | codebook 16 | 6.59× | **+0.099 bits/char** (2.44 → 2.54) |
+| A transformer, 242k params | codebook 16 | 6.59× | +0.099 bits/char |
+| A transformer, 1.8M params | codebook 16 | 7.52× | **+0.015 bits/char** (+1.0% perplexity) |
 
 On a transformer only the codebook survives; ternary, sparse and both trained variants land at
 4.4–6.5 bits per character, worse than guessing character frequencies — §5.33.
@@ -112,7 +113,9 @@ Full CLI, format and library reference: [docs/mechanics.md](docs/mechanics.md).
 | MNIST classifier, ternary τ = 0.2 with QAT | 19.62× | **−2.03 accuracy points** | paper §5.31, Table 29 |
 | MNIST classifier, codebook 8 with QAT | 10.01× | **−0.23 points** (K = 16's accuracy in 25% fewer bytes) | paper §5.31, Table 29 |
 | MNIST classifier, sparse 0.95 with a trained mask, full stack | **51.94×** | **93.2% accuracy** (−2.90 points) | paper §5.31, Table 29 |
-| Char transformer, codebook 16 | 6.59× | +0.099 bits/char (+7.1% perplexity) | paper §5.33, Table 31 |
+| Char transformer, 242k, codebook 16 | 6.59× | +0.099 bits/char (+7.1% perplexity) | paper §5.33, Table 31 |
+| Char transformer, 1.8M, codebook 16 | 7.52× | +0.015 bits/char (+1.0% perplexity) | paper §5.35, Table 33 |
+| 2-bit packed ternary weights, CPU | 16× less memory | **1.17× slower** than fp32 BLAS (fp16: 67× slower) | paper §5.34, Table 32 |
 
 The full survey — two models, 30 archives, the comparison against int8/int4/int2/low-rank, and
 the 2025–2026 literature cross-checks — is in [docs/measurements.md](docs/measurements.md).
@@ -197,17 +200,15 @@ and the sections they produced — is in [docs/history.md](docs/history.md).
 | Real task (MNIST) | codebook 16 at −0.21 points; drift ranks two codecs **backwards** by 43.6 points |
 | Quantisation-aware training | ternary 0.2 at −2.03 points instead of −21.22; codebook 8 reaches K = 16's accuracy at 40,653 B instead of 54,477 |
 | A trained mask | sparse 0.95 goes from 16.7% accuracy to **93.20%**, and to **51.94×** with the lossless stack — the 50× point at 2.90 points |
-| A transformer | 242k-parameter char model: codebook 16 keeps 6.59× at +0.099 bits/char; ternary, sparse and both trained variants are worse than a unigram |
+| A transformer | 242k and 1.8M char models: codebook 16 keeps 6.59× at +0.099 bits/char and 7.52× at +0.015 — the penalty shrinks with size. Ternary, sparse and both trained variants stay unusable |
+| What a kernel would have to beat | 2-bit packing is 16× smaller and 1.17× slower than fp32 BLAS; fp16 is 66× slower; the speedup needs an ISA, not a format |
 | Any-Rate coded bit-plane | the half-bit step lands above the chord, and still loses to Huffman + ternary at 1.5 bits |
 
 ### Still open
 
-1. **A ternary kernel.** Everything decompresses to FP32 before inference, so this is a storage
-   format, not an inference speedup. It is not blocked by a missing idea but by hardware and scope:
-   a kernel is measured in tokens per second, it must consume packed symbols in registers, and that
-   means CUDA (or AVX-512) plus a build toolchain this pure-Python package does not have. A CPU
-   bit-packed matmul is cheap to write and its honest result is a negative — unpacking costs more
-   than the multiply saves — so it measures the absence of a speedup, not a speedup.
+1. **A fused kernel.** §5.34 now measures the gap: packed weights are 16× smaller and 1.17×
+   slower to multiply, because on this CPU there is no instruction that multiplies packed ternary.
+   Closing it needs CUDA or AVX-512 and a build toolchain, not another Python script.
 2. **Transformer scale and a fair constrained budget.** §5.33 is one 242k model, 4,000 steps, from
    scratch. Four things would make it decisive, in order of cost: a 10× model (2.4M parameters,
    ~25 min CPU) to see whether the codebook's 6.59× holds; a dense checkpoint *fine-tuned* under the
@@ -254,14 +255,12 @@ from `file://`; to serve them locally, `python -m http.server -d docs 3000`.
 ## Testing
 
 ```bash
-pytest tests/ -q          # 207 tests
+pytest tests/ -q          # 209 tests
 ```
 
-The suite covers the codec, the CLI, all three containers, every roadmap feature and the
-documentation itself — pages, data and paper tables are checked against each other so the
-numbers cannot drift apart silently. The itemised list is in
-[docs/mechanics.md](docs/mechanics.md#testing); CI runs it on Python 3.10–3.12, lints, smoke-
-tests the CLI and builds the Docker image.
+The suite covers the codec, the CLI, all three containers, every roadmap feature and the docs
+themselves — pages, data and paper tables are checked against each other, so numbers cannot drift
+apart silently. Itemised in [docs/mechanics.md](docs/mechanics.md#testing).
 
 ## Citation
 

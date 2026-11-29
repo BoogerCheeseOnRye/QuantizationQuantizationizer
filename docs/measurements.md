@@ -141,6 +141,40 @@ Read it as: the codebook is the only mode that keeps a model (6.59×, +7.1% perp
 rounding a dense model (4.38). Sparse 0.9 and 0.95 land above the 4.78-bit unigram. One model, one
 seed, 2.6M characters of training budget: see §5.33 for what this can and cannot separate.
 
+## A transformer at 7.5× the size (§5.35)
+
+192 wide, 4 layers, 6 heads, 1,817,088 parameters, 4,000 steps, 16 minutes of CPU. Baseline
+2.2776 bits/char held out (against 2.4445 for the 242k model, so not a controlled comparison).
+
+| Setting | Archive | Ratio | Bits/char | Δ |
+|---|---|---|---|---|
+| uncompressed | 7,268,352 | 1.00× | 2.2776 | — |
+| codebook 16 | 966,738 | 7.52× | 2.2924 | +0.0149 |
+| ternary 0.2 | 407,378 | 17.84× | 4.0839 | +1.8063 |
+| sparse 0.9 | 395,555 | 18.38× | 5.272 | +2.9944 |
+| sparse 0.95 | 263,651 | 27.57× | 5.5791 | +3.3015 |
+| sparse 0.95, full stack | 181,126 | 40.13× | 5.5791 | +3.3015 |
+
+Codebook 16 costs +0.0149 bits/char — a 1.0% perplexity penalty — against +0.0992 at 242k: the
+penalty shrinks as the tensor grows. Nothing else changes sign; 40.13× with the stack is still
+5.58 bits/char.
+
+## What a kernel would have to beat (§5.34)
+
+256×1024 activation matrix against 1024×768 ternary weights, one thread, best of forty calls.
+
+| Variant | ms | GFLOP/s | Stored bytes |
+|---|---|---|---|
+| fp32 BLAS | 3.726 | 108.1 | 3,145,728 |
+| fp16 BLAS | 248.261 | 1.6 | 1,572,864 |
+| two dense masks | 7.502 | 53.7 | 3,145,728 |
+| 2-bit packed, unpack each | 4.371 | 92.1 | 196,608 |
+| unpack only (no GEMM) | 0.555 | 725.1 | 196,608 |
+| int8 (no accelerated path) | 6.798 | 59.2 | 786,432 |
+
+Bit-packing buys 16× in memory for 1.17× in time on a CPU with no fused kernel; fp16 is 66×
+slower than fp32 and int8 1.82× slower, both for want of an arithmetic path.
+
 ### Where this stands against 2025–2026 work
 
 The paper is revised against the 2025–2026 literature (paper section 7). The short

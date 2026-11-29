@@ -2371,8 +2371,105 @@
       statement is the weak one: <em>at 242k parameters and 2.6M characters of budget, quantisation-
       aware training does not rescue a transformer, and the 51.94× of §5.31 is not a transformer
       result.</em> What a reader may take from it is the codebook row: 6.59× for a 7.1% perplexity
-      penalty is the setting this format can defend on an architecture it was not tuned for.
+      penalty is the setting this format can defend on an architecture it was not tuned for —
+      and §5.35 finds that penalty falling to 0.0149 bits when the same recipe is run at 7.5×
+      the size.
     </p>
+    <h3>5.34 What a kernel would have to beat</h3>
+    <p>
+      The open item this paper has carried longest is a ternary kernel: everything decompresses to
+      fp32 before inference, so the archive is a storage format and never a speedup. That was an
+      assertion until now. This section does not build a kernel — it measures each of the ways
+      around one on the machine that runs the tests, single-threaded, best of forty calls, on a
+      256×1024 activation matrix against a 1024×768 weight matrix.
+    </p>
+    <table>
+      <caption><strong>Table 32.</strong> The same ternary weight matrix, four ways, on one CPU.
+      Milliseconds per matmul, effective GFLOP/s, and bytes to store the weights.</caption>
+      <thead>
+        <tr><th>Variant</th><th>ms</th><th>GFLOP/s</th><th>Stored bytes</th><th>What it is</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>fp32 BLAS</td><td>3.726</td><td>108.1</td><td>3,145,728</td><td>baseline: 32 bits per weight, all of them multiplied</td></tr>
+        <tr><td>fp16 BLAS, 16-bit weights</td><td>248.261</td><td>1.6</td><td>1,572,864</td><td>half the bytes; this CPU has no fp16 arithmetic path</td></tr>
+        <tr><td>two dense masks X@(w&gt;0) − X@(w&lt;0)</td><td>7.502</td><td>53.7</td><td>3,145,728</td><td>the trick used when no kernel exists: two GEMMs, 32 bits per weight to store</td></tr>
+        <tr><td>2-bit packed, unpack then GEMM</td><td>4.371</td><td>92.1</td><td>196,608</td><td>16× smaller; the unpack runs on every forward pass</td></tr>
+        <tr><td>unpack alone</td><td>0.555</td><td>—</td><td>196,608</td><td>the cost a fused kernel would fold into its loads</td></tr>
+        <tr><td>int8 weights, int8 activations</td><td>6.798</td><td>59.2</td><td>786,432</td><td>what a real quantised kernel uses; NumPy/PyTorch cannot accelerate it here</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Three numbers matter. First, packing works: 2-bit sign planes store the matrix in
+      196,608 bytes instead of
+      3,145,728, sixteen times smaller, and unpacking costs
+      0.555 ms — about a seventh of the multiply it feeds.
+      Second, it is not free: unpack-then-GEMM is
+      1.17× the time of the fp32 product,
+      because the arithmetic is still fp32 and there is now an unpacker in front of it. Third,
+      fp16 is a trap on this hardware: half the bytes, and
+      67× slower, because a CPU with no fp16 arithmetic
+      path emulates it. The int8 row — the representation a real quantised kernel would consume —
+      is 1.82× slower than fp32 for the
+      same reason.
+    </p>
+    <p>
+      So the kernel question is not "can the bits be packed" but "is there an instruction that
+      multiplies them". A fused kernel wins by replacing
+      108 GFLOP/s of floating-point multiply with integer add-and-shift over packed words, which is
+      a property of the ISA, not of this codec; without one, the packed form trades
+      1.17× in time for 16× in memory, which
+      is the right trade for an archive and the wrong one for a runtime. That is the whole content
+      of the "storage format, not an inference speedup" line, now measured rather than asserted —
+      and it is also why the speed ratios in §7 (273× [29], 100–200× [30]) are not comparable to
+      any ratio here.
+    </p>
+    <h3>5.35 A transformer at 7.5× the size</h3>
+    <p>
+      §5.33 closed by asking whether the codebook result survives at ten times the size. Here is
+      7.5×: the same corpus and recipe, 192 wide, 4 layers, 6 heads, 1,817,088
+      parameters, 4,000 steps and 16 minutes of CPU. The bigger model is also a better one:
+      2.2776 bits per character held out, against 2.4445 for the small model, so these rows
+      are not a controlled scaling experiment — they are what the same codec does to a larger,
+      better-trained checkpoint.
+    </p>
+    <table>
+      <caption><strong>Table 33.</strong> The 1.8M-parameter transformer: archive, ratio and
+      held-out bits per character, quantised after training.</caption>
+      <thead>
+        <tr><th>Setting</th><th>Archive</th><th>Ratio</th><th>Bits/char</th><th>Δ</th><th>Cosine</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>uncompressed</td><td>7,268,352</td><td>1.00×</td><td>2.2776</td><td>—</td><td>1.00000</td></tr>
+        <tr class="highlight"><td>codebook 16</td><td>966,738</td><td>7.52×</td><td>2.2924</td><td>+0.0149</td><td>0.99431</td></tr>
+        <tr><td>ternary 0.2</td><td>407,378</td><td>17.84×</td><td>4.0839</td><td>+1.8063</td><td>0.87317</td></tr>
+        <tr><td>sparse 0.9</td><td>395,555</td><td>18.38×</td><td>5.272</td><td>+2.9944</td><td>0.68445</td></tr>
+        <tr><td>sparse 0.95</td><td>263,651</td><td>27.57×</td><td>5.5791</td><td>+3.3015</td><td>0.56263</td></tr>
+        <tr><td>sparse 0.95, full stack</td><td>181,126</td><td>40.13×</td><td>5.5791</td><td>+3.3015</td><td>0.56263</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The codebook does not merely survive: it gets cheaper. At 242k parameters it cost 0.0992
+      bits per character; at 1.82M it costs 0.0149 — a
+      1.0% perplexity penalty — for 7.52×. That is the behaviour a weight-sharing
+      scheme should have: sixteen levels fitted to a wider tensor average more weights per level,
+      so the residual shrinks as the tensor grows.
+    </p>
+    <p>
+      Nothing else changes sign. Ternary reaches 4.0839 bits/char
+      (+1.81) — now better than the 4.78-bit unigram, which is the first thing in
+      this paper a transformer could do with ternary and still be called a model, but 1.8 bits
+      worse than the dense checkpoint. Sparse 0.95 keeps 27.57×, and 40.13× with
+      the lossless stack, at 5.5791 bits/char: the ratio rises with model size because a
+      bigger model has more weights to delete, while the damage per deleted weight does not fall.
+      A larger model did not make sparsity viable; it made the archive look better while the model
+      stayed unusable, which is the exact failure mode §5.31 was written to expose.
+    </p>
+    <p>
+      What is missing here: the trained arms of §5.33 were not run at this size, because each one
+      is another 16 minutes and the small model already answered the question negatively; and it
+      is one seed, as everything in this paper is.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -2406,7 +2503,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 32.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 34.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -2494,11 +2591,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 33).
+      rule and the same coder (Table 35).
     </p>
     <table>
       <caption>
-        <strong>Table 33.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 35.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -2545,12 +2642,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 34 edits
+      an edit is representable only if it crosses a rounding boundary. Table 36 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 34.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 36.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the
@@ -2619,6 +2716,20 @@
       and beyond — it is under review, not published — the honest position for a weight codec is
       that it is a tool for checkpoints somebody else trained, and its best case is the
       2.03-point row rather than the 21.2-point one.
+    </p>
+
+    <p>
+      <strong>The 50–200× in the wild is a speed ratio, not a storage ratio.</strong> JetDiffusion
+      [29] reports 273× end-to-end on Wan2.1-14B: 8–29× from attention made 90% sparse against
+      FlashAttention, on top of native NVFP4 linear layers and step distillation, all three
+      adapted together by a staged training recipe and custom fused kernels. TurboDiffusion [30]
+      reports 100–200× on the same model family with 8-bit weights and activations plus step
+      distillation. Both are explicit that the ratio is bought by two things this paper measures
+      separately and cannot combine: kernels that turn reduced computation into wall-clock time,
+      and training that absorbs the quantisation. §5.34 puts a number on the first: on a CPU with
+      no fused kernel the same 2-bit weights that are 16× smaller are 1.17× <em>slower</em> to
+      multiply. A storage ratio and a speed ratio are different objects, and every number here is
+      the first kind.
     </p>
 
     <h2>8. Limitations and threats to validity</h2>
@@ -2846,7 +2957,9 @@ python bat.py decompress model.thebat -o restored.pt</code></pre>
         <li>H. Kumbong, I. S. Khare, I. Mlauzi, A. Woen, C. Ding, E. K. Buchanan, S. Arora, A. Mirhoseini, C. Ré. <span class="venue">Next-Concept Modeling: Fast, Parallel Coarse-to-Fine Text Generation. arXiv:2610.14162, 2026. github.com/HazyResearch/ncm.</span></li>
         <li>H. Lee, H. Shin, H. Jung, Y. Choi, S. Kim. <span class="venue">Any-Rate: Half-Bit Multi-Precision LLM Quantization with Coded Bit-Planes. arXiv:2611.34402, 2026. github.com/hoonki2002/Any-Rate.</span></li>
         <li>K. Zheng, P. Sharma. <span class="venue">Model Carving: Training Transformers That Optimize Their Own Topology. arXiv:2611.27962, 2026. Under review, ICLR 2027.</span></li>
-      </ol>
+              <li>Y. Wu, Z. Min, M. Zhang, K. Kong, J. Xie, W. Lin, J. Chen, W. Tan, A. Kumar, L. Rashid, Q. Yin, H. Zhang. <span class="venue">JetDiffusion: Pushing the Speed Limits of Video Generation with NVFP4 Sparse Attention. arXiv:2611.33268, 2026.</span></li>
+        <li>J. Zhang, K. Zheng, K. Jiang, H. Wang, I. Stoica, J. E. Gonzalez, J. Chen, J. Zhu. <span class="venue">TurboDiffusion: Accelerating Video Diffusion Models by 100–200 Times. arXiv:2512.16093, 2025.</span></li>
+</ol>
     </div>
 
     <footer class="paper-footer">

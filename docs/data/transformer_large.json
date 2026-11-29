@@ -1,0 +1,57 @@
+{
+  "task": "TinyShakespeare char-level, 4 layers x 192 wide, block 64",
+  "parameters": 1817088,
+  "fp32_bytes": 7268352,
+  "steps": 4000,
+  "baseline_bits_per_char": 2.2776,
+  "rows": [
+    {
+      "setting": "uncompressed",
+      "archive_bytes": 7268352,
+      "ratio": 1.0,
+      "bits_per_char": 2.2776,
+      "delta_bits": 0.0,
+      "cosine": 1.0
+    },
+    {
+      "setting": "codebook 16",
+      "archive_bytes": 966738,
+      "ratio": 7.52,
+      "bits_per_char": 2.2924,
+      "delta_bits": 0.0149,
+      "cosine": 0.99431
+    },
+    {
+      "setting": "ternary 0.2",
+      "archive_bytes": 407378,
+      "ratio": 17.84,
+      "bits_per_char": 4.0839,
+      "delta_bits": 1.8063,
+      "cosine": 0.87317
+    },
+    {
+      "setting": "sparse 0.9",
+      "archive_bytes": 395555,
+      "ratio": 18.38,
+      "bits_per_char": 5.272,
+      "delta_bits": 2.9944,
+      "cosine": 0.68445
+    },
+    {
+      "setting": "sparse 0.95",
+      "archive_bytes": 263651,
+      "ratio": 27.57,
+      "bits_per_char": 5.5791,
+      "delta_bits": 3.3015,
+      "cosine": 0.56263
+    },
+    {
+      "setting": "sparse 0.95, full stack",
+      "archive_bytes": 181126,
+      "ratio": 40.13,
+      "bits_per_char": 5.5791,
+      "delta_bits": 3.3015,
+      "cosine": 0.56263
+    }
+  ]
+}

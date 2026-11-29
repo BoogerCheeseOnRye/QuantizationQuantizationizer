@@ -402,3 +402,46 @@ def test_the_transformer_section_quotes_the_probe():
 
     stack = measured["sparse 0.95, full stack"]
     assert stack["ratio"] > 30 and stack["delta_bits"] > 3.5
+
+
+def test_the_kernel_section_quotes_the_probe():
+    """5.34 must not claim a speedup, and must quote what it measured."""
+    import json
+
+    probe = json.loads((PAPER.parent / "data" / "kernel.json").read_text(encoding="utf-8"))
+    rows = {row["variant"]: row for row in probe["rows"]}
+    html = PAPER.read_text(encoding="utf-8")
+    section = html.split("5.34 What a kernel would have to beat")[1].split("<h3>5.35")[0]
+
+    base = rows["fp32 BLAS"]["ms"]
+    packed = rows["2-bit packed, unpack each"]["ms"]
+    assert f"{packed:.3f}" in section and f"{base:.3f}" in section
+    assert f"{probe['storage_factor']:.0f}×" in section
+    # The section's whole point: packing is not a speedup on hardware without the instruction.
+    assert packed > base, "if packing ever gets faster than BLAS here, 5.34's argument changes"
+    assert rows["fp16 BLAS"]["ms"] > base
+
+
+def test_the_larger_transformer_section_quotes_the_probe():
+    """5.35 claims the codebook penalty falls with size; the data has to keep saying so."""
+    import json
+
+    small = json.loads((PAPER.parent / "data" / "transformer.json").read_text(encoding="utf-8"))
+    large = json.loads((PAPER.parent / "data" / "transformer_large.json").read_text(encoding="utf-8"))
+    pick = lambda probe, name: {  # noqa: E731
+        row["setting"]: row for row in probe["rows"]
+    }[name]
+
+    codebook_small = pick(small, "codebook 16")["delta_bits"]
+    codebook_large = pick(large, "codebook 16")["delta_bits"]
+    assert codebook_large < codebook_small, (
+        "5.35 claims the codebook penalty shrinks with size; if it stops doing that, rewrite it"
+    )
+
+    html = PAPER.read_text(encoding="utf-8")
+    section = html.split("5.35 A transformer at 7.5× the size")[1].split("<h2>")[0]
+    assert f"{codebook_large:.4f}" in section
+    assert f"{large['parameters']:,}" in section
+    # Everything sparsity-based must still be far worse than the dense baseline.
+    for name in ("ternary 0.2", "sparse 0.95"):
+        assert pick(large, name)["delta_bits"] > 1.0, name

@@ -143,6 +143,10 @@ def main() -> int:
     parser.add_argument("--train-blocks", type=int, default=16000, help="training window in blocks")
     parser.add_argument("--qat", nargs="*", default=[], metavar="MODE",
                         help="also train with a quantiser in the loop: ternary codebook sparse")
+    parser.add_argument("--width", type=int, default=96)
+    parser.add_argument("--layers", type=int, default=2)
+    parser.add_argument("--heads", type=int, default=4)
+    parser.add_argument("--tag", default="", help="write transformer<TAG>.json instead")
     args = parser.parse_args()
 
     text = corpus()
@@ -154,7 +158,8 @@ def main() -> int:
     print(f"corpus {codes.numel():,} chars, vocab {len(vocabulary)}")
 
     torch.manual_seed(0)
-    model = CharTransformer(len(vocabulary))
+    model = CharTransformer(len(vocabulary), width=args.width, heads=args.heads,
+                            layers=args.layers)
     parameters = sum(p.numel() for p in model.parameters())
     fp32_bytes = parameters * 4
     print(f"model {parameters:,} parameters, {fp32_bytes:,} B fp32")
@@ -188,7 +193,8 @@ def main() -> int:
         compressor = ModelCompressor(**kwargs)
         artifact = compressor.compress(state)["artifact"]
         restored = compressor.decompress(artifact)
-        clone = CharTransformer(len(vocabulary))
+        clone = CharTransformer(len(vocabulary), width=args.width, heads=args.heads,
+                                layers=args.layers)
         clone.load_state_dict({k: v.float() for k, v in restored.items()})
         loss = evaluate(clone, val_data, model.block)
         size = ModelCompressor.artifact_bytes(artifact, kwargs.get("container", "zip"))
@@ -216,13 +222,16 @@ def main() -> int:
         spec = trained[mode]
         print(f"training with the {mode} quantiser in the loop")
         torch.manual_seed(0)
-        qat_model = with_quantised_linears(CharTransformer(len(vocabulary)), mode, spec["value"])
+        qat_model = with_quantised_linears(
+            CharTransformer(len(vocabulary), width=args.width, heads=args.heads,
+                            layers=args.layers), mode, spec["value"])
         train(qat_model, train_data[: args.train_blocks * model.block], args.steps, model.block)
         qat_state = {k: v.detach().clone() for k, v in qat_model.state_dict().items()}
         compressor = ModelCompressor(**spec["kwargs"])
         artifact = compressor.compress(qat_state)["artifact"]
         restored = compressor.decompress(artifact)
-        clone = CharTransformer(len(vocabulary))
+        clone = CharTransformer(len(vocabulary), width=args.width, heads=args.heads,
+                                layers=args.layers)
         clone.load_state_dict({k: v.float() for k, v in restored.items()})
         loss = evaluate(clone, val_data, model.block)
         size = ModelCompressor.artifact_bytes(artifact, "zip")
@@ -239,16 +248,17 @@ def main() -> int:
               f"{row['bits_per_char']:.4f} bpc  {row['delta_bits']:+.4f}")
 
     payload = {
-        "task": "TinyShakespeare char-level, 2 layers x 96 wide, block 64",
+        "task": f"TinyShakespeare char-level, {args.layers} layers x {args.width} wide, block 64",
         "parameters": int(parameters),
         "fp32_bytes": int(fp32_bytes),
         "steps": int(args.steps),
         "baseline_bits_per_char": round(baseline / math.log(2), 4),
         "rows": rows,
     }
-    (DATA / "transformer.json").write_text(json.dumps(payload, indent=2) + "\n")
-    (DATA / "transformer.js").write_text("window.BAT_TRANSFORMER = " + json.dumps(payload) + ";\n")
-    print(f"wrote {DATA / 'transformer.json'}")
+    name = f"transformer{args.tag}"
+    (DATA / f"{name}.json").write_text(json.dumps(payload, indent=2) + "\n")
+    (DATA / f"{name}.js").write_text("window.BAT_TRANSFORMER = " + json.dumps(payload) + ";\n")
+    print(f"wrote {DATA / (name + '.json')}")
     return 0
 
 

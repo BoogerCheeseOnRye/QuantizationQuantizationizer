@@ -187,6 +187,21 @@ and keeps only the open items.
   sparse 0.95 reaches 6.53 — worse than the 4.78-bit unigram — and 32.63× with the full stack.
   Both trained arms fail: the ternary quantiser in the loop is *worse* than rounding (5.32 versus
   4.38 bits/char), so the §5.31 finding inverts here, and the paper says so instead of burying it.
+
+- **What a kernel would have to beat** — §5.34, Table 32. 256×1024 by 1024×768, one thread, best
+  of forty. fp32 BLAS 3.73 ms (108 GFLOP/s); 2-bit packed weights are **16× smaller** and
+  **1.17× slower** (4.37 ms), because the unpack is 0.555 ms and the arithmetic is still fp32;
+  fp16 is 66× slower (the CPU emulates it); unaccelerated int8 is 1.82× slower. The speedup needs
+  an instruction, not a format.
+- **A transformer at 7.5× the size** — §5.35, Table 33. 1,817,088 parameters, 16 minutes of CPU,
+  2.2776 bits/char held out. Codebook 16 costs **0.0149 bits/char** (+1.0% perplexity) for 7.52×,
+  against 0.0992 at 242k — the penalty shrinks with width, as weight sharing should. Ternary
+  reaches 4.08 bits/char (finally under the 4.78 unigram, still 1.8 bits worse than dense); sparse
+  0.95 keeps 27.57×, and 40.13× with the lossless stack, at 5.58 bits/char. Bigger did not make
+  sparsity viable; it only made the archive look better.
+- **JetDiffusion and TurboDiffusion** — §7. The 50–200× in the wild is a speed ratio bought by
+  fused kernels and distillation (273× end-to-end on Wan2.1-14B, 100–200× respectively), not a
+  storage ratio; §5.34 is why the two are not comparable.
 - [x] **A coded bit-plane** — Any-Rate's half-bit construction, measured rather than cited
   (§5.32, after [Lee et al. 2026](https://arxiv.org/abs/2611.34402)). Snapping the low plane
   of each 8-weight block to an extended Hamming codeword lands **above the chord** between
