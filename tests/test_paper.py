@@ -102,7 +102,9 @@ def test_the_roadmap_only_lists_what_is_open():
     readme = (PAPER.parents[1] / "README.md").read_text(encoding="utf-8")
     open_section = readme.split("### Still open")[1].split("## Documentation")[0]
     items = [line for line in open_section.split("\n") if line[:2].strip().rstrip(".").isdigit()]
-    assert len(items) == 2, f"open list has {len(items)} items"
+    assert len(items) == 1, f"open list has {len(items)} items"
+    # The item closed last is in the closed table, not in the open list.
+    assert "Channel thresholds" in readme.split("### Still open")[0]
     for closed in ("Quantisation-aware training", "Real task (MNIST)", "fp16 side channels"):
         assert closed in readme.split("### Still open")[0], closed
 
@@ -676,27 +678,46 @@ def test_the_seed_and_migration_sections_quote_their_probes():
 
 
 def test_the_channel_threshold_section_quotes_its_runs():
-    """5.45 claims a gain over the per-layer cut and that the gain is not a rescue."""
+    """5.45 claims a gain over the per-layer cut on every seed, and that it is not a rescue."""
     import json
 
     def load(name):
         return json.loads((PAPER.parent / "data" / name).read_text(encoding="utf-8"))
 
-    layer = [r for r in load("transformer_layer.json")["rows"]
-             if r["setting"] == "ternary, trained through the quantiser"][0]
-    channel = [r for r in load("transformer_chan.json")["rows"]
-               if "channel threshold" in r["setting"]][0]
-    assert channel["bits_per_char"] < layer["bits_per_char"], "per-channel must beat per-layer"
-    assert channel["bits_per_char"] > layer["bits_per_char"] - 0.5, (
-        "5.45 says the gain is modest; a jump this large means the section understates it"
-    )
-    # It is still worse than rounding the dense model, which is the point of the section.
-    assert channel["bits_per_char"] > 4.3774
+    # Seed 0 is the run the section was written on; 1 and 2 are the replication runs.
+    seeds = {0: ("transformer_layer.json", "transformer_chan.json")}
+    for seed in (1, 2):
+        seeds[seed] = (f"transformer_layer_s{seed}.json", f"transformer_chan_s{seed}.json")
+
+    gaps = []
+    for seed, (layer_name, channel_name) in seeds.items():
+        layer_payload, channel_payload = load(layer_name), load(channel_name)
+        assert layer_payload.get("seed", 0) == seed, f"{layer_name} was not trained at its seed"
+        assert layer_payload["baseline_bits_per_char"] == channel_payload["baseline_bits_per_char"], (
+            "a paired comparison needs the same dense run on both arms"
+        )
+        layer = [r for r in layer_payload["rows"]
+                 if r["setting"] == "ternary, trained through the quantiser"][0]
+        channel = [r for r in channel_payload["rows"] if "channel threshold" in r["setting"]][0]
+        gap = layer["bits_per_char"] - channel["bits_per_char"]
+        assert gap > 0, f"per-channel must beat per-layer on seed {seed}"
+        assert gap < 0.75, (
+            "5.45 reports the gain as 0.13–0.65 bits; a jump this large means it understates it"
+        )
+        # Still worse than rounding the dense model, which is the point of the section.
+        rounded = [r for r in layer_payload["rows"] if r["setting"] == "ternary 0.2"][0]
+        assert channel["bits_per_char"] > rounded["bits_per_char"], (
+            "the section's claim is that the threshold scope does not rescue the level"
+        )
+        gaps.append(gap)
 
     html = PAPER.read_text(encoding="utf-8")
     section = html.split("5.45 Per-channel thresholds")[1].split("<h2>")[0]
-    assert f"{channel['bits_per_char']:.4f}" in section
-    assert f"{layer['bits_per_char']:.4f}" in section
+    assert "three seeds" in section
+    assert f"{sum(gaps) / len(gaps):.2f}" in section, "the section must quote the mean gain"
+    for seed, (layer_name, channel_name) in seeds.items():
+        assert f"{load(layer_name)['rows'][-1]['bits_per_char']:.4f}" in section
+        assert f"{load(channel_name)['rows'][-1]['bits_per_char']:.4f}" in section
 
 
 def test_the_float_free_section_quotes_its_probe():

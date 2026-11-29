@@ -169,6 +169,8 @@ def main() -> int:
     parser.add_argument("--finetune-lr", type=float, default=3e-4)
     parser.add_argument("--channel-threshold", action="store_true",
                         help="ternary threshold per output channel rather than per layer")
+    parser.add_argument("--seed", type=int, default=0,
+                        help="training seed: the weights and the data order both follow it")
     args = parser.parse_args()
 
     text = corpus()
@@ -179,7 +181,7 @@ def main() -> int:
     train_data, val_data = codes[:split], codes[split:]
     print(f"corpus {codes.numel():,} chars, vocab {len(vocabulary)}")
 
-    torch.manual_seed(0)
+    torch.manual_seed(args.seed)
     model = CharTransformer(len(vocabulary), width=args.width, heads=args.heads,
                             layers=args.layers)
     parameters = sum(p.numel() for p in model.parameters())
@@ -243,7 +245,7 @@ def main() -> int:
     for mode in args.qat:
         spec = trained[mode]
         print(f"training with the {mode} quantiser in the loop")
-        torch.manual_seed(0)
+        torch.manual_seed(args.seed)
         qat_model = with_quantised_linears(
             CharTransformer(len(vocabulary), width=args.width, heads=args.heads,
                             layers=args.layers), mode, spec["value"])
@@ -315,6 +317,7 @@ def main() -> int:
         "parameters": int(parameters),
         "fp32_bytes": int(fp32_bytes),
         "steps": int(args.steps),
+        "seed": int(args.seed),
         "baseline_bits_per_char": round(baseline / math.log(2), 4),
         "rows": rows,
     }

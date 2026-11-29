@@ -248,7 +248,10 @@ and keeps only the open items.
   against the whole layer's maximum. Setting it per channel takes the trained ternary transformer
   from 5.3166 to 5.1847 bits/char (0.132 better, archive
   76,362 → 75,210 B) and it is still 0.81 bits worse than
-  rounding, so the level constraint is not a threshold artefact. One seed.
+  rounding, so the level constraint is not a threshold artefact. Seeds 1 and 2 keep the direction
+  but not the size: 5.5293 → 4.8769 (0.65 bits) and 5.1037 → 4.9669 (0.14), mean 0.31, and still
+  0.57–0.81 bits worse than rounding on every seed. The section's old "a fifth of the gap" was seed
+  0's 14%; the share is 14–51%, so it now reports a range and a mean.
 
 - **A Norn-sized learner** — §5.41, Table 39. The 1996 brain rebuilt at second hand: 5,000
   (input, class, strength) triples, an online perceptron update, and Grand's atrophy-and-migration

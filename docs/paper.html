@@ -2197,8 +2197,9 @@
     </p>
     <p>
       So the two quantisers respond to training differently and for opposite reasons. Ternary
-      had 21 points to recover and recovered 19 of them, because a per-channel threshold was
-      throwing away information the weights could be moved away from. The codebook had half a
+      had 21 points to recover and recovered 19 of them, because a hard threshold was
+      throwing away information the weights could be moved away from (§5.45 measures how much
+      of that gap the threshold's *scope* accounts for: a fifth of it, not the whole). The codebook had half a
       point to recover and a factor of 1.25 in bytes to gain, because with eight centroids a
       post-hoc fit spends its levels where the initialisation put the mass, while a fit that
       follows training puts them where the task needs them. Both are the same finding from
@@ -2918,7 +2919,7 @@
       already sorting. The lesson §5.42 drew stands — a layout choice was worth a factor of two on
       the Norn — and this is the same lesson measured on the format that had already learned it.
     </p>
-    <h3>5.45 Per-channel thresholds: a fifth of §5.39's gap, and no more</h3>
+    <h3>5.45 Per-channel thresholds: the direction replicates, the size does not</h3>
     <p>
       §5.39 ended with a suspect: the ternary arm uses one scale per tensor, so a group of weights
       with a different dynamic range is mistreated. Checking before testing turned up something more
@@ -2930,33 +2931,43 @@
     </p>
     <table>
       <caption><strong>Table 44.</strong> The §5.33 transformer, ternary in the loop for 4,000
-      steps from scratch, with the zeroing cut taken against the whole layer or against each output
-      channel. Baseline 2.4445 bits/char.</caption>
+      steps from scratch, three seeds, with the zeroing cut taken against the whole layer or
+      against each output channel. Bits/char and archive bytes for the two trained arms, and the
+      per-layer cut repeated at the same seed as the reference. Dense baselines differ by seed
+      because the seed sets the weights and the data order.</caption>
       <thead>
-        <tr><th>Threshold scope</th><th>Bits/char</th><th>Δ</th><th>Archive</th><th>Ratio</th></tr>
+        <tr><th>Seed</th><th>Baseline</th><th>Per layer</th><th>Per output channel</th>
+            <th>Rounded, no training (§5.33)</th><th>Gain</th></tr>
       </thead>
       <tbody>
-        <tr><td>per layer (this paper until now)</td><td>5.3166</td><td>+2.8721</td><td>76,362 B</td><td>12.70×</td></tr>
-        <tr><td>per output channel</td><td>5.1847</td><td>+2.7402</td><td>75,210 B</td><td>12.90×</td></tr>
-        <tr><td>ternary, rounded after dense training (§5.33)</td><td>4.3774</td><td>+1.9329</td><td>77,578 B</td><td>12.50×</td></tr>
-        <tr><td>ternary, fine-tuned from dense (§5.39)</td><td>5.2764</td><td>+2.8319</td><td>77,386 B</td><td>12.53×</td></tr>
+        <tr><td>0</td><td>2.4445</td><td>5.3166 / 76,362 B</td><td>5.1847 / 75,210 B</td><td>4.3774</td><td>0.132</td></tr>
+        <tr><td>1</td><td>2.4678</td><td>5.5293 / 76,554 B</td><td>4.8769 / 75,978 B</td><td>4.2497</td><td>0.652</td></tr>
+        <tr><td>2</td><td>2.4664</td><td>5.1037 / 76,554 B</td><td>4.9669 / 75,786 B</td><td>4.3991</td><td>0.137</td></tr>
       </tbody>
     </table>
     <p>
-      It helps, by 0.132 bits per character and
-      1.5% of the archive, and it is still
-      0.81 bits worse than doing nothing at all. So the threshold scope
-      accounts for about a fifth of the gap between the trained arm and rounding, and the rest is the
-      level constraint itself: at 1.58 bits per weight this model cannot be trained into the
-      quantiser's shape, by any of the three routes now tried (from scratch, fine-tuned from dense,
-      and channel-relative thresholding).
+      It helps, on seed 0, by 0.132 bits per character and 1.5% of the archive. Running both arms at
+      two more seeds keeps the direction and takes away the size: 0.652 bits on seed 1 and 0.137 on
+      seed 2, 0.31 at the mean, with the archive 0.75–1.5% smaller. So the threshold's scope accounts
+      for 14%, 51% and 19% of the distance between the trained arm and plain rounding — a fifth at the
+      mean, half on one draw. The trained arm's own seed-to-seed spread (5.1037–5.5293 bits/char at
+      the per-layer cut, a 0.43-bit band) is larger than the effect being measured, while rounding
+      varies by 0.15; a single draw can therefore make this change look like a third of the gap or a
+      seventh of it.
     </p>
     <p>
-      Two things this section does not claim. It is one seed and one configuration; the 0.13-bit gain
-      is larger than the run-to-run noise §5.36 measured on the MLP but has not been replicated on
-      this model. And it is not a rescue: the ternary arm remains the one format in this paper whose
-      trained version is worse than its post-training version, which is the finding §5.33 reported
-      and nothing since has overturned.
+      What does not move is the verdict. On all three seeds the channel-relative cut is still
+      0.57–0.81 bits worse than doing nothing at all — the closest it comes is 4.88 against 4.25 —
+      so the level constraint is not a threshold artefact, and the ternary arm remains the one format
+      here whose trained version is worse than its post-training version. At 1.58 bits per weight this
+      model cannot be trained into the quantiser's shape by any of the three routes now tried (from
+      scratch, fine-tuned from dense, and channel-relative thresholding).
+    </p>
+    <p>
+      This section first reported the gain as "a fifth of §5.39's gap". That was seed 0's 14%, and
+      the replication shows the share is 14–51% depending on the draw, so the number here is a range
+      and a mean rather than a fraction. Three seeds are still three draws on one configuration: the
+      sign of the effect no longer rests on one, its size does.
     </p>
     <h3>5.46 A float-free forward pass: the archive runs in integers</h3>
     <p>

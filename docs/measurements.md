@@ -309,15 +309,19 @@ This table is one support (support 0); the spread over three is in the next.
 
 ## Ternary thresholds (§5.45)
 
-242,496-parameter char transformer, baseline 2.4445 bits/char, 4,000 steps with the
-quantiser in the loop.
+242,496-parameter char transformer, baselines 2.4445–2.4678 bits/char, 4,000 steps with the
+quantiser in the loop, three seeds (each seed sets both the weights and the data order).
 
-| Setting | Bits/char | Δ | Archive | Ratio |
-|---|---|---|---|---|
-| ternary, trained through the quantiser | 5.3166 | +2.8721 | 76,362 | 12.70× |
-| ternary, trained through the quantiser, channel threshold | 5.1847 | +2.7402 | 75,210 | 12.90× |
+| Seed | Baseline | Per layer | Per output channel | Rounded, no training (§5.33) | Gain |
+|---|---|---|---|---|---|
+| 0 | 2.4445 | 5.3166 | 5.1847 | 4.3774 | 0.132 |
+| 1 | 2.4678 | 5.5293 | 4.8769 | 4.2497 | 0.652 |
+| 2 | 2.4664 | 5.1037 | 4.9669 | 4.3991 | 0.137 |
 
-Per-channel zeroing helps by 0.13 bits and does not rescue the format.
+Per-channel zeroing helps on every seed, by 0.13–0.65 bits (mean 0.31, archive 0.75–1.5%
+smaller), and on every seed it leaves the trained arm 0.57–0.81 bits worse than rounding, so the
+level constraint is not a threshold artefact. The trained arm's spread across seeds (0.43 bits) is
+larger than the effect; the count of seeds is not a claim about the size.
 
 ## Float-free inference (§5.46)
 
