@@ -1,7 +1,6 @@
 """A Weissman score for these archives, and why it should not be taken seriously.
 
-The score comes from *Silicon Valley* and was defined by Tsachy Weissman and Vinith
-Misra:
+The score was defined by Tsachy Weissman and Vinith Misra:
 
     W = alpha * (r / r_ref) * log(T_ref) / log(T)
 
@@ -72,7 +71,7 @@ def gzip_roundtrip(raw: bytes):
 
 
 def score(r, r_ref, t, t_ref, shift: float) -> float:
-    """Weissman score; ``shift`` is 1 for the log(T+1) form, 0 for the show's."""
+    """Weissman score; ``shift`` is 1 for the log(T+1) form, 0 for the untranslated one."""
     numerator = math.log10(t_ref + shift)
     denominator = math.log10(t + shift)
     return ALPHA * (r / r_ref) * (numerator / denominator if denominator else float("nan"))

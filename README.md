@@ -56,7 +56,7 @@ the fidelity at 50× trained back rather than assumed. The rate floor is derived
 ### What about a Weissman score?
 
 **11.96** for the shipped ternary setting at τ = 0.2, against gzip as the reference —
-more than the 5.2 that made Pied Piper famous, and the number says almost nothing about
+and the number says almost nothing about
 this codec. gzip cannot compress float32 mantissas (ratio 1.085), so the ratio term
 carries the score, and the metric is defined for *lossless* compression while this
 pipeline is lossy by construction. The same archive scores 17.58 or 38.17 depending on

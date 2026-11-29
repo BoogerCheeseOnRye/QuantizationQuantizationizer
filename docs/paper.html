@@ -1188,8 +1188,7 @@
 
     <h3>5.20 A Weissman score, and why it flatters this pipeline</h3>
     <p>
-      The Weissman score comes from <em>Silicon Valley</em> and was actually defined, by
-      Tsachy Weissman and Vinith Misra, as
+      The Weissman score was defined by Tsachy Weissman and Vinith Misra as
       <span class="math">W = α · (r / r̄) · log(T̄) / log(T)</span>, where <span
       class="math">r</span> and <span class="math">T</span> are the compression ratio and
       compression time of the codec, the barred quantities belong to a standard compressor
@@ -1206,7 +1205,7 @@
         raw float32 state dict (2,104,320 B → 1,939,045 B,
         <span class="math">r̄ = 1.085</span>, 63 ms). The
         last two columns are the same archive under different conventions: compress time
-        only, and the show's untranslated <span class="math">log(T̄)/log(T)</span> form.
+        only, and the untranslated <span class="math">log(T̄)/log(T)</span> form.
       </caption>
       <thead>
         <tr><th>Setting</th><th>Ratio</th><th>Total time</th><th>W (total)</th><th>W (compress only)</th><th>W (show form)</th></tr>
@@ -1218,9 +1217,8 @@
       </tbody>
     </table>
     <p>
-      The shipped ternary setting at τ = 0.2 scores <strong>11.96</strong>, which is more
-      than twice the 5.2 that made Pied Piper famous, and none of that is a claim about this
-      codec. Two things inflate it. gzip cannot compress float32 mantissas, so
+      The shipped ternary setting at τ = 0.2 scores <strong>11.96</strong>, and none of that
+      is a claim about this codec. Two things inflate it. gzip cannot compress float32 mantissas, so
       <span class="math">r̄ = 1.085</span> and the ratio term carries almost the whole
       score; and the metric is defined for lossless compression, while this pipeline is
       lossy by construction. The sparse row makes the second point unanswerably: it scores
@@ -1229,8 +1227,10 @@
     </p>
     <p>
       The same ternary archive also scores 17.58 or 38.17 depending on which time field and
-      which log the convention uses, so the third significant figure is an artefact of
-      definitions rather than of measurement. Reported for completeness, then, and not as a
+      which log the convention uses, and re-running the probe on a loaded machine gave 9.59
+      instead of 11.96 for exactly the same archive, because the time term is a wall-clock
+      measurement on a laptop. The third significant figure is therefore an artefact of
+      definitions and machine load rather than of the codec. Reported for completeness, then, and not as a
       result: the number that means something in this paper is downstream error at a given
       size, which Section 9 argues is the only scoreboard that survives contact with a lossy
       pipeline.
