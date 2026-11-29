@@ -177,7 +177,13 @@ def shape_drift(predicted: torch.Tensor, target: torch.Tensor) -> tuple:
     scaled: section 5.25 measures a classifier that keeps 90.5% accuracy at a raw drift of
     0.95 because its logits are 16.5x too small. This separates the two.
     """
-    alpha = float(torch.sum(predicted * target) / torch.sum(predicted * predicted))
+    denominator = float(torch.sum(predicted * predicted))
+    if denominator <= 0.0:
+        # The outputs collapsed to zero: no rescaling can recover a direction, so the
+        # shape error is the raw error. Without this the factor is 0/0 and every
+        # downstream envelope gets a NaN to interpolate.
+        return 0.0, float(torch.mean(target ** 2))
+    alpha = float(torch.sum(predicted * target) / denominator)
     residual = float(torch.mean((alpha * predicted - target) ** 2))
     return alpha, residual
 

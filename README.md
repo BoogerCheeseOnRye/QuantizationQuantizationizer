@@ -93,7 +93,17 @@ because the decoder is about 10× slower than gzip roundtripping the raw state d
 sparse setting that wins the ratio-only score loses by 7× once fidelity counts — which is
 exactly the trap the score exists to close (paper §5.21).
 
-`python scripts/lossy_score_probe.py` reproduces it.
+**A caveat this score needed.** That distortion axis is raw output drift, and §5.25 showed
+drift is dominated by output scale. Recomputing every row on a scale-invariant axis
+(§5.27) leaves the ternary and codebook scores unchanged to the second decimal, because
+their outputs keep their magnitude — and moves the sparse ones by **7×**: sparse 0.95 goes
+from 0.41 to **2.93**, sparse 0.90 from 0.16 to **1.10**. The pruned archive was being
+charged for an error that one fitted scalar removes; a scale-only correction restored full
+accuracy in §5.25. Neither axis is "the" distortion, so a W_D without its axis named is
+not a comparable number.
+
+`python scripts/lossy_score_probe.py` and `python scripts/lossy_shape_probe.py` reproduce
+them.
 
 ## What it does
 
@@ -638,7 +648,7 @@ covered by tests.
 ## Testing
 
 ```bash
-pytest tests/ -q          # 184 tests
+pytest tests/ -q          # 189 tests
 ```
 
 Coverage includes:
@@ -680,6 +690,10 @@ Coverage includes:
 - deflate container: round-trips equal to the packed artifact, is never larger than
   packed for any mode, saves and loads by magic-byte sniffing, is byte-deterministic, and
   rejects tampered or truncated streams
+- scale-invariant distortion: zero shape error on identical outputs, invariance of the
+  residual under any positive rescaling, never worse than raw error, a collapsed output
+  falls back to raw error instead of producing NaN, and the fitted factor is reciprocal
+  to the scale
 - sparse value coding: default archives keep the raw stream in its original field order,
   coded layers decode identically, one table is shared per archive, a small model stays
   byte-identical when coding would cost more, all three containers round-trip, and the

@@ -1,0 +1,336 @@
+{
+  "definition": "W_D recomputed on a scale-invariant distortion axis: the error remaining after the best positive rescaling of the outputs, normalised by output variance",
+  "reference": {
+    "points": [
+      {
+        "label": "1-bit, prune 0",
+        "drift": 0.640103,
+        "shape_drift": 0.537448,
+        "bytes": 65787
+      },
+      {
+        "label": "2-bit, prune 0",
+        "drift": 0.23449,
+        "shape_drift": 0.220695,
+        "bytes": 127443
+      },
+      {
+        "label": "3-bit, prune 0",
+        "drift": 0.05477,
+        "shape_drift": 0.054016,
+        "bytes": 196946
+      },
+      {
+        "label": "4-bit, prune 0",
+        "drift": 0.012904,
+        "shape_drift": 0.012862,
+        "bytes": 262823
+      },
+      {
+        "label": "5-bit, prune 0",
+        "drift": 0.003196,
+        "shape_drift": 0.003193,
+        "bytes": 328651
+      },
+      {
+        "label": "6-bit, prune 0",
+        "drift": 0.000752,
+        "shape_drift": 0.000751,
+        "bytes": 394367
+      },
+      {
+        "label": "7-bit, prune 0",
+        "drift": 0.000187,
+        "shape_drift": 0.000187,
+        "bytes": 460083
+      },
+      {
+        "label": "8-bit, prune 0",
+        "drift": 4.9e-05,
+        "shape_drift": 4.9e-05,
+        "bytes": 525799
+      },
+      {
+        "label": "1-bit, prune 0.5",
+        "drift": 1.610502,
+        "shape_drift": 0.963038,
+        "bytes": 56172
+      },
+      {
+        "label": "2-bit, prune 0.5",
+        "drift": 1.532736,
+        "shape_drift": 0.947537,
+        "bytes": 111382
+      },
+      {
+        "label": "3-bit, prune 0.5",
+        "drift": 1.239498,
+        "shape_drift": 0.858293,
+        "bytes": 174637
+      },
+      {
+        "label": "4-bit, prune 0.5",
+        "drift": 0.645449,
+        "shape_drift": 0.542282,
+        "bytes": 186165
+      },
+      {
+        "label": "5-bit, prune 0.5",
+        "drift": 0.437429,
+        "shape_drift": 0.389913,
+        "bytes": 272827
+      },
+      {
+        "label": "6-bit, prune 0.5",
+        "drift": 0.382984,
+        "shape_drift": 0.346481,
+        "bytes": 302238
+      },
+      {
+        "label": "7-bit, prune 0.5",
+        "drift": 0.366919,
+        "shape_drift": 0.333377,
+        "bytes": 366745
+      },
+      {
+        "label": "8-bit, prune 0.5",
+        "drift": 0.361787,
+        "shape_drift": 0.329159,
+        "bytes": 340835
+      },
+      {
+        "label": "1-bit, prune 0.75",
+        "drift": 1.668959,
+        "shape_drift": 0.974351,
+        "bytes": 42075
+      },
+      {
+        "label": "2-bit, prune 0.75",
+        "drift": 1.616471,
+        "shape_drift": 0.966416,
+        "bytes": 81203
+      },
+      {
+        "label": "3-bit, prune 0.75",
+        "drift": 1.615133,
+        "shape_drift": 0.966746,
+        "bytes": 114606
+      },
+      {
+        "label": "4-bit, prune 0.75",
+        "drift": 1.492728,
+        "shape_drift": 0.939964,
+        "bytes": 110484
+      },
+      {
+        "label": "5-bit, prune 0.75",
+        "drift": 1.211504,
+        "shape_drift": 0.847647,
+        "bytes": 160776
+      },
+      {
+        "label": "6-bit, prune 0.75",
+        "drift": 1.09317,
+        "shape_drift": 0.796255,
+        "bytes": 175298
+      },
+      {
+        "label": "7-bit, prune 0.75",
+        "drift": 1.057027,
+        "shape_drift": 0.779046,
+        "bytes": 213322
+      },
+      {
+        "label": "8-bit, prune 0.75",
+        "drift": 1.044215,
+        "shape_drift": 0.772759,
+        "bytes": 187545
+      },
+      {
+        "label": "1-bit, prune 0.9",
+        "drift": 1.781854,
+        "shape_drift": 0.99605,
+        "bytes": 20301
+      },
+      {
+        "label": "2-bit, prune 0.9",
+        "drift": 1.70172,
+        "shape_drift": 0.992204,
+        "bytes": 38452
+      },
+      {
+        "label": "3-bit, prune 0.9",
+        "drift": 1.707064,
+        "shape_drift": 0.992046,
+        "bytes": 53087
+      },
+      {
+        "label": "4-bit, prune 0.9",
+        "drift": 1.71276,
+        "shape_drift": 0.992148,
+        "bytes": 50729
+      },
+      {
+        "label": "5-bit, prune 0.9",
+        "drift": 1.71505,
+        "shape_drift": 0.992107,
+        "bytes": 68911
+      },
+      {
+        "label": "6-bit, prune 0.9",
+        "drift": 1.706994,
+        "shape_drift": 0.990796,
+        "bytes": 75590
+      },
+      {
+        "label": "7-bit, prune 0.9",
+        "drift": 1.700839,
+        "shape_drift": 0.988918,
+        "bytes": 90253
+      },
+      {
+        "label": "8-bit, prune 0.9",
+        "drift": 1.701466,
+        "shape_drift": 0.987927,
+        "bytes": 78866
+      },
+      {
+        "label": "1-bit, prune 0.95",
+        "drift": 0.999985,
+        "shape_drift": 0.999985,
+        "bytes": 9287
+      },
+      {
+        "label": "2-bit, prune 0.95",
+        "drift": 0.999985,
+        "shape_drift": 0.999985,
+        "bytes": 18146
+      },
+      {
+        "label": "3-bit, prune 0.95",
+        "drift": 0.999985,
+        "shape_drift": 0.999985,
+        "bytes": 25727
+      },
+      {
+        "label": "4-bit, prune 0.95",
+        "drift": 0.999985,
+        "shape_drift": 0.999985,
+        "bytes": 22949
+      },
+      {
+        "label": "5-bit, prune 0.95",
+        "drift": 0.999985,
+        "shape_drift": 0.999985,
+        "bytes": 33752
+      },
+      {
+        "label": "6-bit, prune 0.95",
+        "drift": 0.999985,
+        "shape_drift": 0.999985,
+        "bytes": 36634
+      },
+      {
+        "label": "7-bit, prune 0.95",
+        "drift": 0.999985,
+        "shape_drift": 0.999985,
+        "bytes": 44878
+      },
+      {
+        "label": "8-bit, prune 0.95",
+        "drift": 0.999985,
+        "shape_drift": 0.999985,
+        "bytes": 38611
+      }
+    ],
+    "fp32_bytes": 2104320,
+    "seconds": 0.0632
+  },
+  "weissman_ratio": 1.085,
+  "rows": [
+    {
+      "setting": "ternary 0.1",
+      "ratio": 17.62,
+      "drift": 0.44205,
+      "shape_drift": 0.39351,
+      "logit_scale": 0.779,
+      "gain_raw": 1.067,
+      "gain_shape": 1.067,
+      "W_raw": 0.62,
+      "W_shape": 0.62,
+      "published_W": 0.7
+    },
+    {
+      "setting": "ternary 0.2",
+      "ratio": 17.1,
+      "drift": 0.36431,
+      "shape_drift": 0.33154,
+      "logit_scale": 0.819,
+      "gain_raw": 1.036,
+      "gain_shape": 1.036,
+      "W_raw": 0.8,
+      "W_shape": 0.8,
+      "published_W": 0.82
+    },
+    {
+      "setting": "ternary 0.3",
+      "ratio": 16.64,
+      "drift": 0.3833,
+      "shape_drift": 0.34722,
+      "logit_scale": 0.81,
+      "gain_raw": 1.008,
+      "gain_shape": 1.008,
+      "W_raw": 0.64,
+      "W_shape": 0.64,
+      "published_W": 0.67
+    },
+    {
+      "setting": "codebook 16",
+      "ratio": 7.66,
+      "drift": 0.01051,
+      "shape_drift": 0.01048,
+      "logit_scale": 0.995,
+      "gain_raw": 1.196,
+      "gain_shape": 1.196,
+      "W_raw": 0.43,
+      "W_shape": 0.43,
+      "published_W": 0.4
+    },
+    {
+      "setting": "codebook 64",
+      "ratio": 5.18,
+      "drift": 0.00069,
+      "shape_drift": 0.00069,
+      "logit_scale": 1.0,
+      "gain_raw": 1.132,
+      "gain_shape": 1.132,
+      "W_raw": 0.28,
+      "W_shape": 0.28,
+      "published_W": 0.24
+    },
+    {
+      "setting": "sparse 0.9",
+      "ratio": 20.57,
+      "drift": 1.2671,
+      "shape_drift": 0.86816,
+      "logit_scale": 0.365,
+      "gain_raw": 0.091,
+      "gain_shape": 0.643,
+      "W_raw": 0.16,
+      "W_shape": 1.1,
+      "published_W": 0.13
+    },
+    {
+      "setting": "sparse 0.95",
+      "ratio": 32.82,
+      "drift": 1.43047,
+      "shape_drift": 0.92148,
+      "logit_scale": 0.282,
+      "gain_raw": 0.145,
+      "gain_shape": 1.026,
+      "W_raw": 0.41,
+      "W_shape": 2.93,
+      "published_W": 0.37
+    }
+  ]
+}

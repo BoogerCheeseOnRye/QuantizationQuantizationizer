@@ -1368,6 +1368,13 @@
       an order of magnitude slower, because the decoder is a Python loop (Section 5.18).
     </p>
     <p>
+      One caveat belongs to this table rather than after it: the distortion axis used here
+      is raw output drift, and Section 5.25 later showed that drift is dominated by output
+      scale. Section 5.27 recomputes every row on a scale-invariant axis and finds the
+      ternary and codebook scores unchanged, but the sparse ones a factor of seven higher
+      — enough to move them from the bottom of this ranking to above parity.
+    </p>
+    <p>
       Two failures found while building this are worth recording, because both were the
       metric lying rather than the codec. The first version defined distortion as weight
       RMSE and concluded that pruned 1-bit weights beat the ternary codec, since deleting
@@ -1689,6 +1696,70 @@
       one third right, and the wrong part is now measured rather than asserted.
     </p>
 
+    <h3>5.27 The score depends on which axis you call distortion</h3>
+    <p>
+      Section 5.21 scores a candidate by how many reference bytes are needed to reach its
+      <em>output drift</em>. Section 5.25 then showed that drift is dominated by output
+      scale, and that one optimal rescaling can remove three quarters of it. So the same
+      score is computed here twice: once on raw drift, as published, and once on
+      <strong>shape drift</strong> — the error left after the best positive rescaling of
+      the outputs, normalised by their variance. Both axes are applied to the candidate
+      <em>and</em> to the reference grid, so neither side gets a free correction.
+    </p>
+    <table>
+      <caption>
+        <strong>Table 24.</strong> The distortion-matched score on two axes. Drift and
+        shape drift are the raw and scale-invariant distortions; α is the best positive
+        rescaling of the outputs; the last three columns are W<sub>D</sub> on the raw
+        axis, W<sub>D</sub> on the shape axis, and their ratio, which cancels the
+        wall-clock time term and so is the only comparison between sessions that is safe
+        to make.
+      </caption>
+      <thead>
+        <tr><th>Setting · ratio</th><th>Drift</th><th>Shape</th><th>α</th><th>raw</th><th>shape</th><th>Δ</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>ternary 0.1 · 17.62×</td><td>0.4420</td><td>0.3935</td><td>0.78</td><td>0.62</td><td>0.62</td><td>1.0×</td></tr>
+        <tr><td>ternary 0.2 · 17.10×</td><td>0.3643</td><td>0.3315</td><td>0.82</td><td>0.80</td><td>0.80</td><td>1.0×</td></tr>
+        <tr><td>ternary 0.3 · 16.64×</td><td>0.3833</td><td>0.3472</td><td>0.81</td><td>0.64</td><td>0.64</td><td>1.0×</td></tr>
+        <tr><td>codebook 16 · 7.66×</td><td>0.0105</td><td>0.0105</td><td>0.99</td><td>0.43</td><td>0.43</td><td>1.0×</td></tr>
+        <tr><td>codebook 64 · 5.18×</td><td>0.0007</td><td>0.0007</td><td>1.00</td><td>0.28</td><td>0.28</td><td>1.0×</td></tr>
+        <tr class="highlight"><td>sparse 0.9 · 20.57×</td><td>1.2671</td><td>0.8682</td><td>0.36</td><td>0.16</td><td>1.10</td><td>6.9×</td></tr>
+        <tr class="highlight"><td>sparse 0.95 · 32.82×</td><td>1.4305</td><td>0.9215</td><td>0.28</td><td>0.41</td><td>2.93</td><td>7.1×</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The axis is irrelevant to five of the seven settings and decisive for two. Ternary
+      and codebook archives have scale factors of 0.78–1.00, so their drift is already
+      shape drift and their score does not move at the second decimal. The sparse
+      archives are a different object: pruning 90–95% of the weights shrinks the output
+      to 0.28–0.37 of its original magnitude, so <strong>most of their reported drift is
+      one number being too small</strong>. Scored on shape, sparse 0.95 goes from
+      W<sub>D</sub> 0.41 to <strong>2.93</strong>, and sparse 0.90 from 0.16 to
+      <strong>1.10</strong> — the reference stops winning and the codec does, by a factor
+      of two to three. That is a 7× swing produced by choosing a different definition of
+      "the same distortion".
+    </p>
+    <p>
+      Which axis is right depends on what is downstream, and this paper has already
+      measured that. In Section 5.25 a scale-only correction — refitting the per-channel
+      scales, zero extra bytes — restored full accuracy to a classifier whose raw drift
+      had read 0.950; a shape error of the same size could not be corrected that way. So
+      raw drift charges a codec for an error one scalar can remove, and shape drift
+      forgives an error that matters when nothing downstream renormalises. Neither is
+      "the" distortion, and a single W<sub>D</sub> presented without saying which axis it
+      used is not a comparable number.
+    </p>
+    <p>
+      The absolute values in this table are from one session and its wall-clock time
+      factor, so they should be compared across rows and not against the table in
+      Section 5.21; the raw column does reproduce those published figures to within the
+      timing noise (0.80 vs 0.82 for ternary 0.2, 0.41 vs 0.37 for sparse 0.95). The
+      finding worth keeping is narrower than "the score was wrong": for codecs that
+      preserve output scale it was right, and for a pruned codec it was measuring the one
+      part of the error that is cheapest to fix.
+    </p>
+
     <h2>6. The rate floor: why 50–200× is not reachable here</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -1722,7 +1793,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 24.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 25.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -1797,11 +1868,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 25).
+      rule and the same coder (Table 26).
     </p>
     <table>
       <caption>
-        <strong>Table 25.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 26.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -1848,12 +1919,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 26 edits
+      an edit is representable only if it crosses a rounding boundary. Table 27 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 26.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 27.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the
