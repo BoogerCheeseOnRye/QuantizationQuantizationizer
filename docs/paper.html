@@ -2109,7 +2109,9 @@
         (<code>scripts/real_task.py</code>). Drop is test-accuracy points lost against the
         96.10% uncompressed baseline; drift is output MSE over the test set relative to output
         variance, the same axis as Table 18, so the two columns can be read against each
-        other. Data: <code>docs/data/real_task.json</code>.
+        other. Every row but the last compresses the same post-training model; the last trains
+        with the quantiser in the loop and is marked. Data:
+        <code>docs/data/real_task.json</code>.
       </caption>
       <thead>
         <tr><th>Setting</th><th>Archive</th><th>Ratio</th><th>Accuracy</th><th>Drop</th><th>Drift</th></tr>
