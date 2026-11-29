@@ -1,0 +1,270 @@
+{
+  "model": {
+    "id": "mlp_random",
+    "weights": 526080,
+    "fp32_bytes": 2104320
+  },
+  "field_share": "fp32 side channels are the per-channel scale, the codebook and the passthrough tensors; they are halved by storing them as fp16 and upcast on decode",
+  "rows": [
+    {
+      "setting": "ternary 0.2",
+      "configurations": [
+        {
+          "side_dtype": "fp32",
+          "container": "zip",
+          "code_values": false,
+          "bytes": 123065,
+          "ratio": 17.1,
+          "cosine": 0.932838,
+          "rmse": 0.011324,
+          "delta_vs_fp32_percent": 0.0
+        },
+        {
+          "side_dtype": "fp32",
+          "container": "deflate",
+          "code_values": false,
+          "bytes": 113389,
+          "ratio": 18.56,
+          "cosine": 0.932838,
+          "rmse": 0.011324,
+          "delta_vs_fp32_percent": -7.86
+        },
+        {
+          "side_dtype": "fp16",
+          "container": "zip",
+          "code_values": false,
+          "bytes": 116985,
+          "ratio": 17.99,
+          "cosine": 0.932849,
+          "rmse": 0.011324,
+          "delta_vs_fp32_percent": -4.94
+        },
+        {
+          "side_dtype": "fp16",
+          "container": "deflate",
+          "code_values": false,
+          "bytes": 108053,
+          "ratio": 19.47,
+          "cosine": 0.932849,
+          "rmse": 0.011324,
+          "delta_vs_fp32_percent": -12.2
+        }
+      ]
+    },
+    {
+      "setting": "codebook 16",
+      "configurations": [
+        {
+          "side_dtype": "fp32",
+          "container": "zip",
+          "code_values": false,
+          "bytes": 274809,
+          "ratio": 7.66,
+          "cosine": 0.998004,
+          "rmse": 0.001784,
+          "delta_vs_fp32_percent": 0.0
+        },
+        {
+          "side_dtype": "fp32",
+          "container": "deflate",
+          "code_values": false,
+          "bytes": 268177,
+          "ratio": 7.85,
+          "cosine": 0.998004,
+          "rmse": 0.001784,
+          "delta_vs_fp32_percent": -2.41
+        },
+        {
+          "side_dtype": "fp16",
+          "container": "zip",
+          "code_values": false,
+          "bytes": 271289,
+          "ratio": 7.76,
+          "cosine": 0.997977,
+          "rmse": 0.001784,
+          "delta_vs_fp32_percent": -1.28
+        },
+        {
+          "side_dtype": "fp16",
+          "container": "deflate",
+          "code_values": false,
+          "bytes": 265565,
+          "ratio": 7.92,
+          "cosine": 0.997977,
+          "rmse": 0.001784,
+          "delta_vs_fp32_percent": -3.36
+        }
+      ]
+    },
+    {
+      "setting": "sparse 0.90",
+      "configurations": [
+        {
+          "side_dtype": "fp32",
+          "container": "zip",
+          "code_values": false,
+          "bytes": 102320,
+          "ratio": 20.57,
+          "cosine": 0.520783,
+          "rmse": 0.024351,
+          "delta_vs_fp32_percent": 0.0
+        },
+        {
+          "side_dtype": "fp32",
+          "container": "zip",
+          "code_values": true,
+          "bytes": 81901,
+          "ratio": 25.69,
+          "cosine": 0.520783,
+          "rmse": 0.024351,
+          "delta_vs_fp32_percent": -19.96
+        },
+        {
+          "side_dtype": "fp32",
+          "container": "deflate",
+          "code_values": false,
+          "bytes": 81181,
+          "ratio": 25.92,
+          "cosine": 0.520783,
+          "rmse": 0.024351,
+          "delta_vs_fp32_percent": -20.66
+        },
+        {
+          "side_dtype": "fp32",
+          "container": "deflate",
+          "code_values": true,
+          "bytes": 72905,
+          "ratio": 28.86,
+          "cosine": 0.520783,
+          "rmse": 0.024351,
+          "delta_vs_fp32_percent": -28.75
+        },
+        {
+          "side_dtype": "fp16",
+          "container": "zip",
+          "code_values": false,
+          "bytes": 96304,
+          "ratio": 21.85,
+          "cosine": 0.520782,
+          "rmse": 0.024351,
+          "delta_vs_fp32_percent": -5.88
+        },
+        {
+          "side_dtype": "fp16",
+          "container": "zip",
+          "code_values": true,
+          "bytes": 75885,
+          "ratio": 27.73,
+          "cosine": 0.520782,
+          "rmse": 0.024351,
+          "delta_vs_fp32_percent": -25.84
+        },
+        {
+          "side_dtype": "fp16",
+          "container": "deflate",
+          "code_values": false,
+          "bytes": 74785,
+          "ratio": 28.14,
+          "cosine": 0.520782,
+          "rmse": 0.024351,
+          "delta_vs_fp32_percent": -26.91
+        },
+        {
+          "side_dtype": "fp16",
+          "container": "deflate",
+          "code_values": true,
+          "bytes": 67405,
+          "ratio": 31.22,
+          "cosine": 0.520782,
+          "rmse": 0.024351,
+          "delta_vs_fp32_percent": -34.12
+        }
+      ]
+    },
+    {
+      "setting": "sparse 0.95",
+      "configurations": [
+        {
+          "side_dtype": "fp32",
+          "container": "zip",
+          "code_values": false,
+          "bytes": 64112,
+          "ratio": 32.82,
+          "cosine": 0.377819,
+          "rmse": 0.02641,
+          "delta_vs_fp32_percent": 0.0
+        },
+        {
+          "side_dtype": "fp32",
+          "container": "zip",
+          "code_values": true,
+          "bytes": 51117,
+          "ratio": 41.17,
+          "cosine": 0.377819,
+          "rmse": 0.02641,
+          "delta_vs_fp32_percent": -20.27
+        },
+        {
+          "side_dtype": "fp32",
+          "container": "deflate",
+          "code_values": false,
+          "bytes": 46900,
+          "ratio": 44.87,
+          "cosine": 0.377819,
+          "rmse": 0.02641,
+          "delta_vs_fp32_percent": -26.85
+        },
+        {
+          "side_dtype": "fp32",
+          "container": "deflate",
+          "code_values": true,
+          "bytes": 41887,
+          "ratio": 50.24,
+          "cosine": 0.377819,
+          "rmse": 0.02641,
+          "delta_vs_fp32_percent": -34.67
+        },
+        {
+          "side_dtype": "fp16",
+          "container": "zip",
+          "code_values": false,
+          "bytes": 58096,
+          "ratio": 36.22,
+          "cosine": 0.377818,
+          "rmse": 0.02641,
+          "delta_vs_fp32_percent": -9.38
+        },
+        {
+          "side_dtype": "fp16",
+          "container": "zip",
+          "code_values": true,
+          "bytes": 45101,
+          "ratio": 46.66,
+          "cosine": 0.377818,
+          "rmse": 0.02641,
+          "delta_vs_fp32_percent": -29.65
+        },
+        {
+          "side_dtype": "fp16",
+          "container": "deflate",
+          "code_values": false,
+          "bytes": 41282,
+          "ratio": 50.97,
+          "cosine": 0.377818,
+          "rmse": 0.02641,
+          "delta_vs_fp32_percent": -35.61
+        },
+        {
+          "side_dtype": "fp16",
+          "container": "deflate",
+          "code_values": true,
+          "bytes": 36422,
+          "ratio": 57.78,
+          "cosine": 0.377818,
+          "rmse": 0.02641,
+          "delta_vs_fp32_percent": -43.19
+        }
+      ]
+    }
+  ]
+}

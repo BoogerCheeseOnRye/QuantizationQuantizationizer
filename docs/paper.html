@@ -114,6 +114,9 @@
         <li><strong>The score's time term, fixed</strong> (§5.29): decode time replaced by
           a count of decode steps, which is reproducible to the step and shows that the
           stopwatch, not the compression, was doing the ranking.</li>
+        <li><strong>The float32 side channels, halved</strong> (§5.30): fp16 scales,
+          codebooks and passthrough tensors, worth 4.9% alone and 43% when stacked with the
+          container and the coded value stream — 57.78× at 95% sparsity.</li>
         <li><strong>A borrowed codebook construction</strong> (§5.28): residual stages at
           matched index bits save 1.7% at K = 256 and 0.1% at K = 16, and a single
           corpus-wide codebook loses 0.18 cosine, so neither enters the format.</li>
@@ -1987,6 +1990,63 @@
       only inside a single run where both sides are on the same machine.
     </p>
 
+    <h3>5.30 Halving the only float32 payload left</h3>
+    <p>
+      Section 5.22 found 18% of the sparse archive sitting in plain sight; §5.26 coded the
+      value stream and this closes the account. What remains uncoded in an encoded archive is
+      three things per layer, none of them a weight: a scale per output channel, an optional
+      codebook, and — for tensors too small or too odd to encode — the tensor itself. On
+      M<sub>rand</sub> that is 1,280 scales and 1,792 passthrough values, 12,288 B: 10% of a
+      ternary archive and 19% of a sparse one.
+    </p>
+    <p>
+      They do not need float32. A scale is a scalar that multiplies a code; fp16 carries
+      three significant decimal digits, which is more than the code's own resolution, and no
+      scale here overflows or reaches the subnormal range. The option (<code>side_dtype="fp16"</code>,
+      CLI <code>--side-dtype fp16</code>) stores all three fields as fp16 and upcasts on
+      decode; the fields keep their positions, and the default path writes no new config key,
+      so every earlier archive is byte-identical.
+    </p>
+    <table>
+      <caption>
+        <strong>Table 28.</strong> The uncoded side channels at fp16, measured by
+        <code>scripts/side_probe.py</code>. Δ is against the same setting at fp32 in the same
+        container; the last two columns add <code>--code-values</code> (§5.26) on top of
+        deflate, which is the smallest archive each setting can reach with the options this
+        paper has measured. Data: <code>docs/data/side_channels.json</code>.
+      </caption>
+      <thead>
+        <tr><th>Setting</th><th>zip fp32</th><th>zip fp16</th><th>deflate fp16</th><th>+ coded values</th><th>Δ best</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>ternary 0.2</td><td>123,065</td><td>116,985 (−4.9%)</td><td>108,053</td><td>—</td><td><strong>−12.2%</strong></td></tr>
+        <tr><td>codebook 16</td><td>274,809</td><td>271,289 (−1.3%)</td><td>265,565</td><td>—</td><td><strong>−3.4%</strong></td></tr>
+        <tr><td>sparse 0.90</td><td>102,320</td><td>96,304 (−5.9%)</td><td>74,785</td><td>67,405</td><td><strong>−34.1%</strong></td></tr>
+        <tr class="highlight"><td>sparse 0.95</td><td>64,112</td><td>58,096 (−9.4%)</td><td>41,282</td><td>36,422</td><td><strong>−43.2%</strong></td></tr>
+      </tbody>
+    </table>
+    <p>
+      The saving is exactly the side-channel share: 4.9% where the channels are 10% of the
+      archive, 9.4% where they are 19%, and 1.3% for the codebook, which is mostly payload
+      already. On their own the fp16 fields are the smallest of the three format wins this
+      paper has measured; stacked with the deflate container and the coded value stream they
+      are not small at all. Sparse 0.95 goes from the published 64,112 B to
+      <strong>36,422 B</strong> — <strong>57.78×</strong> against 4 bytes per weight, cosine
+      0.377818 against 0.377819 before. Three independent options, none of them touching the
+      codec, worth 43% of the archive between them.
+    </p>
+    <p>
+      Fidelity is the interesting part. Rounding each scale to fp16 changes every weight in
+      its channel by up to 0.1%, and the measured cosine moves in the sixth decimal — up
+      1.1×10<sup>−5</sup> for ternary, down 2.7×10<sup>−5</sup> for codebook and 1×10<sup>−6</sup>
+      for sparse. The sign is not a rounding miracle: on ternary, a scale rounded slightly
+      downward shrinks a code that was fitted to over-shoot. What matters is the size: the
+      precision of a multiplicative scale is not what limits this codec, and one more byte
+      per two channels is what the format was spending to pretend otherwise. As with every
+      other format feature here it is opt-in, because a published number that changes
+      silently is not a measurement.
+    </p>
+
     <h2>6. The rate floor: why 50–200× is not reachable here</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -2020,7 +2080,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 28.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 29.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -2095,11 +2155,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 29).
+      rule and the same coder (Table 30).
     </p>
     <table>
       <caption>
-        <strong>Table 29.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 30.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -2146,12 +2206,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 30 edits
+      an edit is representable only if it crosses a rounding boundary. Table 31 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 30.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 31.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

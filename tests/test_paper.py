@@ -198,3 +198,33 @@ def test_the_counted_score_matches_the_table():
     section = html.split("5.29 The time term is not a time term")[1].split("<h2>6.")[0]
     for setting in ("codebook 16", "sparse 0.95", "GPTQ-4bit, gzip"):
         assert f"{rows[setting]['W_work_raw']:.2f}" in section, setting
+
+
+def test_the_side_channel_section_quotes_the_probe():
+    """Section 5.30's archive sizes are the probe's, not hand-typed guesses."""
+    import json
+
+    data = json.loads(
+        (PAPER.parent / "data" / "side_channels.json").read_text(encoding="utf-8")
+    )
+    rows = {row["setting"]: row["configurations"] for row in data["rows"]}
+    sparse = rows["sparse 0.95"]
+
+    def find(side, container, values):
+        return next(
+            c for c in sparse
+            if c["side_dtype"] == side and c["container"] == container
+            and c["code_values"] == values
+        )
+
+    base = find("fp32", "zip", False)
+    best = find("fp16", "deflate", True)
+    assert base["bytes"] == 64112, base  # the published anchor must not have moved
+    assert best["bytes"] < base["bytes"] * 0.6
+    assert abs(best["cosine"] - base["cosine"]) < 1e-5
+
+    html = PAPER.read_text(encoding="utf-8")
+    section = html.split("5.30 Halving the only float32 payload")[1].split("<h2>6.")[0]
+    assert f"{best['bytes']:,}" in section
+    assert f"{best['ratio']:.2f}×" in section
+    assert f"{base['bytes']:,}" in section

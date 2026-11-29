@@ -736,6 +736,7 @@ class ModelCompressor:
         dtype_aware: bool = True,
         checkpoint_every: int = 0,
         code_values: bool = False,
+        side_dtype: str = "fp32",
     ):
         if mode not in self.MODES:
             raise ValueError(f"mode must be one of {self.MODES}, got {mode!r}")
@@ -749,6 +750,8 @@ class ModelCompressor:
             raise ValueError(f"prune_ratio must be in [0, 1), got {prune_ratio}")
         if not 0.0 < float(sparsity) < 1.0:
             raise ValueError(f"sparsity must be in (0, 1), got {sparsity}")
+        if side_dtype not in ("fp32", "fp16"):
+            raise ValueError(f"side_dtype must be 'fp32' or 'fp16', got {side_dtype!r}")
         if scale not in ("mean", "ls"):
             raise ValueError(f"scale must be 'mean' or 'ls', got {scale!r}")
         if isinstance(threshold, str):
@@ -771,6 +774,7 @@ class ModelCompressor:
         self.dtype_aware = bool(dtype_aware)
         self.checkpoint_every = int(checkpoint_every)
         self.code_values = bool(code_values)
+        self.side_dtype = str(side_dtype)
 
         self.quantizer = OneBitQuantizer(self.threshold)
         self.pruner = StructuredPruner(self.block_size)
@@ -981,6 +985,26 @@ class ModelCompressor:
             "layers": layers,
             "tensor_order": list(state.keys()),
         }
+        if self.side_dtype == "fp16":
+            # The uncoded side channels -- per-channel scales, codebooks and passthrough
+            # tensors -- are the only float32 payload left in an encoded archive. Storing
+            # them as fp16 halves them; the fields keep their position in the layer dict
+            # so the packed header and every earlier archive stay byte-identical.
+            half = torch.float16
+            for layer in layers.values():
+                for key in ("scale", "codebook", "tensor"):
+                    value = layer.get(key)
+                    if isinstance(value, torch.Tensor) and value.is_floating_point():
+                        layer[key] = value.to(half)
+                if layer["kind"] == "raw" or any(
+                    k in layer for k in ("scale", "codebook")
+                ):
+                    layer["stored_dtype"] = "float16"
+            # Only recorded when it is not the default: an extra config key would change
+            # the header bytes and with them every published archive size.
+            artifact["config"]["side_dtype"] = "fp16"
+        else:
+            pass
         if self.code_values:
             self._share_value_code(artifact)
 
@@ -1144,6 +1168,13 @@ class ModelCompressor:
         return updated
 
     def _decode_layer(self, layer: Dict[str, object]) -> torch.Tensor:
+        if layer.get("stored_dtype") == "float16":
+            layer = {
+                key: value.to(torch.float32)
+                if isinstance(value, torch.Tensor) and value.is_floating_point()
+                else value
+                for key, value in layer.items()
+            }
         shape = tuple(int(d) for d in layer["shape"])
         count = int(torch.as_tensor(shape).prod().item())
 

@@ -230,6 +230,10 @@ python bat.py patch model.thebat edits.json -o model.patched.thebat
 # Packed container: one header plus raw tensor bytes (45% smaller on many-tensor models)
 python bat.py compress model.pt -o model.thebat --container packed
 
+# Smallest archive measured: deflate + coded values + fp16 side channels (57.78x at 95%)
+python bat.py compress model.pt --mode sparse --sparsity 0.95 --container deflate \
+  --code-values --side-dtype fp16 --output model.thebat
+
 # Deflated container: packed, then zlib -9 (another 4% on ternary, 20% on sparse)
 python bat.py compress model.pt -o model.thebat --container deflate
 ```
@@ -439,7 +443,7 @@ Measured by `python scripts/literature_probe.py`, which writes
 
 ## Roadmap
 
-**Status: every item that was on the list is now measured, and two of them came back
+**Status: every item that was on the list is now measured, and three of them came back
 negative.** Nothing in the list below is "to be evaluated" — each is a number, a tick or
 a documented refusal. What is genuinely still open is the short list at the end of this
 section, all of it found by measurement rather than guessed at.
@@ -504,6 +508,22 @@ The paper named three next steps. All three are implemented and measured by
   and decode identically. **−20.15% on the sparse archive (32.82× → 44.87×)**, −4.10% on
   ternary (17.10× → 18.56×), −0.71% on codebook, −1.06% on the GNN. Deterministic, and
   patch digests are unaffected because they hash the packed stream (paper §5.23).
+- [x] **Entropy-coding the float32 side channels.** §5.22 found 18% of the sparse archive
+  uncoded; the scales, codebooks and passthrough tensors are now stored as fp16
+  (`--side-dtype fp16`, opt-in, default byte-identical). Alone: **−4.9%** on ternary,
+  **−9.4%** on sparse 0.95, −1.3% on codebook. Stacked with `--container deflate
+  --code-values`: **64,112 → 36,422 B**, i.e. **57.78×** at 95% sparsity at cosine 0.3778
+  (unchanged in the sixth decimal). `scripts/side_probe.py` · paper §5.30.
+- [x] **Error-compensated quantisation as a baseline.** `scripts/competitors.py` implements
+  GPTQ (4-bit, 128-wide groups, per-layer inverse-Hessian rounding) and its round-to-nearest
+  baseline. At identical 264.6 kB GPTQ lowers output drift 30% (0.0146 → 0.0102) and lifts
+  the reference gain from 0.99 to 1.24 — so it edges out the codebook at the same size on
+  that axis (1.20) — while being *worse* by weight cosine (0.99679 vs 0.99845). The lossy
+  score then ranks plain rounding 34× above GPTQ, entirely on encode time, which is what
+  motivated §5.29. Paper §5.27, companion §5.1.
+- [x] **An LZ stage over the coded stream** — this is what `--container deflate` is, and it
+  is measured: −4.10% ternary, −20.15% sparse, −0.71% codebook, −1.06% on the GNN (§5.23).
+  The order-1 residue it cannot find is now covered by the fp16 side channels above.
 - [x] **Outer compression and media containers.** Asked whether gzip on top helps, and
   whether an archive can live in an image: xz over the archive saves **6.9%** (ternary),
   **4.2%** (packed ternary), **0.7–1.7%** (codebook) and **28–32%** (sparse). PNG is only
@@ -544,37 +564,33 @@ The paper named three next steps. All three are implemented and measured by
 
 ### Still open (and measured, not guessed)
 
-1. **Entropy-code the uncoded `scale`/passthrough side channels.** The sparse `values`
-   stream is done (§5.26: 8 bits → 3.78 bits, −10.7% under the deflate container, 50.2× at
-   95% sparsity) and it cost 1.3× decode time, which settles the earlier prediction that
-   the format fix would be faster as well as smaller — it is not. The remaining
-   uncoded fields are the float32 scales and passthrough tensors (18–31% compressible in
-   §5.22); the same trade applies, so they are only worth doing if decode time can spare
-   it.
-2. **An order-1 or LZ stage over the coded stream**, worth the remaining ~2.4% that LZ
-   finds on data Huffman already coded.
-3. **A ternary kernel.** Everything here decompresses to FP32 before inference, so the
-   archive is a storage format, not an inference speedup.
-4. **Downstream accuracy on real tasks.** §5.25 measures accuracy on a synthetic
-   ten-class problem, where the corrections do restore it (1.000 → 0.905 → 1.000 with
-   scales, 0.999 with KL steering) and where raw drift turns out to be scale-dominated and
-   gameable: fitting steering to the drift metric drops accuracy to 0.304. That is a
-   minefield worth crossing, not a transformer benchmark. A trained transformer on a real
-   task is still unmeasured.
-5. **Error-compensated quantisation** (GPTQ-style) as the baseline, which §5.21 says
-   would move every gain down and is the fairest next comparison.
+1. **A ternary kernel.** Everything here decompresses to FP32 before inference, so the
+   archive is a storage format, not an inference speedup. The decode path is 2.1–2.4×
+   faster than it was (§5.18) and the symbols are still not usable in place.
+2. **Downstream accuracy on real tasks.** §5.25 measures accuracy on a synthetic ten-class
+   problem, where the corrections do restore it (1.000 → 0.905 → 1.000 with scales, 0.999
+   with KL steering) and where raw drift turns out to be scale-dominated and gameable:
+   fitting steering to the drift metric drops accuracy to 0.304. A trained transformer on a
+   real task is still unmeasured, and everything in the companion paper says a single
+   metric on one synthetic task is not enough to predict what happens there.
+3. **Decode cost of the option stack.** The fp16 upcast, the deflate container and the
+   coded value stream all add decode work; only the value stream has been timed (§5.26:
+   1.3× slower). Counting decode steps (§5.29) says the upcast is one step per channel,
+   which is cheap in theory, but it has not been timed, and "cheap in theory" is the kind
+   of claim this repository has had to retract before.
 
 ## Documentation
 
 | Page | What it contains |
 |---|---|
 | [`docs/index.html`](docs/index.html) | Overview with headline measurements |
-| [`docs/paper.html`](docs/paper.html) | Preprint v3: method, Propositions 1–2 and Corollaries 1–2, 30 measured tables from the codec to external competitors, steering, accuracy, codebook construction and a reproducible score, rate-floor analysis, version history, references |
+| [`docs/paper.html`](docs/paper.html) | Preprint v3: method, Propositions 1–2 and Corollaries 1–2, 31 measured tables from the codec to external competitors, steering, accuracy, codebook construction, reproducible scoring and the side channels, rate-floor analysis, version history, references |
 | [`docs/visualize.html`](docs/visualize.html) | Interactive rate–distortion, per-layer Huffman efficiency vs entropy, bit budget, verification checks |
 | [`docs/data/results.json`](docs/data/results.json) | The measured dataset every page renders |
 | [`docs/data/literature.json`](docs/data/literature.json) | The 2025–2026 cross-check probes (compression order, edit representability) |
 | [`docs/data/codebook.json`](docs/data/codebook.json) | Codebook constructions: residual stages, one global codebook, per-tensor scaling (§5.28) |
 | [`docs/data/work_score.json`](docs/data/work_score.json) | The score recomputed on counted decode steps instead of a stopwatch (§5.29) |
+| [`docs/data/side_channels.json`](docs/data/side_channels.json) | fp16 side channels, every container × coded-value combination (§5.30) |
 
 Regenerate the dataset and every figure:
 
@@ -702,7 +718,7 @@ covered by tests.
 ## Testing
 
 ```bash
-pytest tests/ -q          # 194 tests
+pytest tests/ -q          # 200 tests
 ```
 
 Coverage includes:
