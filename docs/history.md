@@ -227,6 +227,13 @@ and keeps only the open items.
   loses accuracy, and cosine ranks them backwards yet again (0.98108 for int3, 0.97602 for the
   codebook). A 3-bit stream packs 2.67× smaller than int8 and unpacks in 2.52 ms per layer; the stock
   INT8 layer then runs 3.60× faster than fp32, amortised by the fourth inference.
+
+- **Fine-tuning from a dense checkpoint** — §5.39, Table 37. 1,500 and 4,000 constrained steps from
+  the dense transformer. Sparse 0.95 fine-tuned 1,500 reaches 5.3579 bits/char against 6.5342 for
+  rounding and 5.6859 from scratch — the first case here where fine-tuning beats both — but 4,000
+  steps makes it worse (5.7867) because the mask churns. Ternary does not move: 5.2764 (1,500) and
+  5.2471 (4,000), both worse than simply rounding (4.3774). Neither of §5.33's explanations survives
+  as stated: the mask is learnable, the level is not, and the suspect is the per-tensor scale.
 - **A stock INT8 kernel is 3.49× faster than fp32 BLAS** on this CPU (1.012 ms vs 3.533 ms,
   256×1024 by 1024×768, one thread, best of 25). So §5.34's conclusion gets split: no instruction
   multiplies a ternary symbol here, but compression is not inherently a storage-only result — an

@@ -2370,7 +2370,8 @@
       hundreds of billions of tokens. Both predict exactly what was measured, so the honest
       statement is the weak one: <em>at 242k parameters and 2.6M characters of budget, quantisation-
       aware training does not rescue a transformer, and the 51.94× of §5.31 is not a transformer
-      result.</em> What a reader may take from it is the codebook row: 6.59× for a 7.1% perplexity
+      result.</em> §5.39 tests both explanations with the literature's own recipe and finds that
+      neither holds as stated. What a reader may take from it is the codebook row: 6.59× for a 7.1% perplexity
       penalty is the setting this format can defend on an architecture it was not tuned for —
       and §5.35 finds that penalty falling to 0.0149 bits when the same recipe is run at 7.5×
       the size.
@@ -2621,6 +2622,56 @@
       the file is 2.67× smaller — but it is the one configuration in this paper that is both below
       four bits and faster than fp32, and it needs nothing that is not already installed.
     </p>
+    <h3>5.39 Fine-tuning from a dense checkpoint, which is how the literature does it</h3>
+    <p>
+      §5.33 gave two explanations for its negative result and admitted it could not separate
+      them: transformers are less tolerant, or the constrained run was under-trained because it
+      had 4,000 steps from scratch. The standard way to separate them is to start from the dense
+      checkpoint and keep training with the quantiser in the loop — the recipe every 1.58-bit and
+      sparse-attention paper uses. 1,500 steps at lr 3e-4, and again at 4,000 steps to match the
+      from-scratch budget.
+    </p>
+    <table>
+      <caption><strong>Table 37.</strong> The transformer of §5.33, 242,496 parameters, under
+      three adaptation budgets. Bits per character on the held-out tenth, and its increase over
+      the dense checkpoint.</caption>
+      <thead>
+        <tr><th>Setting</th><th>Bits/char</th><th>Δ</th><th>What it is</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>dense, no quantisation</td><td>2.4445</td><td>+0.0000</td><td>the reference every row below is measured against</td></tr>
+        <tr><td>ternary 0.2, rounded after training</td><td>4.3774</td><td>+1.9328</td><td>no adaptation at all</td></tr>
+        <tr><td>ternary 0.2, trained from scratch</td><td>5.3166</td><td>+2.8721</td><td>4,000 steps under the constraint</td></tr>
+        <tr><td>ternary 0.2, fine-tuned 1,500</td><td>5.2764</td><td>+2.8318</td><td>dense checkpoint, then 1,500 constrained steps</td></tr>
+        <tr><td>ternary 0.2, fine-tuned 4,000</td><td>5.2471</td><td>+2.8026</td><td>same, at the from-scratch budget</td></tr>
+        <tr><td>sparse 0.95, rounded after training</td><td>6.5342</td><td>+4.0897</td><td>no adaptation at all</td></tr>
+        <tr><td>sparse 0.95, trained from scratch</td><td>5.6859</td><td>+3.2414</td><td>4,000 steps under the constraint</td></tr>
+        <tr><td>sparse 0.95, fine-tuned 1,500</td><td>5.3579</td><td>+2.9133</td><td>best sparse result in this paper's transformer work</td></tr>
+        <tr><td>sparse 0.95, fine-tuned 4,000</td><td>5.7867</td><td>+3.3421</td><td>longer is worse: the mask churns</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The mask can be learned and the level cannot. Sparse 0.95 fine-tuned for 1,500 steps reaches
+      5.3579 bits per character, better than rounding (6.5342) by 1.18 bits and better than
+      training the same constraint from scratch (5.6859) — which is the first evidence in this
+      paper that fine-tuning beats scratch on this architecture. Give it 4,000 steps and it gets
+      <em>worse</em> (5.7867), because a mask recomputed from live magnitudes every step keeps
+      moving the survivor set and the model chases it; a longer schedule needs a colder mask, which
+      this run did not try.
+    </p>
+    <p>
+      Ternary does not move at all. Fine-tuning lands at 5.2764 bits, barely better than the
+      from-scratch arm and <em>worse than doing nothing</em> (4.3774): a model trained for 4,000
+      steps with a per-tensor threshold at 0.2 is a better ternary model than one fine-tuned from a
+      dense start at the same budget. So neither of §5.33's two explanations survives as stated.
+      The constraint is not simply under-trained — more steps and a better starting point both
+      failed to help. Nor is the architecture simply intolerant — the mask arm improved under the
+      same treatment. What the data supports is narrower and more useful: with one scale per tensor
+      and a threshold, the level constraint cannot be absorbed by this model at this size, while the
+      mask constraint can. The obvious next test, not run here, is per-channel scales for the
+      ternary arm — the MLP result of §5.31 used the same per-tensor scheme and did not have this
+      problem, which is a reason to suspect the scale, not the level.
+    </p>
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -2654,7 +2705,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 37.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 38.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -2742,11 +2793,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 38).
+      rule and the same coder (Table 39).
     </p>
     <table>
       <caption>
-        <strong>Table 38.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 39.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -2793,12 +2844,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 39 edits
+      an edit is representable only if it crosses a rounding boundary. Table 40 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 39.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 40.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

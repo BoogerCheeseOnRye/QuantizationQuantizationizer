@@ -147,6 +147,10 @@ def main() -> int:
     parser.add_argument("--layers", type=int, default=2)
     parser.add_argument("--heads", type=int, default=4)
     parser.add_argument("--tag", default="", help="write transformer<TAG>.json instead")
+    parser.add_argument("--finetune", type=int, default=0, metavar="STEPS",
+                        help="after the dense run, continue training with the quantiser in the "
+                             "loop for this many steps (the literature's recipe, not from scratch)")
+    parser.add_argument("--finetune-lr", type=float, default=3e-4)
     args = parser.parse_args()
 
     text = corpus()
@@ -247,8 +251,43 @@ def main() -> int:
         print(f"  {row['setting']:<42} {size:>9,} B  {row['ratio']:6.2f}x  "
               f"{row['bits_per_char']:.4f} bpc  {row['delta_bits']:+.4f}")
 
+    if args.finetune:
+        for mode in ("ternary", "sparse"):
+            spec = {"ternary": dict(kwargs=dict(mode="ternary", threshold=0.2), value=0.2),
+                    "sparse": dict(kwargs=dict(mode="sparse", sparsity=0.95), value=0.95)}[mode]
+            print(f"fine-tuning from the dense checkpoint with the {mode} quantiser "
+                  f"({args.finetune} steps)")
+            torch.manual_seed(1)
+            warm = CharTransformer(len(vocabulary), width=args.width, heads=args.heads,
+                                   layers=args.layers)
+            warm.load_state_dict({k: v.clone() for k, v in state.items()})
+            warm = with_quantised_linears(warm, mode, spec["value"])
+            train(warm, train_data[: args.train_blocks * model.block], args.finetune, model.block,
+                  lr=args.finetune_lr)
+            fine_state = {k: v.detach().clone() for k, v in warm.state_dict().items()}
+            compressor = ModelCompressor(**spec["kwargs"])
+            artifact = compressor.compress(fine_state)["artifact"]
+            restored = compressor.decompress(artifact)
+            clone = CharTransformer(len(vocabulary), width=args.width, heads=args.heads,
+                                    layers=args.layers)
+            clone.load_state_dict({k: v.float() for k, v in restored.items()})
+            loss = evaluate(clone, val_data, model.block)
+            size = ModelCompressor.artifact_bytes(artifact, "zip")
+            row = {
+                "setting": f"{mode}, fine-tuned from dense",
+                "archive_bytes": int(size),
+                "ratio": round(fp32_bytes / size, 2),
+                "bits_per_char": round(loss / math.log(2), 4),
+                "delta_bits": round((loss - baseline) / math.log(2), 4),
+                "cosine": None,
+            }
+            rows.append(row)
+            print(f"  {row['setting']:<42} {size:>9,} B  {row['ratio']:6.2f}x  "
+                  f"{row['bits_per_char']:.4f} bpc  {row['delta_bits']:+.4f}")
+
     payload = {
         "task": f"TinyShakespeare char-level, {args.layers} layers x {args.width} wide, block 64",
+        "finetune_steps": int(args.finetune),
         "parameters": int(parameters),
         "fp32_bytes": int(fp32_bytes),
         "steps": int(args.steps),

@@ -220,6 +220,25 @@ MNIST classifier of §5.31, seed 0, baseline 96.07%. Percentage points.
 
 3-bit packing of a 768×1024 matrix: 294,912 B against int8's 786,432 (2.67×), unpack 2.52 ms once per layer; stock dynamic-INT8 then 0.923 ms against fp32's 3.32 ms (3.6×), amortised by inference 4.
 
+## Fine-tuning the transformer from dense (§5.39)
+
+242,496-parameter char transformer, dense baseline 2.4445 bits/char, held-out tenth.
+Bits per character and the increase over dense.
+
+| Setting | Bits/char | Δ |
+|---|---|---|
+| ternary, rounded | 4.3774 | +1.9328 |
+| ternary, from scratch | 5.3166 | +2.8721 |
+| ternary, fine-tuned 1,500 | 5.2764 | +2.8318 |
+| ternary, fine-tuned 4,000 | 5.2471 | +2.8026 |
+| sparse 0.95, rounded | 6.5342 | +4.0897 |
+| sparse 0.95, from scratch | 5.6859 | +3.2414 |
+| sparse 0.95, fine-tuned 1,500 | 5.3579 | +2.9133 |
+| sparse 0.95, fine-tuned 4,000 | 5.7867 | +3.3421 |
+
+The mask responds to fine-tuning (and over-responds to a longer one); the level does not,
+and fine-tuning ternary is worse than rounding it.
+
 ### Where this stands against 2025–2026 work
 
 The paper is revised against the 2025–2026 literature (paper section 7). The short

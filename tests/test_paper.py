@@ -530,3 +530,32 @@ def test_the_three_bit_section_quotes_the_probe():
     section = html.split("5.38 Three bits, where the codebook was supposed to win")[1].split("<h2>")[0]
     assert f"{codebook['archive_bytes']:,}" in section
     assert f"{packing['unpack_ms']:.2f}" in section
+
+
+def test_the_finetune_section_quotes_the_probes():
+    """5.39 depends on fine-tuning beating scratch for the mask and not for the level."""
+    import json
+
+    def load(name):
+        return json.loads((PAPER.parent / "data" / name).read_text(encoding="utf-8"))
+
+    scratch = {row["setting"]: row for row in load("transformer.json")["rows"]}
+    ft = {row["setting"]: row for row in load("transformer_ft.json")["rows"]}
+    ft4 = {row["setting"]: row for row in load("transformer_ft4k.json")["rows"]}
+
+    sparse_ft = ft["sparse, fine-tuned from dense"]["bits_per_char"]
+    assert sparse_ft < scratch["sparse 0.95"]["bits_per_char"], "fine-tuning must beat rounding"
+    assert sparse_ft < scratch["sparse, trained through the quantiser"]["bits_per_char"], (
+        "fine-tuning must beat training from scratch, which is the claim 5.39 makes"
+    )
+    assert ft4["sparse, fine-tuned from dense"]["bits_per_char"] > sparse_ft, (
+        "5.39 says 4,000 fine-tune steps make the sparse arm worse; if not, rewrite it"
+    )
+    # The level arm: fine-tuning must NOT beat rounding, or 5.39's contrast collapses.
+    assert (ft["ternary, fine-tuned from dense"]["bits_per_char"]
+            > scratch["ternary 0.2"]["bits_per_char"])
+
+    html = PAPER.read_text(encoding="utf-8")
+    section = html.split("5.39 Fine-tuning from a dense checkpoint")[1].split("<h2>")[0]
+    assert f"{sparse_ft}" in section
+    assert f"{ft['ternary, fine-tuned from dense']['bits_per_char']}" in section

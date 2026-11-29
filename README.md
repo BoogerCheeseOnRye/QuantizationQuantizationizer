@@ -19,16 +19,15 @@ as it can, reads it back, and measures what the smaller file costs in accuracy:
 | A transformer, 242k params | codebook 16 | 6.59× | +0.099 bits/char |
 | A transformer, 1.8M params | codebook 16 | 7.52× | **+0.015 bits/char** (+1.0% perplexity) |
 
-On a transformer only the codebook survives; ternary, sparse and both trained variants land at
-4.4–6.5 bits per character, worse than guessing character frequencies — §5.33.
+On a transformer only the codebook survives; ternary and sparse land worse than a character
+unigram (§5.33), and fine-tuning rescues the mask but not the level (§5.39).
 
-The ratio was never the hard part; whether the quantiser was allowed to shape the weights
-during training was. Everything is reproducible from `scripts/real_task.py` and the numbers
-are quoted from `docs/data/real_task.json` by the test suite.
+The ratio was never the hard part; whether the quantiser was allowed to shape the weights during
+training was. Every number is reproduced by a script under `scripts/` and pinned by the tests.
 
 📄 **[Paper](docs/paper.html)** — *Four-Stage Weight Compression, Measured End to End* (v3):
-33 measured tables, the least-squares scale theorem, the rate floor behind the 50–200×
-question, and a real-task check.
+40 measured tables, the least-squares scale theorem, the rate floor behind the 50–200×
+question, and real-task checks on an MLP and two transformers.
 📐 **[Companion paper](docs/fidelity.html)** — *What Compression Fidelity Metrics Hide* (v1):
 why output drift is scale-dominated and gameable, and what to report instead.
 📊 **[Measurements](docs/visualize.html)** — interactive dashboard over 30 archives.
@@ -120,6 +119,7 @@ Full CLI, format and library reference: [docs/mechanics.md](docs/mechanics.md).
 | Against the industry format at 4 bits | 7.92× (int4) vs 7.47× (codebook) | **int4 wins both**: −0.11 vs −0.23 points | paper §5.37, Table 35 |
 | Stock INT8 linear layer, CPU | 3.96× on disk | **3.49× faster than fp32**, no custom code | paper §5.37 |
 | Three bits: codebook vs int3 | 9.98× vs 9.04× | **codebook smaller (−0.49 pts)**, int3 better (−0.14 pts) | paper §5.38, Table 36 |
+| Fine-tuning a transformer from dense | 15.88× (sparse) | mask: **5.36 bits/char**; level: 5.25, worse than rounding (4.38) | paper §5.39, Table 37 |
 
 The full survey — two models, 30 archives, the comparison against int8/int4/int2/low-rank, and
 the 2025–2026 literature cross-checks — is in [docs/measurements.md](docs/measurements.md).
@@ -206,9 +206,10 @@ and the sections they produced — is in [docs/history.md](docs/history.md).
 | A trained mask | sparse 0.95 goes from 16.7% accuracy to **93.20%**, and to **51.94×** with the lossless stack — the 50× point at 2.90 points |
 | A transformer | 242k and 1.8M char models: codebook 16 keeps 6.59× at +0.099 bits/char and 7.52× at +0.015 — the penalty shrinks with size. Ternary, sparse and both trained variants stay unusable |
 | What a kernel would have to beat | 2-bit packing is 16× smaller and 1.17× slower than fp32 BLAS; fp16 is 67× slower; the speedup needs an ISA, not a format |
-| Three seeds | every §5.31 claim survives; post-training ternary costs 5.6–21.2 points, so the single-seed 21.2 was the worst draw; the trained row reproduces at 51.88×, −3.03 |
+| Three seeds | every §5.31 claim survives; post-training ternary costs 5.6–21.2 points, so 21.2 was the worst draw; the trained row reproduces at 51.88× |
 | The industry comparison | at 4 bits, plain int4 beats the codebook on size and accuracy; a stock INT8 kernel is 3.49× faster than fp32 |
-| Three bits | codebook wins bytes (3.21 vs 3.54 bits/weight), int3 wins accuracy; a 3-bit file feeds a stock INT8 kernel after a 2.5 ms unpack — 2.67× smaller at rest, 3.6× faster in use |
+| Three bits | codebook wins bytes, int3 wins accuracy; a 3-bit file reaches a stock INT8 kernel after a 2.5 ms unpack — 2.67× smaller at rest, 3.6× faster in use |
+| Fine-tuning from dense | the mask learns (6.53 → 5.36 bits/char, beating scratch); the level does not — ternary fine-tuned is worse than rounded |
 | Any-Rate coded bit-plane | the half-bit step lands above the chord, and still loses to Huffman + ternary at 1.5 bits |
 
 ### Still open
@@ -216,8 +217,9 @@ and the sections they produced — is in [docs/history.md](docs/history.md).
 1. **A fused kernel.** §5.34 now measures the gap: packed weights are 16× smaller and 1.17×
    slower to multiply, because on this CPU there is no instruction that multiplies packed ternary.
    Closing it needs CUDA or AVX-512 and a build toolchain, not another Python script.
-2. **A fused 3-bit or 1.58-bit kernel.** §5.38 reaches a stock INT8 kernel through an unpack; no
-   instruction reads 3 bits, which is the last place this codec could win on speed too.
+2. **Per-channel scales for the ternary arm.** §5.39's unexplained result: the mask fine-tunes and
+   the level does not, and the level uses one scale per tensor. That is a cheap test. Also a fused
+   3-bit kernel (§5.38), the last place this codec could win on speed.
 
 ## Documentation
 
@@ -241,19 +243,17 @@ from `file://`; to serve them locally, `python -m http.server -d docs 3000`.
 
 ## Known limitations
 
-1. **It is lossy.** Ternary at τ = 0.2 reaches cosine 0.907 and costs 21 accuracy points on
-   MNIST; block pruning at 75% drops cosine to 0.458.
+1. **It is lossy.** Ternary at τ = 0.2 reaches cosine 0.907 and costs 5.6–21.2 accuracy points on
+   MNIST depending on the seed (§5.36); block pruning at 75% drops cosine to 0.458.
 2. **Ratios are 6–52× at usable fidelity, not 50–200× on every model.** 51.94× is one MNIST
    classifier with a trained mask; the same pipeline on a transformer tops out at 6.59× (§5.33).
 3. **Decode is Python-bound.** ~9M weights/second after §5.18's speedup, and the loop is
    inherently serial: fine for experiments, not for a runtime.
 4. **This format buys memory, not time.** No kernel multiplies ternary symbols; a per-channel INT8
    format does have one and is 3.49× faster than fp32 (§5.37), so if speed is the goal, use that.
-5. **Container overhead.** Small models lose about half their archive to serialisation framing
-   on a many-tensor network; `--container packed` removes it (§5.15), but the default writer is
-   still `torch.save` so archives stay inspectable.
-6. **No architecture awareness.** Every float tensor with ≥ 2 dims and ≥ 64 elements is encoded
-   the same way, embeddings and conv weights included.
+5. **Container overhead, and no architecture awareness.** Small models lose about half their archive
+   to serialisation framing (`--container packed` removes it, §5.15), and every float tensor with
+   ≥ 2 dims and ≥ 64 elements is encoded the same way, embeddings included.
 
 ## Testing
 
