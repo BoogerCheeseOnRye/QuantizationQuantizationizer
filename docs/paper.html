@@ -2958,6 +2958,77 @@
       trained version is worse than its post-training version, which is the finding §5.33 reported
       and nothing since has overturned.
     </p>
+    <h3>5.46 A float-free forward pass: the archive runs in integers</h3>
+    <p>
+      §5.34 asked what a kernel would have to beat and answered with an ISA. There is a second
+      route to the same place that needs no vector unit: do not run the model in floating point
+      at all. The weights in a ternary archive are already integers in {−1, 0, +1}. What keeps
+      the forward pass in float is the per-channel scale, the activation range and the bias, and
+      all three can be folded into integers before the first image arrives. A per-channel Q20
+      multiplier carries <span class="math">s<sub>c</sub> · a<sub>in</sub> / a<sub>out</sub></span>,
+      an integer offset carries <span class="math">b<sub>c</sub> / a<sub>out</sub></span>,
+      activations are int8, the accumulator is int32, and one rounding arithmetic shift
+      requantises each layer. After setup the forward pass holds no floating-point value at all,
+      and the argmax compares integers.
+    </p>
+    <p>
+      The probe applies this to the §5.31 ternary-QAT classifier retrained from seed 0: 101,632
+      weights, 73.8% of them zero, archived at 20,813 B (19.56×). The runtime state is 784 int8
+      inputs, 128 int8 hidden units, ten int32 logits, 276 multipliers and offsets, and a scale
+      header — 2,088 B, so the deployed footprint is 22,901 B. Input and hidden scales are
+      calibrated on the training set: the input grid is exactly 1/127, the hidden scale is
+      max/127 = 0.0520, and the output scale is the one design choice that matters, so the table
+      reports the output step twice — int8 logits, and Q16 logits.
+    </p>
+    <table>
+      <caption><strong>Table 45.</strong> The ternary-QAT MNIST classifier scored four ways on
+      the 10,000 test images. Every path after the first consumes the same int8 input grid;
+      "changed" counts differing top-1 labels.</caption>
+      <thead>
+        <tr><th>Path</th><th>Accuracy</th><th>Changed vs float32</th><th>Changed vs int8 model</th><th>Max logit error</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>float32 on the dequantised archive</td><td>93.95%</td><td>—</td><td>—</td><td>—</td></tr>
+        <tr><td>int8 activations, float arithmetic</td><td>93.93%</td><td>9 / 10,000</td><td>—</td><td>0</td></tr>
+        <tr><td>int8 activations, int8 logits, integer</td><td>94.01%</td><td>35 / 10,000</td><td>2 / 10,000</td><td>1 step (1/127)</td></tr>
+        <tr><td>int8 activations, Q16 logits, integer</td><td>93.93%</td><td>9 / 10,000</td><td><strong>0 / 10,000</strong></td><td>0.0204 (1,336 × 2<sup>−16</sup>)</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Integer arithmetic is not the approximation. At Q20 the integer path agrees with the int8
+      model on all 10,000 decisions, and at Q30 all 100,000 logits are bit-identical, maximum
+      error 0 LSB. The width sweep is short: Q12 changes 8 decisions, Q16 one, Q20 none, and
+      from Q20 up only the logit values keep converging (1,991 of 100,000 entries differ at Q20,
+      98 at Q24, none at Q30). Fixed point is therefore an exact evaluation of the quantised
+      model; the only question is how many fractional bits the multiplier needs, and 20 is
+      enough for decisions.
+    </p>
+    <p>
+      What changes decisions is the quantisation grid, not the arithmetic. The int8 input and
+      hidden activations move 9 of 10,000 labels against float32 — 0.02 accuracy points, and the
+      price of deploying without floats. The last layer's output step costs more: rounding logits
+      to int8 changes 32 decisions by itself, because two logits inside one 1/127 step become a
+      tie that argmax resolves by index. Q16 logits remove that entirely, for 40 bytes of int32.
+      So "int8 everywhere" is the wrong deployment even though it is the smallest state: the
+      output layer should keep its fractional bits.
+    </p>
+    <p>
+      The first version of this probe reported four changes at a wide output, and the cause was
+      not arithmetic: the float reference was being fed full-precision pixels while the integer
+      path consumed the int8 grid. Matching the inputs removed them. The comparison above is on
+      matched grids, and a pure-Python integer re-computation of 64 images agrees with the
+      vectorised path on all 64, so the numpy path is doing the same integer arithmetic rather
+      than something that merely compiles.
+    </p>
+    <p>
+      This is not a speed result. numpy's int32 matmul takes 514.8 ms for the 10,000 images
+      against 19.3 ms for torch's fp32 BLAS — 27× slower, because BLAS has no integer GEMM. A
+      float-free model is not a faster model, and §5.34's kernel question is untouched. The scope
+      is narrow too: two linear layers and a ReLU. A transformer's softmax and exponentials would
+      need a fixed-point look-up table, and this probe does not build one. One seed. What it does
+      establish is that the archive is deployable without a floating-point unit: 22.9 kB on disk
+      and in RAM, with decisions identical to the quantised model it stores.
+    </p>
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -2991,7 +3062,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 45.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 46.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -3079,11 +3150,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 46).
+      rule and the same coder (Table 47).
     </p>
     <table>
       <caption>
-        <strong>Table 46.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 47.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -3130,12 +3201,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 47 edits
+      an edit is representable only if it crosses a rounding boundary. Table 48 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 47.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 48.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

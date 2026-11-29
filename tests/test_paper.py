@@ -697,3 +697,33 @@ def test_the_channel_threshold_section_quotes_its_runs():
     section = html.split("5.45 Per-channel thresholds")[1].split("<h2>")[0]
     assert f"{channel['bits_per_char']:.4f}" in section
     assert f"{layer['bits_per_char']:.4f}" in section
+
+
+def test_the_float_free_section_quotes_its_probe():
+    """5.46 claims exact decisions at Q20, no speedup, and a measured int8 output cost."""
+    import json
+
+    payload = json.loads((PAPER.parent / "data" / "int_infer.json").read_text(encoding="utf-8"))
+    wide = [row for row in payload["paths"] if "Q16 logits" in row["path"]][0]
+    assert wide["disagreements_vs_int8_float"] == 0, (
+        "5.46 reports zero changed decisions for the integer path with wide logits"
+    )
+    assert payload["parity"]["integer_vs_int8_float"] == payload["parity"]["images"]
+
+    sweep = {row["q_bits"]: row for row in payload["sweep_wide_logits"]}
+    assert sweep[12]["disagreements_vs_reference"] > 0, (
+        "5.46 says a narrow multiplier changes decisions; if it stops, rewrite the section"
+    )
+    assert sweep[30]["max_logit_lsb"] == 0
+
+    # The section explicitly refuses a speed claim; if the integer path ever wins, rewrite it.
+    assert payload["timing"]["integer_ms_10k"] > payload["timing"]["float_ms_10k"]
+    assert payload["python_reference"]["matches"] == payload["python_reference"]["images"]
+    assert payload["int8_logit_rounding_changes"] > 0
+
+    html = PAPER.read_text(encoding="utf-8")
+    section = html.split("5.46 A float-free forward pass")[1].split("<h2>")[0]
+    assert f"{payload['archive_bytes']:,}" in section
+    assert f"{payload['deployed_bytes']:,}" in section
+    assert f"{payload['int8_logit_rounding_changes']}" in section
+    assert "Table 45" in section

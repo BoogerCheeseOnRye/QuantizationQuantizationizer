@@ -23,7 +23,7 @@ The ratio was never the hard part; whether the quantiser was allowed to shape th
 training was. Every number is reproduced by a script under `scripts/`.
 
 📄 **[Paper](docs/paper.html)** — *Four-Stage Weight Compression, Measured End to End* (v3):
-46 measured tables, the least-squares scale theorem, the rate floor behind the 50–200×
+47 measured tables, the least-squares scale theorem, the rate floor behind the 50–200×
 question, and real-task checks on an MLP and two transformers.
 📐 **[Companion paper](docs/fidelity.html)** — *What Compression Fidelity Metrics Hide* (v1):
 why output drift is scale-dominated and gameable, and what to report instead.
@@ -121,6 +121,7 @@ Full CLI, format and library reference: [docs/mechanics.md](docs/mechanics.md).
 | A Norn-sized online learner | 4,766 B coded | **86.22%** at 5,000 synapses; sorting the support cuts the archive 1.93× | paper §5.41–5.42, Tables 39–40 |
 | Migration, paired | -0.23 points | four supports, same data order: **a null result**; §5.41's 2.51 points withdrawn | paper §5.43, Table 42 |
 | Per-channel ternary threshold | 0.13 bits/char better | the cut was per layer, not per channel; fixing it helps and is still **0.81 bits worse than rounding** | paper §5.45, Table 44 |
+| Float-free forward pass, ternary MLP | 19.56× (20,813 B) | **0 of 10,000 decisions** changed by integer arithmetic; 9 against float32 | paper §5.46, Table 45 |
 
 The full survey — two models, 30 archives, the comparison against int8/int4/int2/low-rank, and
 the 2025–2026 literature cross-checks — is in [docs/measurements.md](docs/measurements.md).
@@ -178,8 +179,7 @@ codecs are in paper §5.20–5.21 and §5.29, with the data in
 ## Roadmap
 
 **Every closed item below was closed by a measurement; three came back negative and are
-recorded as such.** The paragraph form of each — with the caveats, the retracted predictions
-and the sections they produced — is in [docs/history.md](docs/history.md).
+recorded as such.** The paragraph form, with caveats and retractions, is in [docs/history.md](docs/history.md).
 
 | Closed | Result |
 |---|---|
@@ -208,6 +208,7 @@ and the sections they produced — is in [docs/history.md](docs/history.md).
 | What a kernel would have to beat | 2-bit packing is 16× smaller and 1.17× slower than fp32 BLAS; fp16 is 67× slower; the speedup needs an ISA, not a format |
 | The industry comparison | at 4 bits, plain int4 beats the codebook on size and accuracy; a stock INT8 kernel is 3.49× faster than fp32 |
 | Channel thresholds | the ternary cut is per-layer, not per-channel (the scale already was); fixing it gains 0.13 bits/char, no rescue |
+| Integer inference | fixed-point multipliers reproduce the int8 model on **10,000/10,000** decisions; int8 logits alone change 32; no speedup (27× slower than fp32 BLAS) |
 | Three bits | codebook wins bytes, int3 wins accuracy; a 3-bit file reaches a stock INT8 kernel after a 2.5 ms unpack — 2.67× smaller at rest, 3.6× faster in use |
 | Fine-tuning from dense | the mask learns (6.53 → 5.36 bits/char, beating scratch); the level does not — ternary fine-tuned is worse than rounded |
 | 1996 layouts | triples cost 3.2× the bytes of the blocked mask, and the 30× smaller archive loads *slower* — decoding is Python |
@@ -217,7 +218,8 @@ and the sections they produced — is in [docs/history.md](docs/history.md).
 
 ### Still open
 
-1. **A fused kernel.** §5.34 measures the gap: 16× smaller weights, 1.17× slower. Needs AVX-512.
+1. **A fused kernel.** §5.34: 16× smaller weights, 1.17× slower. §5.46 runs it without floats
+   but 27× slower than fp32 BLAS in numpy; the speed still needs an ISA.
 2. **A second seed for §5.45.** Channel-relative thresholding bought 0.13 bits/char on one run;
    the transformer costs ~16 min a seed here, so this arm is still a single draw.
 
@@ -249,15 +251,15 @@ from `file://`; to serve them locally, `python -m http.server -d docs 3000`.
    classifier with a trained mask; the same pipeline on a transformer tops out at 6.59× (§5.33).
 3. **Decode is Python-bound.** ~9M weights/second after §5.18, and the loop is serial: fine for
    experiments, and §5.40 shows it costs more than reading a dense checkpoint at 100k parameters.
-4. **This format buys memory, not time.** No kernel multiplies ternary symbols; per-channel INT8
-   does and is 3.49× faster than fp32 (§5.37), so if speed is the goal, use that.
+4. **This format buys memory, not time.** Per-channel INT8 is 3.49× faster than fp32 (§5.37) and
+   §5.46 runs float-free without a speed gain; if speed is the goal, use that.
 5. **Container overhead, no architecture awareness.** Framing costs small models half their archive
    (`--container packed` removes it, §5.15) and every tensor with ≥ 2 dims is encoded alike.
 
 ## Testing
 
 ```bash
-pytest tests/ -q          # 212 tests
+pytest tests/ -q          # 219 tests
 ```
 
 The suite covers the codec, the CLI, all three containers, every roadmap feature and the docs
@@ -284,5 +286,4 @@ MIT — see [LICENSE](LICENSE).
 
 ## Contributing
 
-Contributions welcome. The two open items above are the useful ones: a ternary kernel, and a
-transformer measurement at 10× the size or from a fine-tuned dense start, with seeds.
+Contributions welcome; the two open items above are the useful ones.

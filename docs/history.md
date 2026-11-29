@@ -268,6 +268,15 @@ and keeps only the open items.
   20,000 passed dense was one lucky support. Migration, paired on support and data order over four
   supports, is -0.23 points with 1 of 4 positive — a null
   result, and the 2.51 points are withdrawn.
+- **A float-free forward pass** — §5.46, Table 45. §5.34's kernel item has a second route: the
+  weights are already integers, so fold the weight scale, activation scale and bias into a Q20
+  multiplier and an integer offset, accumulate in int32, and shift. On the ternary-QAT
+  classifier (20,813 B, 19.56×) this reproduces the int8-activation model on all 10,000
+  decisions, and at Q30 every one of the 100,000 logits is bit-identical; Q12 changed 8
+  decisions and Q16 one. The 9 decisions between that model and float32 are the int8 grid,
+  not the arithmetic, and rounding the output to int8 instead of Q16 changes 32 more by
+  itself. It is not faster: 514.8 ms against 19.3 ms for fp32 BLAS over 10,000 images.
+
 - **What the sparse archive already does right** — §5.44, Table 43. The paper's own coder already
   sorts and delta-codes positions. Reading the artifact's payload back: positions are
   30.6% of it at 4.26 bits each against an unsorted

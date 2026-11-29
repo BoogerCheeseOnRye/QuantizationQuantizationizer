@@ -319,6 +319,27 @@ quantiser in the loop.
 
 Per-channel zeroing helps by 0.13 bits and does not rescue the format.
 
+## Float-free inference (§5.46)
+
+The ternary-QAT MNIST classifier run without floating-point arithmetic: per-channel Q20
+multipliers, int8 activations, int32 accumulators, integer argmax.
+
+| Path | Accuracy | Changed vs float32 | Changed vs int8 model |
+|---|---|---|---|
+| float32, dequantised archive | 93.95% | — | — |
+| int8 activations, float arithmetic | 93.93% | 9 / 10,000 | — |
+| int8 activations, int8 logits, integer | 94.01% | 35 / 10,000 | 2 / 10,000 |
+| int8 activations, Q16 logits, integer | 93.93% | 9 / 10,000 | **0 / 10,000** |
+
+Archive 20,813 B (19.56×) plus 2,088 B of runtime state: 22,901 B deployed. At Q30 every one
+of the 100,000 logits is bit-identical to the float reference; Q12 changes 8 decisions and Q16
+one. The output step matters more than the arithmetic: int8 logits change 32 decisions by
+themselves, Q16 logits none. numpy's int32 matmul takes 514.8 ms for 10,000 images against
+19.3 ms for fp32 BLAS, so this is a memory and portability result, not a speed one. One seed.
+
+Measured by `python scripts/int_infer.py`, which writes
+[`docs/data/int_infer.json`](docs/data/int_infer.json).
+
 ### Where this stands against 2025–2026 work
 
 The paper is revised against the 2025–2026 literature (paper section 7). The short
