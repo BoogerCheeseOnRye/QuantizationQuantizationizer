@@ -453,9 +453,12 @@ syntax errors, smoke-tests the demo/CLI, and builds the Docker image.
          Structured Pruning, Weight Sharing and Huffman Coding},
   author={BoogerCheeseOnRye},
   year={2026},
+  orcid={0009-0003-2158-8376},
   note={https://github.com/BoogerCheeseOnRye/QuantizationQuantizationizer}
 }
 ```
+
+ORCID: [0009-0003-2158-8376](https://orcid.org/0009-0003-2158-8376)
 
 ## License
 
