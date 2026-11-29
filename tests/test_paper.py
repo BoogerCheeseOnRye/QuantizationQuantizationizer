@@ -72,3 +72,50 @@ def test_readme_documents_every_revision():
         assert revision in readme, revision
     stamp = re.search(r"Preprint · not peer reviewed · v(\d+)", PAPER.read_text(encoding="utf-8"))
     assert f"**v{stamp.group(1)}**" in readme
+
+
+FIDELITY = PAPER.parent / "fidelity.html"
+
+
+def test_the_companion_paper_is_linked_from_both_sides():
+    """Splitting a paper only works if a reader can get from either half to the other."""
+    main = PAPER.read_text(encoding="utf-8")
+    companion = FIDELITY.read_text(encoding="utf-8")
+    assert 'href="fidelity.html"' in main
+    assert 'href="paper.html"' in companion
+    for page in ("index.html", "visualize.html"):
+        assert 'href="fidelity.html"' in (PAPER.parent / page).read_text(encoding="utf-8"), page
+
+
+def test_the_companion_paper_numbers_its_tables_in_order():
+    html = FIDELITY.read_text(encoding="utf-8")
+    numbers = [int(n) for n in re.findall(r"<caption>.*?<strong>Table (\d+)\.", html, re.S)]
+    assert numbers == list(range(1, len(numbers) + 1)), numbers
+    for table in re.findall(r"<table>.*?</table>", html, re.S):
+        rows = re.findall(r"<tr[^>]*>(.*?)</tr>", table, re.S)
+        header = len(re.findall(r"<th", rows[0]))
+        for row in rows[1:]:
+            assert len(re.findall(r"<td", row)) == header, row[:80]
+
+
+def test_the_companion_paper_quotes_the_generated_data():
+    """Every headline number is quoted, so a regenerated dataset must change the prose."""
+    import json
+
+    data = PAPER.parent / "data"
+    html = FIDELITY.read_text(encoding="utf-8")
+
+    shape = json.loads((data / "lossy_shape.json").read_text(encoding="utf-8"))
+    sparse = next(r for r in shape["rows"] if r["setting"] == "sparse 0.95")
+    assert f"{sparse['W_shape']:.2f}" in html
+    assert f"{sparse['shape_drift']:.4f}" in html
+
+    steering = json.loads((data / "steering.json").read_text(encoding="utf-8"))
+    for row in steering["rows"]:
+        assert f"{row['steered']:.4f}" in html, row["threshold"]
+
+    accuracy = json.loads((data / "accuracy.json").read_text(encoding="utf-8"))
+    worst = accuracy["rows"][0]
+    assert f"{worst['plain']['accuracy']:.3f}" in html
+    assert f"{worst['steer_mse']['accuracy']:.3f}" in html
+    assert f"{worst['steer_kl']['accuracy']:.3f}" in html

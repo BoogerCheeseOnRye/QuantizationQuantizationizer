@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>What Compression Fidelity Metrics Hide — The Bat</title>
+  <meta name="description" content="A measured argument that output-drift metrics for compressed neural networks are scale-dominated and gameable, with an accuracy benchmark and an activation-steering correction that is decided by its objective rather than its mechanism.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <nav class="site-nav">
+    <a class="brand" href="index.html">The Bat <span>🦇</span></a>
+    <a href="paper.html">Paper</a>
+    <a href="fidelity.html" aria-current="page">Fidelity</a>
+    <a href="visualize.html">Measurements</a>
+    <a href="https://github.com/BoogerCheeseOnRye/QuantizationQuantizationizer">Source</a>
+  </nav>
+
+  <article class="paper">
+    <header class="paper-header">
+      <p class="classification">Companion paper · not peer reviewed · v1</p>
+      <h1>What Compression Fidelity Metrics Hide: scale-dominated drift and objective-dependent steering</h1>
+      <p class="subtitle">Companion to <a href="paper.html">Four-Stage Weight Compression, Measured End to End</a></p>
+      <p class="authors">
+        BoogerCheeseOnRye
+        <a class="orcid" rel="me" href="https://orcid.org/0000-0003-2158-8376">ORCID 0009-0003-2158-8376</a>
+      </p>
+      <p class="affiliation">Independent · <span class="repo">QuantizationQuantizationizer</span></p>
+      <p class="date">29 November 2026</p>
+    </header>
+
+    <section class="abstract">
+      <h2>Abstract</h2>
+      <p>
+        Compression papers report fidelity as a single number: weight error, cosine
+        similarity, or the drift of the model's output. This paper takes one working
+        codec — the four-stage pipeline of the companion paper — and shows three ways
+        such a number misleads. First, <strong>output drift is dominated by output
+        scale</strong>: an archive that keeps 90.5% accuracy reports a drift of 0.950
+        because its logits are 16.5× too small, and one optimal rescaling removes 76% of
+        that figure without touching a weight. Second, <strong>a compression score built
+        on drift inherits the problem</strong>: recomputing the same distortion-matched
+        score on a scale-invariant axis leaves five of seven configurations unchanged to
+        the second decimal but moves the two pruned ones by 7×, taking them from
+        "the reference wins by 6×" to "the codec wins by 2.9×". Third, <strong>the metric
+        can be optimised against</strong>: activation-steering offsets fitted to minimise
+        drift cut it by 39% and drop accuracy from 90.5% to 30.4%, while the same offsets
+        fitted to a KL divergence restore accuracy to 0.999 without moving raw drift.
+        Across eighteen measured configurations drift explains accuracy loss at only
+        r = 0.65. We close with what to report instead: both axes, plus a task number.
+      </p>
+    </section>
+
+    <section class="changes">
+      <h2>Status of this document</h2>
+      <p>
+        This is the first version of a companion to the main paper. Every measurement in
+        it already appears there, in sections 5.20–5.27; what is new here is the argument,
+        which does not need the codec to be interesting. Numbers are quoted from the same
+        generated datasets (<code>docs/data/lossy.json</code>, <code>lossy_shape.json</code>,
+        <code>steering.json</code>, <code>accuracy.json</code>) and every one of them can
+        be regenerated with the scripts named in Appendix B of the main paper.
+      </p>
+    </section>
+
+    <h2>1. Introduction</h2>
+    <p>
+      The claim "4× smaller at the same accuracy" is the shape of nearly every
+      compression result, and it is two claims pretending to be one. The ratio is a byte
+      count and can be checked exactly. "The same accuracy" is a metric, and metrics for
+      compressed networks are chosen by the person reporting them. This paper is about
+      the gap between those two kinds of statement, measured on a codec whose bytes we
+      already trust.
+    </p>
+    <p>
+      The setting matters. The companion pipeline is post-hoc: it prunes, quantises to
+      ternary, shares weights through a k-means codebook, and Huffman-codes the result,
+      with no retraining. Its fidelity therefore reflects the codec alone rather than the
+      codec plus a fine-tuning budget. That makes it a clean instrument for asking what a
+      fidelity number means — and, as it turns out, for showing how easily one can be
+      fooled by it.
+    </p>
+    <p>Our claims are narrow and each is a measurement:</p>
+    <ol>
+      <li>
+        Output drift decomposes into a scale error and a shape error, and on a classifier
+        the scale part can be most of it — 76% at τ = 0.2 (§2).
+      </li>
+      <li>
+        A distortion-matched compression score inherits whatever its distortion axis
+        misses; moving to a scale-invariant axis moves pruned codecs by 7× and leaves
+        scale-preserving codecs untouched (§3).
+      </li>
+      <li>
+        The standard contrastive-activation steering vector removes 5% of the drift,
+        while a fitted offset removes 39–60% for 4 KB — the construction, not the
+        mechanism, is what fails (§4).
+      </li>
+      <li>
+        Optimising drift can destroy accuracy: 90.5% → 30.4% for offsets fitted to the
+        drift metric, 0.999 for the same offsets fitted to a KL divergence (§5).
+      </li>
+    </ol>
+
+    <h2>2. Drift is two numbers added together</h2>
+    <p>
+      Write the original model's output on an input as <span class="math"><i>y</i></span>
+      and the compressed model's as <span class="math"><i>ŷ</i></span>. The measure used
+      throughout the companion paper is
+      <span class="math"><i>D</i> = E‖<i>ŷ</i> − <i>y</i>‖² / Var(<i>y</i>)</span>,
+      the mean squared output change relative to the output's variance. It is a fine
+      measure of "how far did the function move" and a poor measure of "is it still
+      doing its job", because it charges a model for being uniformly too quiet.
+    </p>
+    <p>
+      Decompose it. Let
+      <span class="math"><i>α</i> = ⟨<i>ŷ</i>, <i>y</i>⟩ / ‖<i>ŷ</i>‖²</span> be the
+      scalar that best rescales <span class="math"><i>ŷ</i></span> onto
+      <span class="math"><i>y</i></span>, and call
+      <span class="math"><i>D</i><sub>shape</sub> = E‖<i>αŷ</i> − <i>y</i>‖² /
+      Var(<i>y</i>)</span> the <em>shape</em> drift. Then
+      <span class="math"><i>D</i><sub>shape</sub> ≤ <i>D</i></span> always, with equality
+      when the optimal rescaling is the identity, and the gap is the part of the error
+      that one fitted scalar can remove.
+    </p>
+    <p>
+      On a ten-class synthetic classifier (32 dimensions, ten Gaussian blobs at radius 6
+      with 0.25 noise, 4,096 training and 1,024 test samples, a 32-128-128-10 MLP trained
+      to <strong>1.000 test accuracy</strong>), the gap is most of the error. At τ = 0.2
+      the archive keeps <strong>90.5% accuracy</strong> at a raw drift of
+      <strong>0.950</strong>; its logits are <strong>16.5× too small</strong>, and
+      rescaling them drops the drift to <strong>0.227</strong>. Three quarters of the
+      reported damage was one number being wrong — and accuracy barely noticed, because
+      argmax is invariant to a positive factor.
+    </p>
+    <p>
+      The scale error is also the cheapest to fix. Refitting the per-channel scales of
+      the archive — no new weights, no new bytes, the same ternary codes — removes
+      <strong>99.7%</strong> of the drift (0.950 → 0.0029) and restores accuracy to
+      <strong>1.000</strong>. A shape error of the same size cannot be corrected that
+      way. So raw drift charges a codec for the error a user is least likely to notice
+      and most able to remove.
+    </p>
+
+    <h2>3. A score inherits its axis</h2>
+    <p>
+      The companion paper reports two scores on the same archive: the Weissman score
+      (11.96 for ternary at τ = 0.2 against gzip, with the caveats that it was defined
+      for lossless compression and that gzip cannot compress float32 mantissas), and a
+      distortion-matched variant <span class="math">W<sub>D</sub></span> that divides the
+      reference bytes needed to reach the candidate's damage by the candidate's size.
+      The second score was designed to close the first one's loophole — a lossy codec can
+      buy any ratio by destroying the model — and it does. But its distortion axis is
+      raw drift, so it inherits everything in §2.
+    </p>
+    <table>
+      <caption>
+        <strong>Table 1.</strong> The distortion-matched score on two axes, computed
+        against the same reference grid (uniform quantisation × magnitude pruning +
+        gzip -9), with both candidate and reference rescaled optimally. The last column
+        is the ratio of the two scores in one run, which cancels the wall-clock time
+        factor. Data: <code>docs/data/lossy_shape.json</code>.
+      </caption>
+      <thead>
+        <tr><th>Setting · ratio</th><th>Drift</th><th>Shape</th><th>α</th><th>W<sub>D</sub> raw</th><th>W<sub>D</sub> shape</th><th>Δ</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>ternary 0.1 · 17.62×</td><td>0.4420</td><td>0.3935</td><td>0.78</td><td>0.62</td><td>0.62</td><td>1.0×</td></tr>
+        <tr><td>ternary 0.2 · 17.10×</td><td>0.3643</td><td>0.3315</td><td>0.82</td><td>0.80</td><td>0.80</td><td>1.0×</td></tr>
+        <tr><td>ternary 0.3 · 16.64×</td><td>0.3833</td><td>0.3472</td><td>0.81</td><td>0.64</td><td>0.64</td><td>1.0×</td></tr>
+        <tr><td>codebook 16 · 7.66×</td><td>0.0105</td><td>0.0105</td><td>0.99</td><td>0.43</td><td>0.43</td><td>1.0×</td></tr>
+        <tr><td>codebook 64 · 5.18×</td><td>0.0007</td><td>0.0007</td><td>1.00</td><td>0.28</td><td>0.28</td><td>1.0×</td></tr>
+        <tr class="highlight"><td>sparse 0.9 · 20.57×</td><td>1.2671</td><td>0.8682</td><td>0.36</td><td>0.16</td><td>1.10</td><td>6.9×</td></tr>
+        <tr class="highlight"><td>sparse 0.95 · 32.82×</td><td>1.4305</td><td>0.9215</td><td>0.28</td><td>0.41</td><td>2.93</td><td>7.1×</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Five of seven configurations do not move at the second decimal, because ternary and
+      codebook archives keep their output magnitude (α = 0.78–1.00). The two pruned ones
+      move by a factor of seven: deleting 90–95% of the weights shrinks the output to
+      0.28–0.36 of its original size, so most of their reported drift is one number being
+      too small. On the scale-invariant axis, sparse 0.95 goes from
+      <span class="math">W<sub>D</sub></span> 0.41 to <strong>2.93</strong> and sparse
+      0.90 from 0.16 to <strong>1.10</strong> — the ranking reverses, and the codec that
+      looked like a 6× loss becomes a 2.9× win.
+    </p>
+    <p>
+      Neither axis is "the" distortion, and that is the point. Raw drift penalises an
+      error that a scalar removes; shape drift forgives an error that nothing removes if
+      the output scale is load-bearing downstream. A single fidelity number presented
+      without naming its axis is not comparable to anything, including an earlier version
+      of itself.
+    </p>
+
+    <h2>4. Correcting drift without retraining</h2>
+    <p>
+      If drift can be corrected cheaply, that is a further argument that it is the wrong
+      thing to be scoring. Two corrections are possible: move the weights (the recovery
+      stage, which must re-encode), or add a learned offset to a hidden activation. The
+      second is model steering: <span class="math"><i>h</i>′ = <i>h</i> + δ</span>,
+      fitted through frozen weights on 512 inputs so that the compressed model reproduces
+      the original's outputs, and measured on 256 held-out inputs it never saw.
+    </p>
+    <table>
+      <caption>
+        <strong>Table 2.</strong> Held-out drift after three corrections of the same
+        archive. The mean-shift vector is the textbook contrastive-activation
+        construction (no gradient); the fitted offset is 200 Adam steps at lr 0.05,
+        2.0–2.3 s, and costs one float32 vector per corrected layer. Data:
+        <code>docs/data/steering.json</code>.
+      </caption>
+      <thead>
+        <tr><th>τ</th><th>No correction</th><th>Scale recovery (0 B)</th><th>Mean-shift (4 KB)</th><th>Fitted steering (4 KB)</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>0.2</td><td>0.3643</td><td>0.2570 (−29.5%)</td><td>0.3476 (−4.6%)</td><td><strong>0.2222</strong> (−39.0%)</td></tr>
+        <tr><td>0.3</td><td>0.3833</td><td>0.2224 (−42.0%)</td><td>0.3300 (−13.9%)</td><td><strong>0.1934</strong> (−49.5%)</td></tr>
+        <tr class="highlight"><td>0.5</td><td>0.7240</td><td>0.3368 (−53.5%)</td><td>0.5299 (−26.8%)</td><td><strong>0.2903</strong> (−59.9%)</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The fitted offset removes 39–60% of the drift for 4,096 bytes — 3.6% of a 113 kB
+      archive — and beats the free scale-only recovery by 13% relative at every
+      threshold. Steered τ = 0.5 (0.2903) is better than <em>unsteered</em> τ = 0.2
+      (0.3643), so the offsets buy back more than halving the threshold costs.
+    </p>
+    <p>
+      The negative result is the interesting one. The standard contrastive-activation
+      construction — take the mean activation difference between the two models and add
+      it back, no optimisation — removes only 4.6% at τ = 0.2 and loses to refitting
+      scales, which costs nothing. Warm-starting the fit from it changes nothing
+      measurable (0.2206 vs 0.2222). For this network the drift is not one direction in
+      activation space; it is a per-unit shrinking and re-mixing, which a mean difference
+      cannot represent and a fitted offset can. A steering vector has to be fitted, not
+      averaged, when what it is correcting is not a single behaviour.
+    </p>
+
+    <h2>5. Optimising the metric can destroy the task</h2>
+    <p>
+      Everything above is measured in drift. The obvious question is whether drift tracks
+      what users care about. On the ten-class classifier it does not, in both directions.
+    </p>
+    <table>
+      <caption>
+        <strong>Table 3.</strong> Test accuracy (1.000 uncompressed) for the archive and
+        for four corrections, at three thresholds. "MSE" and "KL" name the objective the
+        steering offsets were fitted to, not the correction itself. Data:
+        <code>docs/data/accuracy.json</code>.
+      </caption>
+      <thead>
+        <tr><th>Method</th><th>τ = 0.2</th><th>τ = 0.3</th><th>τ = 0.5</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Plain archive</td><td>0.905</td><td>0.210</td><td>0.103</td></tr>
+        <tr><td>Refitted scales (0 B)</td><td>1.000</td><td>0.317</td><td>0.103</td></tr>
+        <tr class="highlight"><td>Steering, MSE to logits</td><td>0.304</td><td>0.094</td><td>0.094</td></tr>
+        <tr><td>Steering, KL to teacher</td><td>0.999</td><td>0.158</td><td>0.103</td></tr>
+        <tr><td>Scales + KL steering</td><td>1.000</td><td>0.516</td><td>0.103</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Fitting the steering offsets to <em>minimise drift</em> — the objective that
+      produced Table 2 — drops accuracy from 90.5% to <strong>30.4%</strong>. The
+      cheapest way to reduce squared logit error is to shrink the logits toward their
+      mean, which flattens the ordering a classifier needs: shape drift rises from 0.227
+      to 0.825 while raw drift falls slightly. The correction worked and the model got
+      worse at its job. The same offsets fitted to a KL divergence to the teacher's
+      distribution restore <strong>0.999</strong>, with shape drift down 16% and raw
+      drift barely moving (0.950 → 0.937). Cross-entropy against labels gives 0.998.
+    </p>
+    <p>
+      Past the cliff at τ = 0.3 no single correction recovers much, but the combination
+      does: 0.210 plain, 0.317 with scales, <strong>0.516</strong> with scales plus KL
+      steering — and that combination has <em>higher</em> drift (0.786) than scales alone
+      (0.730) while being far more accurate. Over the eighteen measured points the
+      correlation between drift and accuracy loss is r = 0.65, with exceptions in both
+      directions.
+    </p>
+
+    <h2>6. What to report instead</h2>
+    <p>
+      The recommendation is not "abandon drift". It is cheap to compute, it exposes real
+      damage, and in the companion paper it correctly ranks codecs that preserve output
+      scale. What the measurements above support is a short checklist:
+    </p>
+    <ol>
+      <li>
+        <strong>Report both axes.</strong> Raw drift and shape drift, or one of them with
+        the other's absence stated. The gap between them is the part of the error a
+        fitted scalar removes, and it is not noise: it was 76% of the reported damage at
+        τ = 0.2 and a 7× factor in the score.
+      </li>
+      <li>
+        <strong>Name the axis on every score.</strong> A
+        <span class="math">W<sub>D</sub></span> is only comparable to another
+        <span class="math">W<sub>D</sub></span> on the same distortion axis, against the
+        same reference family. Published scores without that context cannot be checked.
+      </li>
+      <li>
+        <strong>Pair every fidelity number with a task number.</strong> A classifier that
+        reports 90.5% accuracy at drift 0.950 and 30.4% at 0.88 makes the point better
+        than any argument: the two numbers are not measuring the same thing.
+      </li>
+      <li>
+        <strong>Report the objective of any correction.</strong> "Steering improves the
+        model" is meaningless without it. Offsets fitted to the reported metric made
+        accuracy three times worse; offsets fitted to the teacher's distribution made it
+        nearly perfect.
+      </li>
+    </ol>
+
+    <h2>7. Limitations and threats to validity</h2>
+    <p>
+      The accuracy benchmark is a ten-class synthetic problem with 1,024 test samples and
+      a 1.000 baseline, so it has no headroom to measure small gains and says nothing
+      about a trained transformer, ImageNet or perplexity. The drift and steering
+      measurements use a randomly initialised 526k-parameter MLP and random inputs; they
+      are weight-statistics and function-drift measurements, not task measurements. The
+      score comparisons use one reference family (uniform quantisation × magnitude
+      pruning + gzip -9) and one held-out input draw; the time term in
+      <span class="math">W<sub>D</sub></span> is wall-clock and moves with machine load,
+      which is why every cross-session comparison here is stated as a ratio taken within
+      one run. The scale-invariant axis is itself a choice: it forgives an error that
+      matters when the output magnitude is load-bearing, and §6 asks for both axes rather
+      than claiming one is correct.
+    </p>
+
+    <h2>8. Conclusion</h2>
+    <p>
+      Fidelity numbers for compressed networks are not neutral observations; each one is a
+      definition, and the definition decides the verdict. On the same archives, raw drift
+      says a pruned codec loses to the reference by 6× and shape drift says it wins by
+      2.9×; drift-optimal steering improves the metric by 39% and costs 60 points of
+      accuracy; KL-optimal steering leaves the metric almost unchanged and restores the
+      task. The measurements that survive all of these choices are the ones that come in
+      pairs — bytes with a ratio, drift with a task, a correction with its objective —
+      and the honest summary of this codec is the one the main paper gives, stated twice
+      in two currencies that disagree.
+    </p>
+
+    <h2>References</h2>
+    <div class="references">
+      <ol>
+        <li>
+          S. Han, H. Mao, W. J. Dally. Deep Compression: Compressing Deep Neural Networks
+          with Pruning, Trained Quantization and Huffman Coding. ICLR 2016.
+          arXiv:1510.00149.
+        </li>
+        <li>
+          E. Frantar, S. Ashkboos, T. Hoefler, D. Alistarh. GPTQ: Accurate
+          Post-Training Quantization for Generative Pre-trained Transformers. ICLR 2023.
+          arXiv:2210.17323.
+        </li>
+        <li>
+          M. Nagel, M. Fournarakis, R. A. Amjad, Y. Bondarenko, M. van Baalen, T. Blankevoort.
+          A White Paper on Neural Network Quantization. arXiv:2106.08295, 2021.
+        </li>
+        <li>
+          T. Weissman, V. Misra. The Weissman Score. As reported in the 2026 AIT
+          compression challenge; defined for lossless compression.
+        </li>
+        <li>
+          A. M. Turner, L. Thiergart, D. Udell, G. Leech, U. Mini, M. MacDiarmid.
+          Activation Addition: Steering Language Models Without Optimization.
+          arXiv:2308.10248, 2023.
+        </li>
+        <li>
+          N. Rimsky, N. Gabrieli, J. Schulz, M. Tong, E. Hubinger, A. M. Turner. Steering
+          Llama 2 via Contrastive Activation Addition. arXiv:2312.06681, 2023.
+        </li>
+        <li>
+          C.-E. Sun, G. Yan, Z. Wang, T.-W. Weng. Steer2Edit: From Activation Steering to
+          Component-Level Editing. NeurIPS 2026. arXiv:2602.09870.
+        </li>
+      </ol>
+    </div>
+  </article>
+
+  <footer class="paper-footer">
+    <span>The Bat · <a href="https://github.com/BoogerCheeseOnRye/QuantizationQuantizationizer">source</a> · <a href="paper.html">main paper</a> · <a href="visualize.html">measurements</a></span>
+    <span>BoogerCheeseOnRye · <a class="orcid" rel="me" href="https://orcid.org/0009-0003-2158-8376">ORCID 0009-0003-2158-8376</a></span>
+  </footer>
+</body>
+</html>

@@ -10,6 +10,8 @@ reconstruction against the original weights.
 📄 **[Paper](docs/paper.html)** — *Four-Stage Weight Compression, Measured End to End*
 (v3): measured rate–distortion, the least-squares
 scale theorem, and the rate floor behind the 50–200× question.
+📐 **[Companion paper](docs/fidelity.html)** — *What Compression Fidelity Metrics Hide*
+(v1): why output drift is scale-dominated and gameable, and what to report instead.
 📊 **[Measurements](docs/visualize.html)** — interactive dashboard over 30
 archives. Both pages are published from `docs/` by GitHub Actions; if the site
 404s, enable Pages under *Settings → Pages → Source: GitHub Actions*.
@@ -30,6 +32,14 @@ unchanged; the options behind every new section are opt-in for exactly that reas
 ("Changes in this version") and a `v3` stamp in its header. The archive format is
 versioned separately (`version: 2` in every `.thebat`) and has not changed across any of
 these revisions.
+
+**The split.** The measurement argument now has its own paper:
+[`docs/fidelity.html`](docs/fidelity.html) is *Part II* — "What Compression Fidelity
+Metrics Hide" — at **v1**, reusing the same datasets and sections 5.20–5.27 of the main
+paper but making a different claim. Its tables number independently from 1 and its figures
+are quote-checked against `docs/data/*.json` by the test suite, so the two papers cannot
+drift apart silently. Part I keeps every section it had; nothing was removed to make the
+split.
 
 Commits, if you want to see the sequence: [`c3c02ab`](https://github.com/BoogerCheeseOnRye/QuantizationQuantizationizer/commit/c3c02ab)
 added the paper (v1), [`1e36f82`](https://github.com/BoogerCheeseOnRye/QuantizationQuantizationizer/commit/1e36f82)
@@ -671,7 +681,7 @@ covered by tests.
 ## Testing
 
 ```bash
-pytest tests/ -q          # 191 tests
+pytest tests/ -q          # 194 tests
 ```
 
 Coverage includes:
