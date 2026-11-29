@@ -1008,6 +1008,74 @@
       coder more cleverly per layer.
     </p>
 
+    <h3>5.17 Recovery: training after decompression</h3>
+    <p>
+      Section 9 called the recovery stage the binding constraint, and Section 5.14 gave
+      the reason it should be cheap: quantisation damage is not benign noise but a
+      scale bias plus a set of deleted weak connections. This section tests the cheapest
+      version against a task with a real loss instead of a weight metric. The task is the
+      distillation pair this repository already uses: a random 16-64-16 teacher with
+      tanh, 256 synthetic inputs, and a 16-256-256-16 student trained for 600 steps to
+      imitate it. The student fits those 256 inputs essentially exactly, so it is a
+      memoriser rather than a generaliser; scoring uses 256 held-out inputs it never saw,
+      which is the only number that can distinguish recovery from memorisation.
+    </p>
+    <table>
+      <caption>
+        <strong>Table 14.</strong> Task MSE after compression and after two recovery
+        schemes, with the share of the damage recovered. The archive column is the size
+        of the artifact that decodes to the recovered weights: scale recovery changes
+        nothing else, so it costs zero bytes. The last column re-encodes the
+        straight-through weights at the same threshold, which is what deployment would
+        actually ship.
+      </caption>
+      <thead>
+        <tr><th>τ</th><th>No recovery</th><th>Scales recovered</th><th>Damage recovered</th><th>Archive</th><th>STE (float)</th><th>STE (re-encoded)</th></tr>
+      </thead>
+      <tbody>
+        <tr class="highlight"><td>0.2</td><td>0.04898 (+1204%)</td><td>0.00583 (+55%)</td><td>95%</td><td>22,591</td><td>0.03060</td><td>0.07145 (+1802%)</td></tr>
+        <tr><td>0.3</td><td>0.06270 (+1569%)</td><td>0.00696 (+85%)</td><td>95%</td><td>20,671</td><td>0.04723</td><td>0.07963 (+2020%)</td></tr>
+        <tr><td>0.5</td><td>0.08063 (+2046%)</td><td>0.03075 (+718%)</td><td>65%</td><td>18,367</td><td>0.07246</td><td>0.08257 (+2098%)</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Training the scales with the codes frozen recovers almost all of it: 95% of the
+      damage at τ = 0.2 and τ = 0.3, 65% at τ = 0.5, for 200 Adam steps and no storage at
+      all. The result is deployable rather than a diagnostic, and that was checked rather
+      than assumed — the learned scales are written back into the archive with
+      <code>replace_scales</code>, the archive keeps its exact size, and decoding it
+      reproduces the recovered held-out MSE to the digit (a test asserts the weights are
+      bit-identical).
+    </p>
+    <p>
+      Full straight-through quantisation-aware training does worse, and the way it fails
+      is instructive. Only a learning rate of 1e-5 survived a sweep — 3e-5 gives 0.20 and
+      1e-4 gives 0.30 at τ = 0.2, and 7.27 at τ = 0.5, against 0.049 for doing nothing —
+      and even at that rate it recovers only 41%, 26% and 11%. Worse, its gains do not
+      survive the container: re-encoding the fine-tuned weights at the same threshold
+      yields 0.071, 0.080 and 0.083, which is <em>worse</em> than shipping the archive untouched
+      in all three rows. The fine-tune moves weights off the code lattice, and
+      re-quantising them makes different and worse decisions. Recovery that is not
+      aware of the encoder it will be stored in is a measurement artefact.
+    </p>
+    <p>
+      There is a third result here, about what to measure. Weight cosine <em>falls</em> after a
+      successful recovery — 0.914 to 0.710 at τ = 0.2 — while task error falls by 8.4×.
+      Fitting scales rotates the reconstruction away from the original weights while
+      removing exactly the bias that mattered, which is the third time in this paper that
+      a weight-space number points the wrong way (Sections 5.14, 5.16). The honest metric
+      for this pipeline is downstream error on a held-out set, and it costs a task to
+      obtain.
+    </p>
+    <p>
+      Why one scalar per channel is enough up to τ = 0.3: that is where the damage lives.
+      Beyond it recovery degrades — 65% at τ = 0.5 — because the remaining error is in the
+      decisions, not the scales, and no scale restores a weight that was zeroed. Two
+      limits bound the section: the model is a small MLP on a synthetic distillation task,
+      and recovery here is a fit to the 256 training inputs, so this says what is
+      possible, not what a transformer gets.
+    </p>
+
     <h2>6. The rate floor: why 50–200× is not reachable here</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -1041,7 +1109,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 14.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 15.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -1116,11 +1184,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 15).
+      rule and the same coder (Table 16).
     </p>
     <table>
       <caption>
-        <strong>Table 15.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 16.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -1167,12 +1235,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 16 edits
+      an edit is representable only if it crosses a rounding boundary. Table 17 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 16.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 17.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the
@@ -1280,7 +1348,11 @@
       stored and cut RMSE by up to 18% at identical size, and a delta patch makes a
       weight edit cost 3.4 kB instead of a layer rewrite. The binding constraint is
       now the recovery stage: at the sparsity that buys 50×, the archive needs
-      fine-tuning to be useful, and no coder change fixes that.
+      fine-tuning to be useful, and no coder change fixes that. Section 5.17 then tests
+      the cheapest form of that fine-tuning and finds it nearly free: learning one scale
+      per channel with the codes frozen recovers 95% of the task damage at τ = 0.2 and
+      0.3 for zero extra bytes, and only 65% at τ = 0.5, where the deleted weights
+      rather than the scales are what is left to fix.
     </p>
     <p>
       Two further roadmap items are now closed by measurement rather than by argument. A

@@ -348,8 +348,16 @@ The paper named three next steps. All three are implemented and measured by
   base archive; applying it decodes, edits and re-encodes only the touched tensors. 100
   edits cost 3.4 kB against 50.9 kB to rewrite the layer, and a stale patch is
   rejected. The edit still snaps to the codec, so resolution is unchanged.
-- [ ] **Recovery stage.** At 97%+ sparsity the archive needs fine-tuning to be useful.
-  Nothing here does that, and it is now the binding constraint rather than the coder.
+- [x] **Recovery stage.** `recovery.py` trains after decompression against any
+  `loss_fn(state)`. Keeping the ternary codes fixed and learning only the per-channel
+  scales recovers **95% of the damage** at τ = 0.2 and 0.3, and 65% at τ = 0.5, on a
+  distillation task scored on held-out inputs — for **zero extra bytes**, because the
+  scale count is unchanged and `replace_scales` writes them straight back into the
+  archive (the decoded archive reproduces the recovered error exactly). Full
+  straight-through QAT did worse (41/26/11%) and its gains vanish on re-encoding, which
+  is the finding worth keeping: recovery has to know how the result will be stored.
+  Weight cosine *falls* while the task recovers, which is the third time weight-space
+  metrics point the wrong way (paper §5.17).
 - [x] **Adaptive per-layer settings** — measured, and deliberately not the default.
   `threshold="auto"` gives each tensor its own cut-off from a grid, constrained to spend
   no more bits than the global reference, so it cannot lose per layer. Under a
@@ -480,6 +488,24 @@ Signed k-means: centroids initialized from quantiles, refined with Lloyd
 iterations on a bounded sample, then every weight assigned in chunks. The codebook
 is stored as FP32 and the indices are Huffman-coded.
 
+### Recovery (optional)
+
+Compression is lossy, so the archive is a starting point rather than a finished model.
+`recovery.py` trains after decompression through a plain `loss_fn(state)` callback:
+
+```python
+from recovery import scale_recovery
+
+state = compressor.decompress(artifact)
+recovered, scales = scale_recovery(state, loss_fn, steps=200, threshold=0.2,
+                                   return_scales=True)
+artifact = ModelCompressor.replace_scales(artifact, scales)  # same size, better model
+```
+
+Keeping the codes fixed and learning one scale per channel is what works: it recovers
+95% of the task damage at τ = 0.2 for zero extra bytes. A straight-through fine-tune is
+also provided, and measured to do worse — its gains do not survive re-encoding (§5.17).
+
 ### Entropy coding
 
 Canonical Huffman codes are built from symbol frequencies and stored as
@@ -493,7 +519,7 @@ covered by tests.
 ## Testing
 
 ```bash
-pytest tests/ -q          # 134 tests
+pytest tests/ -q          # 141 tests
 ```
 
 Coverage includes:
@@ -520,6 +546,9 @@ Coverage includes:
   foreign files
 - per-layer allocation: every layer stays within its reference bit budget and never
   scores worse under its objective, for both objectives, and "auto" round-trips
+- recovery: scale fitting keeps the ternary codes, written-back scales reproduce the
+  recovered weights bit-exactly at unchanged archive size, and the straight-through
+  estimator passes gradients
 - docs integrity: pages, assets and the generated dataset are present and
   internally consistent; paper tables are numbered in reading order and every row
   has a cell for every column

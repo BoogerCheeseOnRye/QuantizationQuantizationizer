@@ -943,6 +943,26 @@ class ModelCompressor:
                 best, best_bits, best_error, chosen = candidate, bits, error, tau
         return best, chosen
 
+    @staticmethod
+    def replace_scales(artifact: Dict, scales: Dict[str, torch.Tensor]) -> Dict:
+        """Return a copy of the archive with new per-channel scales.
+
+        The codes are untouched, so this is how a scale-only recovery stage is written
+        back: the archive keeps its size and decodes to the recovered weights.
+        """
+        updated = dict(artifact)
+        updated["layers"] = {}
+        for name, layer in artifact["layers"].items():
+            if name not in scales:
+                updated["layers"][name] = layer
+                continue
+            if layer.get("kind") == "raw" or "scale" not in layer:
+                raise KeyError(f"{name} has no scale to replace")
+            replacement = dict(layer)
+            replacement["scale"] = torch.as_tensor(scales[name]).detach().to(torch.float32)
+            updated["layers"][name] = replacement
+        return updated
+
     def _decode_layer(self, layer: Dict[str, object]) -> torch.Tensor:
         shape = tuple(int(d) for d in layer["shape"])
         count = int(torch.as_tensor(shape).prod().item())
