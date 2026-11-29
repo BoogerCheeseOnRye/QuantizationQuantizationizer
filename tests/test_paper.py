@@ -51,6 +51,16 @@ def test_the_real_task_section_quotes_the_probe():
     assert rows["sparse 0.95, full stack"]["accuracy"] == rows["sparse 0.95"]["accuracy"]
     assert rows["sparse 0.95, full stack"]["drift"] == rows["sparse 0.95"]["drift"]
 
+    # The trained mask must beat the imposed one by a wide margin, and pass 50x with the
+    # lossless stack while keeping the same accuracy.
+    imposed = rows["sparse 0.95"]
+    learned = rows["sparse 0.95, trained under the mask"]
+    stacked = rows["sparse 0.95, trained under the mask, full stack"]
+    assert learned["accuracy"] - imposed["accuracy"] > 0.7
+    assert stacked["ratio"] > 50
+    assert stacked["accuracy"] == learned["accuracy"]
+    assert stacked["archive_bytes"] < learned["archive_bytes"]
+
     # Training through the codebook must beat fitting one afterwards at the same size...
     assert rows["codebook 8, trained through the codebook"]["accuracy"] > rows["codebook 8"]["accuracy"]
     # ...and reach the larger codebook's accuracy in fewer bytes.

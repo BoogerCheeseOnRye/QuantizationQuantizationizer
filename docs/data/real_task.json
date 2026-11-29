@@ -5,6 +5,10 @@
     8,
     16
   ],
+  "qat_sparse": [
+    0.9,
+    0.95
+  ],
   "source": "https://storage.googleapis.com/cvdf-datasets/mnist/",
   "epochs": 3,
   "parameters": 101770,
@@ -18,7 +22,7 @@
       "accuracy": 0.9305,
       "drop": 0.0305,
       "drift": 0.63274,
-      "roundtrip_seconds": 0.021
+      "roundtrip_seconds": 0.015
     },
     {
       "setting": "ternary 0.2",
@@ -27,7 +31,7 @@
       "accuracy": 0.7488,
       "drop": 0.2122,
       "drift": 0.94485,
-      "roundtrip_seconds": 0.018
+      "roundtrip_seconds": 0.014
     },
     {
       "setting": "ternary 0.3",
@@ -36,7 +40,7 @@
       "accuracy": 0.3132,
       "drop": 0.6478,
       "drift": 1.2248,
-      "roundtrip_seconds": 0.02
+      "roundtrip_seconds": 0.014
     },
     {
       "setting": "codebook 8",
@@ -45,7 +49,7 @@
       "accuracy": 0.9558,
       "drop": 0.0052,
       "drift": 0.02492,
-      "roundtrip_seconds": 0.041
+      "roundtrip_seconds": 0.035
     },
     {
       "setting": "codebook 16",
@@ -54,7 +58,7 @@
       "accuracy": 0.9589,
       "drop": 0.0021,
       "drift": 0.00608,
-      "roundtrip_seconds": 0.052
+      "roundtrip_seconds": 0.059
     },
     {
       "setting": "sparse 0.9",
@@ -63,7 +67,7 @@
       "accuracy": 0.3133,
       "drop": 0.6477,
       "drift": 0.88107,
-      "roundtrip_seconds": 0.011
+      "roundtrip_seconds": 0.009
     },
     {
       "setting": "sparse 0.95",
@@ -72,7 +76,7 @@
       "accuracy": 0.1671,
       "drop": 0.7939,
       "drift": 1.0807,
-      "roundtrip_seconds": 0.008
+      "roundtrip_seconds": 0.006
     },
     {
       "setting": "sparse 0.95, full stack",
@@ -81,7 +85,7 @@
       "accuracy": 0.1671,
       "drop": 0.7939,
       "drift": 1.0807,
-      "roundtrip_seconds": 0.01
+      "roundtrip_seconds": 0.009
     },
     {
       "setting": "ternary 0.2, trained through the quantiser",
@@ -108,6 +112,33 @@
       "accuracy": 0.9604,
       "drop": 0.0006,
       "drift": 0.00106,
+      "roundtrip_seconds": 0.0
+    },
+    {
+      "setting": "sparse 0.9, trained under the mask",
+      "archive_bytes": 19909,
+      "ratio": 20.45,
+      "accuracy": 0.9419,
+      "drop": 0.0191,
+      "drift": 1e-05,
+      "roundtrip_seconds": 0.0
+    },
+    {
+      "setting": "sparse 0.95, trained under the mask",
+      "archive_bytes": 12869,
+      "ratio": 31.63,
+      "accuracy": 0.932,
+      "drop": 0.029,
+      "drift": 1e-05,
+      "roundtrip_seconds": 0.0
+    },
+    {
+      "setting": "sparse 0.95, trained under the mask, full stack",
+      "archive_bytes": 7838,
+      "ratio": 51.94,
+      "accuracy": 0.932,
+      "drop": 0.029,
+      "drift": 1e-05,
       "roundtrip_seconds": 0.0
     }
   ]

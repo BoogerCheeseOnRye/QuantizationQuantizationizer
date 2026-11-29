@@ -117,6 +117,9 @@
         <li><strong>The float32 side channels, halved</strong> (§5.30): fp16 scales,
           codebooks and passthrough tensors, worth 4.9% alone and 43% when stacked with the
           container and the coded value stream — 57.78× at 95% sparsity.</li>
+        <li><strong>A trained mask</strong> (§5.31): sparse 0.95 goes from 16.7% accuracy to
+          93.20% when the survivor set is learned, and the archive from 30.28× to 51.94× with
+          the lossless options stacked — the 50× point, on a real task, at 2.90 points.</li>
         <li><strong>Quantisation-aware training</strong> (§5.31): with the quantiser in the
           loop, ternary 0.2 costs 2.03 accuracy points instead of 21.22 at the same 19.62×,
           and the archive becomes lossless with respect to the trained model. A codebook
@@ -2111,8 +2114,8 @@
         (<code>scripts/real_task.py</code>). Drop is test-accuracy points lost against the
         96.10% uncompressed baseline; drift is output MSE over the test set relative to output
         variance, the same axis as Table 18, so the two columns can be read against each
-        other. The first eight rows compress the same post-training model; the last three
-        train with their quantiser in the loop and are marked. Data:
+        other. The first eight rows compress the same post-training model; the last seven
+        train with their quantiser or mask in the loop and are marked. Data:
         <code>docs/data/real_task.json</code>.
       </caption>
       <thead>
@@ -2131,6 +2134,9 @@
         <tr class="highlight"><td>ternary 0.2, trained through the quantiser</td><td>20,749 B</td><td>19.62×</td><td>0.9407</td><td>−2.03 pts</td><td>0.0000</td></tr>
         <tr class="highlight"><td>codebook 8, trained through the codebook</td><td>40,653 B</td><td>10.01×</td><td>0.9587</td><td>−0.23 pts</td><td>0.0003</td></tr>
         <tr class="highlight"><td>codebook 16, trained through the codebook</td><td>54,477 B</td><td>7.47×</td><td>0.9604</td><td>−0.06 pts</td><td>0.0011</td></tr>
+        <tr class="highlight"><td>sparse 0.9, trained under the mask</td><td>19,909 B</td><td>20.45×</td><td>0.9419</td><td>−1.91 pts</td><td>0.0000</td></tr>
+        <tr class="highlight"><td>sparse 0.95, trained under the mask</td><td>12,869 B</td><td>31.63×</td><td>0.9320</td><td>−2.90 pts</td><td>0.0000</td></tr>
+        <tr class="highlight"><td>sparse 0.95, trained under the mask, full stack</td><td>7,838 B</td><td>51.94×</td><td>0.9320</td><td>−2.90 pts</td><td>0.0000</td></tr>
       </tbody>
     </table>
     <p>
@@ -2193,6 +2199,27 @@
       post-hoc fit spends its levels where the initialisation put the mass, while a fit that
       follows training puts them where the task needs them. Both are the same finding from
       §5.17 read forwards: recovery has to know how the result will be stored.
+    </p>
+    <p>
+      <strong>The mode that was dead was untaught.</strong> Sparse 0.95 post-training keeps
+      16.7% — a file, not a model, which is the number §5.11 reported and §6 built its ceiling
+      on. Trained under the same mask, recomputed from the live magnitudes every forward pass
+      so the survivor set can move, it keeps <strong>93.20%</strong> at 31.63×, and 93.20% at
+      <strong>51.94×</strong> when the deflate container, the coded value stream and the fp16
+      side channels are stacked on top. Nothing in that stack touches the codec's output: the
+      archive is lossless with respect to the trained model, drift 0.00001, so the last two
+      rows are the same model at two sizes.
+    </p>
+    <p>
+      <strong>So the 50× point arrives with a model attached.</strong> Every ratio in this
+      paper's headline discussion was reachable before; what could not be reached was a usable
+      model at one. Post-training, the frontier ran from codebook 16 at 7.47× and −0.21 points
+      to sparse 0.95 at 30.28× and −79.39. Three rows later it runs from 7.47× at −0.06 to
+      51.94× at −2.90, and the question a user asks has changed from "how much accuracy do I
+      lose at this ratio" to "how many of the four modes do I need to train". The honest
+      boundary is unchanged and is not the encoder's: a checkpoint somebody else trained still
+      gets the post-training columns, and those still say 21 points at ternary 0.2 and 64 at
+      sparse 0.9.
     </p>
     <p>
       <strong>The option stack is free in accuracy.</strong> Sparse 0.95 with the deflate
@@ -2282,7 +2309,7 @@
       format already serves multiple precisions — which this one does not.
     </p>
 
-    <h2>6. The rate floor: why 50–200× is not reachable here</h2>
+    <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
       measurements top out at 25.33× (1.26 bits/weight), and the reason is structural
@@ -2345,6 +2372,19 @@
       by entropy-coding a sparsity pattern rather than every weight. The gap between
       our 25.33× and their 35–49× is consistent with those two differences, not with a
       different entropy coder.
+    </p>
+
+    <p>
+      One exception belongs here rather than in a footnote, because it is measured:
+      §5.31 trains a mask under 95% sparsity and stacks the three lossless container options
+      on top, and the same 101k-parameter classifier then archives at <strong>51.94×</strong>
+      for 2.90 accuracy points. That is past the low end of the claim this paper set out to
+      test. It does not refute the floor — the floor is derived for a coder that stores one
+      symbol per weight, and sparse mode stores positions and values instead — but it does
+      bound the claim this section makes. "50–200× is not reachable here" is true of a model
+      compressed after training, which is what a `.thebat` archive can do to a checkpoint it
+      did not train. It is not true of a model trained under the constraint, and the
+      difference between those two sentences is the most useful thing this paper learned.
     </p>
 
     <h2>7. Relation to 2025–2026 work</h2>

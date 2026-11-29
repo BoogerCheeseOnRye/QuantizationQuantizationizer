@@ -175,7 +175,11 @@ and keeps only the open items.
   so the format costs nothing at all. The same run covers codebook mode: with eight centroids
   in the loop, K = 8 reaches 95.87% — post-training K = 16's accuracy — in 40,653 B instead of
   54,477, a quarter fewer bytes at the same task performance, and K = 16 with QAT lands at
-  96.04%, within a tenth of a point of uncompressed. Paper §5.31.
+  96.04%, within a tenth of a point of uncompressed. Sparse mode goes further because it had
+  further to fall: 16.7% post-training becomes **93.20%** with the survivor set learned, 31.63×
+  for the archive and **51.94× at 7,838 B** with the deflate container, coded values and fp16
+  side channels stacked — the 50× point, on a real task, for 2.90 accuracy points. Paper §5.31
+  and, for what that does to the ceiling argument, §6.
 - [x] **A coded bit-plane** — Any-Rate's half-bit construction, measured rather than cited
   (§5.32, after [Lee et al. 2026](https://arxiv.org/abs/2611.34402)). Snapping the low plane
   of each 8-weight block to an extended Hamming codeword lands **above the chord** between

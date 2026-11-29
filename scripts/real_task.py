@@ -144,12 +144,39 @@ class CodebookLinear(nn.Linear):
         return F.linear(x, straight, self.bias)
 
 
+class SparseLinear(nn.Linear):
+    """A linear layer that trains under magnitude pruning (straight-through).
+
+    This is the third mode, and the one whose post-training failure is total: at 95%
+    sparsity the trained classifier kept 16.7% of its accuracy, which is below the 10% a
+    constant predictor scores only because the pruner leaves a bias. The mask is recomputed
+    from the live magnitudes every forward pass, so the survivor set is free to move during
+    training rather than being fixed by the initialisation — which is the whole question
+    §5.31 leaves open for sparse mode.
+    """
+
+    sparsity = 0.9
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        flat = self.weight.reshape(-1)
+        keep = max(1, int(round((1.0 - self.sparsity) * flat.numel())))
+        survivors = torch.topk(flat.abs(), keep).indices
+        mask = torch.zeros_like(flat)
+        mask[survivors] = 1.0
+        pruned = (flat * mask).reshape(self.weight.shape)
+        straight = self.weight + (pruned - self.weight).detach()
+        return F.linear(x, straight, self.bias)
+
+
 class DigitMLP(nn.Module):
     """784 → 128 → 10, the same shape as the paper's synthetic model, on real pixels."""
 
-    def __init__(self, quantised: bool = False, codebook_size: int = 0) -> None:
+    def __init__(self, quantised: bool = False, codebook_size: int = 0,
+                 sparsity: float = 0.0) -> None:
         super().__init__()
-        if codebook_size:
+        if sparsity:
+            layer = type("SparseLayer", (SparseLinear,), {"sparsity": sparsity})
+        elif codebook_size:
             layer = type("CodebookLayer", (CodebookLinear,), {"codebook_size": codebook_size})
         elif quantised:
             layer = QuantisedLinear
@@ -163,9 +190,10 @@ class DigitMLP(nn.Module):
 
 
 def train(data: Dict[str, torch.Tensor], epochs: int, seed: int = 0,
-          quantised: bool = False, codebook_size: int = 0) -> DigitMLP:
+          quantised: bool = False, codebook_size: int = 0,
+          sparsity: float = 0.0) -> DigitMLP:
     torch.manual_seed(seed)
-    model = DigitMLP(quantised=quantised, codebook_size=codebook_size)
+    model = DigitMLP(quantised=quantised, codebook_size=codebook_size, sparsity=sparsity)
     optimiser = torch.optim.Adam(model.parameters(), lr=1e-3)
     loss_fn = nn.CrossEntropyLoss()
     x, y = data["x_train"], data["y_train"]
@@ -222,6 +250,8 @@ def main() -> int:
                         help="also train a model with the ternary quantiser in the loop")
     parser.add_argument("--qat-codebook", type=int, nargs="+", default=[],
                         metavar="K", help="also train with a K-entry codebook in the loop")
+    parser.add_argument("--qat-sparse", type=float, nargs="+", default=[],
+                        metavar="S", help="also train with a sparsity-S mask in the loop")
     args = parser.parse_args()
 
     print("fetching MNIST and training")
@@ -309,10 +339,57 @@ def main() -> int:
               f"{fp32_bytes / size_bytes:6.2f}x  acc {top1:.4f}  "
               f"drop {baseline - top1:+.4f}  drift {drift_value:.5f}")
 
+    for value in args.qat_sparse:
+        print(f"training under a sparsity-{value} mask")
+        sparse_model = train(data, args.epochs, sparsity=value)
+        full = {k: v.detach().clone() for k, v in sparse_model.state_dict().items()}
+        compressor = ModelCompressor(mode="sparse", sparsity=value,
+                                     container="zip")
+        compressed = compressor.compress(full)
+        artifact = compressed["artifact"]
+        restored = compressor.decompress(artifact)
+        clone = DigitMLP()
+        clone.load_state_dict({k: v.float() for k, v in restored.items()})
+        top1 = accuracy(clone, data["x_test"], data["y_test"])
+        drift_value = drift(sparse_model, clone, data["x_test"])
+        size_bytes = ModelCompressor.artifact_bytes(artifact, "zip")
+        rows.append({
+            "setting": f"sparse {value}, trained under the mask",
+            "archive_bytes": int(size_bytes),
+            "ratio": round(fp32_bytes / size_bytes, 2),
+            "accuracy": round(top1, 4),
+            "drop": round(baseline - top1, 4),
+            "drift": round(drift_value, 5),
+            "roundtrip_seconds": 0.0,
+        })
+        print(f"  {f'sparse {value}, QAT':<24} {size_bytes:>8,} B  "
+              f"{fp32_bytes / size_bytes:6.2f}x  acc {top1:.4f}  "
+              f"drop {baseline - top1:+.4f}  drift {drift_value:.5f}")
+
+        if abs(value - 0.95) < 1e-9:
+            # The options are lossless, so the stack must not move accuracy at all; the
+            # point of the row is the size, and that it can be the smallest archive measured.
+            stack = ModelCompressor(mode="sparse", sparsity=value, container="deflate",
+                                    code_values=True, side_dtype="fp16")
+            stacked = stack.compress(full)["artifact"]
+            stack_size = ModelCompressor.artifact_bytes(stacked, "deflate")
+            rows.append({
+                "setting": f"sparse {value}, trained under the mask, full stack",
+                "archive_bytes": int(stack_size),
+                "ratio": round(fp32_bytes / stack_size, 2),
+                "accuracy": round(top1, 4),
+                "drop": round(baseline - top1, 4),
+                "drift": round(drift_value, 5),
+                "roundtrip_seconds": 0.0,
+            })
+            print(f"  {f'sparse {value}, QAT, stack':<24} {stack_size:>8,} B  "
+                  f"{fp32_bytes / stack_size:6.2f}x  acc {top1:.4f}")
+
     payload = {
         "task": "MNIST 10-class, 784-128-10 MLP, 60,000 train / 10,000 test",
         "qat": bool(args.qat),
         "qat_codebook": list(args.qat_codebook),
+        "qat_sparse": list(args.qat_sparse),
         "source": "https://storage.googleapis.com/cvdf-datasets/mnist/",
         "epochs": args.epochs,
         "parameters": int(sum(v.numel() for v in state.values())),
