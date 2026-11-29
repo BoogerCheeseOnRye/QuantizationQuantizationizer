@@ -396,7 +396,7 @@ A `.thebat` file is `torch.save` of a dict, readable with `weights_only=True`:
 {
   "format": "the-bat",
   "version": 2,
-  "mode": "ternary" | "codebook",
+  "mode": "ternary" | "codebook" | "sparse",
   "config": {...},
   "tensor_order": ["fc1.weight", ...],
   "layers": {
@@ -481,7 +481,7 @@ covered by tests.
 ## Testing
 
 ```bash
-pytest tests/ -q          # 69 tests
+pytest tests/ -q          # 112 tests
 ```
 
 Coverage includes:
@@ -498,8 +498,14 @@ Coverage includes:
 - the analytic model: least-squares optimality, the uniform-weight closed form,
   entropy bounds, bit budgets
 - every CLI command, including the measured report size matching the file on disk
+- the roadmap features: sparse round trips, least-squares scales at identical
+  archive size, delta patches (apply, stale rejection, save/load), and the
+  generated roadmap dataset
+- the real-model benchmark: byte accounting, constant container framing, and the
+  matched-RMSE noise control
 - docs integrity: pages, assets and the generated dataset are present and
-  internally consistent
+  internally consistent; paper tables are numbered in reading order and every row
+  has a cell for every column
 
 CI (`.github/workflows/ci.yml`) runs the suite on Python 3.10–3.12, lints for
 syntax errors, smoke-tests the demo/CLI, and builds the Docker image.
