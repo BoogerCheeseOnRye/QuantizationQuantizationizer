@@ -31,7 +31,7 @@ false: the arithmetic was sound, the fidelity was not.
 | Best fidelity–rate compromise (synthetic MLP) | **17.11×** | 0.933 | the honest headline |
 | Highest ratio before fidelity collapses | **25.33×** | 0.866 | a quarter of the low end of the claim |
 | Sparse-index mode, 99% of weights deleted | **71.21×** | 0.172 | reaches the claim; the model is gone |
-| Real trained GNN, 225 tensors | **6.09–6.69×** | 0.72–0.95 | container-bound; ~11.6× once packed |
+| Real trained GNN, 225 tensors | **6.09–6.69×** | 0.72–0.95 | 11.14× with the packed container |
 
 Three things worth saying plainly:
 
@@ -48,8 +48,8 @@ So: **this compresses the weights it was tested on about 6–25×, not 50–200�
 is also a weight-space number; on the real network the output has already moved
 further than it varies across inputs at a cosine of 0.945 (§5.14), so treat the table
 as an upper bound on usefulness. Two things would close the gap, and both are
-engineering rather than rhetoric: a packed container (measured target ~11.6× on the
-one real network tested) and a recovery stage that trains the decompressed model, with
+engineering rather than rhetoric: a packed container (measured: 6.09× → 11.14× on
+the one real network tested) and a recovery stage that trains the decompressed model, with
 the fidelity at 50× trained back rather than assumed. The rate floor is derived in
 §6 of the paper; the roadmap below tracks what is done and what is not.
 
@@ -141,6 +141,9 @@ python bat.py compress model.pt --threshold 0.3 --scale ls -o model.thebat
 
 # Apply recorded weight edits as a small delta instead of re-encoding
 python bat.py patch model.thebat edits.json -o model.patched.thebat
+
+# Packed container: one header plus raw tensor bytes (45% smaller on many-tensor models)
+python bat.py compress model.pt -o model.thebat --container packed
 ```
 
 `compress` writes `model.thebat` plus `model_report.json` (per-layer bits, sparsity,
@@ -358,9 +361,12 @@ The paper named three next steps. All three are implemented and measured by
   per tensor object — visible only on a model with many small tensors. At matched
   weight RMSE, random noise moves the model's output 1.4–2.7× *less* than the ternary
   code does, so the error is structured, not benign noise.
-- [ ] **Packed container.** Write the payload as one stream instead of a pickle of
-  tensor objects. Measured target: 266,133 → ~140,000 bytes on the GNN above, 6.09× →
-  ~11.6×, with no change to the coder.
+- [x] **Packed container.** `container="packed"` writes one zlib-compressed header
+  plus contiguous tensor bytes instead of a pickle of tensor objects. Measured: 266,133
+  → **145,536 bytes** on the GNN above, **6.09× → 11.14×**, with the payload
+  byte-identical and both containers decoding to the same weights. Saves 3.9% on the
+  four-tensor MLP and 45.3–45.7% on 225 tensors (paper §5.15); opt-in, since
+  `torch.save` archives stay inspectable.
 - [ ] **Faster decoding.** The Huffman decoder is a Python loop (~3M weights/s) and
   there is no ternary kernel, so the archive must be expanded to float32 before
   inference. Nothing here speeds up inference.
@@ -433,7 +439,7 @@ versions and foreign files are rejected.
 
 Shared options: `--mode {ternary,codebook,sparse}`, `--threshold`, `--codebook-size`,
 `--block-size`, `--prune-ratio`, `--sparsity` (sparse mode), `--scale {mean,ls}`
-(ternary scale rule).
+(ternary scale rule), `--container {zip,packed}` (archive serialisation).
 
 ## How the pieces work
 
@@ -481,7 +487,7 @@ covered by tests.
 ## Testing
 
 ```bash
-pytest tests/ -q          # 112 tests
+pytest tests/ -q          # 125 tests
 ```
 
 Coverage includes:
@@ -503,6 +509,9 @@ Coverage includes:
   generated roadmap dataset
 - the real-model benchmark: byte accounting, constant container framing, and the
   matched-RMSE noise control
+- both containers: packed streams decode bit-exactly in all three modes, are never
+  larger than the zip form, load through the same classmethod, and reject corrupt or
+  foreign files
 - docs integrity: pages, assets and the generated dataset are present and
   internally consistent; paper tables are numbered in reading order and every row
   has a cell for every column
@@ -524,7 +533,8 @@ syntax errors, smoke-tests the demo/CLI, and builds the Docker image.
    before inference.
 5. **Container overhead.** Small models lose about half their archive to PyTorch
    serialization metadata — 48–57% on a 225-tensor network (paper §5.14), roughly
-   290 bytes per tensor object.
+   290 bytes per tensor object. `--container packed` removes it (§5.15), but the
+   default writer is still `torch.save` so archives stay inspectable.
 6. **No architecture awareness.** Every floating-point tensor with ≥ 2 dims and
    ≥ 64 elements is encoded the same way, embeddings and conv weights included.
 

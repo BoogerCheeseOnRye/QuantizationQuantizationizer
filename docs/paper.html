@@ -853,8 +853,8 @@
     <p>
       That is a container defect, not a coding one, and it is the largest single gain
       available on a model of this shape: packing the payload into one stream and paying
-      the framing once would take the τ = 0.2 archive from 266,133 bytes to roughly
-      140,000, or 6.09× to about 11.6×. It also corrects a claim this paper made in
+      the framing once takes the τ = 0.2 archive from 266,133 bytes to 145,536, or
+      6.09× to 11.14×, which Section 5.15 implements and measures. It also corrects a claim this paper made in
       Section 8, that a hand-rolled format would recover "a few percent": on a model with
       many small tensors it is nearly half the file. The general lesson is uncomfortable
       for the rest of the paper. The synthetic models have four and six tensors, so every
@@ -892,6 +892,58 @@
       accuracy.
     </p>
 
+    <h3>5.15 The container, measured</h3>
+    <p>
+      Section 5.14 identified per-tensor framing as the limit on a real architecture.
+      This subsection removes it. A second container writes one zlib-compressed JSON
+      header followed by the raw tensor bytes, so the framing is paid once per archive
+      instead of once per tensor object. The payload is untouched: the two containers
+      hold the same bitstreams, the same scales and the same code-length tables, and a
+      test asserts that both decode to identical weights. Whatever the packed stream
+      saves is therefore overhead and nothing else.
+    </p>
+    <table>
+      <caption>
+        <strong>Table 12.</strong> The same artifact in both containers. Tensors is the
+        number of objects in the state dict. Saving is the share of the archive that was
+        framing. Ratios are against the float32 state dict of the same model; the payload
+        is byte-identical in both columns.
+      </caption>
+      <thead>
+        <tr><th>Model</th><th>Tensors</th><th>Setting</th><th>zip</th><th>packed</th><th>Saving</th><th>Ratio zip</th><th>Ratio packed</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>mlp_random</code></td><td>4</td><td>ternary τ = 0.2</td><td>123,065</td><td>118,233</td><td>3.9%</td><td>17.10×</td><td>17.80×</td></tr>
+        <tr><td><code>mlp_random</code></td><td>4</td><td>codebook K = 16</td><td>274,809</td><td>270,093</td><td>1.7%</td><td>7.66×</td><td>7.79×</td></tr>
+        <tr><td><code>mlp_random</code></td><td>4</td><td>sparse 95%</td><td>64,112</td><td>58,733</td><td>8.4%</td><td>32.82×</td><td>35.83×</td></tr>
+        <tr><td><code>mlp_trained</code></td><td>16</td><td>ternary τ = 0.2</td><td>22,591</td><td>18,501</td><td>18.1%</td><td>13.15×</td><td>16.05×</td></tr>
+        <tr><td><code>mlp_trained</code></td><td>16</td><td>codebook K = 16</td><td>43,455</td><td>39,416</td><td>9.3%</td><td>6.84×</td><td>7.54×</td></tr>
+        <tr><td><code>mlp_trained</code></td><td>16</td><td>sparse 95%</td><td>16,758</td><td>11,844</td><td>29.3%</td><td>17.72×</td><td>25.08×</td></tr>
+        <tr class="highlight"><td><code>main-chart</code></td><td>225</td><td>ternary τ = 0.2</td><td>266,133</td><td>145,536</td><td>45.3%</td><td>6.09×</td><td>11.14×</td></tr>
+        <tr><td><code>synth-gnn</code></td><td>225</td><td>ternary τ = 0.2</td><td>263,253</td><td>142,910</td><td>45.7%</td><td>6.16×</td><td>11.35×</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The saving tracks the tensor count, not the ratio: 3.9% on the four-tensor random
+      MLP, 18.1% on the sixteen-tensor trained one, 45.3–45.7% on the 225-tensor GNN. A
+      per-tensor cost of roughly 290 bytes predicts 1.2 kB for four tensors and 65 kB for
+      225, which is what the columns show. On the GNN the container change alone nearly
+      doubles the archive ratio, from 6.09× to 11.14× (6.16× to 11.35× on the second
+      run) — a larger gain than any coder change measured in this paper, and it required
+      no change to the codec.
+    </p>
+    <p>
+      Two things this does not do. It does not compress the payload: the header is
+      zlib-compressed because it is metadata, but the Huffman bitstreams, scales and
+      codebook tensors are written exactly as encoded, so no double coding is hidden in
+      these numbers. And it is not the default. <code>ModelCompressor(container="zip")</code>
+      remains what <code>save</code> writes, because a <code>torch.save</code> archive is
+      inspectable with <code>weights_only=True</code> and readable by any PyTorch install,
+      which matters more for a format whose point is auditability. Packed is opt-in via
+      <code>container="packed"</code> or <code>--container packed</code>, and the numbers
+      above are what flipping the default would buy.
+    </p>
+
     <h2>6. The rate floor: why 50–200× is not reachable here</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -925,7 +977,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 12.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 13.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -964,7 +1016,7 @@
       appeared that edits individual weights to change model behaviour. This section
       separates what those results change here from what they do not, and reports two
       probes of the claims that are testable on this artifact. Both are reproducible
-      with <code>python scripts/literature_probe.py</code>; Tables 13 and 14 are the
+      with <code>python scripts/literature_probe.py</code>; Tables T14 and T15 are the
       contents of <code>docs/data/literature.json</code>.
     </p>
 
@@ -1000,11 +1052,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 13).
+      rule and the same coder (Table 14).
     </p>
     <table>
       <caption>
-        <strong>Table 13.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 14.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -1051,12 +1103,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 14 edits
+      an edit is representable only if it crosses a rounding boundary. Table 15 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 14.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 15.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the
@@ -1170,8 +1222,8 @@
       Real weights also exposed a defect the synthetic models could not show. On a
       405k-parameter trained GNN with 225 tensors the archive reaches only 6.09–6.69×,
       because 48–57% of it is <code>torch.save</code> framing at roughly 290 bytes per
-      tensor object. Packing the payload would take that to about 11.6× without touching
-      the coder. The same experiment undermines the assumption that quantisation error is
+      tensor object. Packing the payload takes that to 11.14× without touching
+      the coder (§5.15). The same experiment undermines the assumption that quantisation error is
       benign noise: at matched weight RMSE, random error moves the model's output less
       than half as far as the ternary code does. The honest summary is that this pipeline
       stores weights at 6× on a real architecture, that recovering the other half is an

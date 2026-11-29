@@ -10,7 +10,10 @@ from __future__ import annotations
 import hashlib
 import heapq
 import io
+import json
 import os
+import struct
+import zlib
 from typing import Dict, Optional, Tuple
 
 import numpy as np
@@ -36,6 +39,100 @@ def _to_numpy(value) -> np.ndarray:
     if isinstance(value, torch.Tensor):
         return value.detach().cpu().numpy()
     return np.asarray(value)
+
+
+# -- container -------------------------------------------------------------
+# Two serialisations of the same artifact. "zip" is torch.save: portable and
+# inspectable, but every tensor object costs roughly 290 bytes of framing, which on
+# a model with 225 tensors swamps the payload. "packed" writes a zlib-compressed
+# JSON header followed by the raw tensor bytes, so the framing is paid once.
+PACKED_MAGIC = b"THEBAT-PACKED\x00"
+PACKED_VERSION = 1
+CONTAINERS = ("zip", "packed")
+_TUPLE_KEY = "__tuple__"
+_TENSOR_KEY = "__tensor__"
+_NUMPY_NATIVE = {
+    torch.float32, torch.float64, torch.int64, torch.int32,
+    torch.int16, torch.int8, torch.uint8, torch.bool,
+}
+
+
+def _numpy_dtype(dtype: torch.dtype):
+    return torch.empty(0, dtype=dtype).numpy().dtype
+
+
+def _torch_save_bytes(artifact: Dict) -> bytes:
+    buffer = io.BytesIO()
+    torch.save(artifact, buffer)
+    return buffer.getvalue()
+
+
+def _pack_node(node, blobs, cursor):
+    """Replace tensors with byte-range descriptions; collect their raw bytes."""
+    if isinstance(node, torch.Tensor):
+        tensor = node.detach().cpu().contiguous()
+        view = tensor if tensor.dtype in _NUMPY_NATIVE else tensor.view(torch.int16)
+        raw = view.numpy().tobytes()
+        blobs.append(raw)
+        spec = [str(tensor.dtype).replace("torch.", ""), list(tensor.shape),
+                cursor[0], len(raw)]
+        cursor[0] += len(raw)
+        return {_TENSOR_KEY: spec}
+    if isinstance(node, tuple):
+        return {_TUPLE_KEY: [_pack_node(item, blobs, cursor) for item in node]}
+    if isinstance(node, list):
+        return [_pack_node(item, blobs, cursor) for item in node]
+    if isinstance(node, dict):
+        return {str(key): _pack_node(value, blobs, cursor) for key, value in node.items()}
+    if isinstance(node, np.generic):
+        return node.item()
+    if isinstance(node, (bool, int, float, str)) or node is None:
+        return node
+    raise TypeError(f"cannot pack {type(node)!r} into a .thebat container")
+
+
+def pack_artifact(artifact: Dict) -> bytes:
+    """Serialise an archive as one header plus contiguous tensor bytes."""
+    blobs: list = []
+    header = {"version": PACKED_VERSION, "value": _pack_node(artifact, blobs, [0])}
+    encoded = zlib.compress(
+        json.dumps(header, separators=(",", ":")).encode("utf-8"), 9
+    )
+    return PACKED_MAGIC + struct.pack("<I", len(encoded)) + encoded + b"".join(blobs)
+
+
+def _unpack_node(node, payload):
+    if isinstance(node, dict):
+        if _TENSOR_KEY in node:
+            name, shape, offset, length = node[_TENSOR_KEY]
+            dtype = getattr(torch, name)
+            storage = dtype if dtype in _NUMPY_NATIVE else torch.int16
+            count = length // storage.itemsize
+            array = np.frombuffer(payload, dtype=_numpy_dtype(storage), count=count,
+                                  offset=offset).copy()
+            tensor = torch.from_numpy(array)
+            if storage is not dtype:
+                tensor = tensor.view(dtype)
+            return tensor.reshape(shape)
+        if _TUPLE_KEY in node:
+            return tuple(_unpack_node(item, payload) for item in node[_TUPLE_KEY])
+        return {key: _unpack_node(value, payload) for key, value in node.items()}
+    if isinstance(node, list):
+        return [_unpack_node(item, payload) for item in node]
+    return node
+
+
+def unpack_artifact(data: bytes) -> Dict:
+    """Rebuild an archive written by :func:`pack_artifact`."""
+    if not data.startswith(PACKED_MAGIC):
+        raise ValueError("not a packed .thebat container")
+    start = len(PACKED_MAGIC)
+    (header_length,) = struct.unpack("<I", data[start:start + 4])
+    body = start + 4
+    header = json.loads(zlib.decompress(data[body:body + header_length]).decode("utf-8"))
+    if header.get("version") != PACKED_VERSION:
+        raise ValueError(f"unsupported packed container version {header.get('version')!r}")
+    return _unpack_node(header["value"], memoryview(data)[body + header_length:])
 
 
 def _huffman_lengths(freqs: np.ndarray) -> np.ndarray:
@@ -529,11 +626,14 @@ class ModelCompressor:
         prune_ratio: float = 0.0,
         sparsity: float = 0.95,
         scale: str = "mean",
+        container: str = "zip",
         min_weight_numel: int = 64,
         dtype_aware: bool = True,
     ):
         if mode not in self.MODES:
             raise ValueError(f"mode must be one of {self.MODES}, got {mode!r}")
+        if container not in CONTAINERS:
+            raise ValueError(f"container must be one of {CONTAINERS}, got {container!r}")
         if not 0.0 <= prune_ratio < 1.0:
             raise ValueError(f"prune_ratio must be in [0, 1), got {prune_ratio}")
         if not 0.0 < float(sparsity) < 1.0:
@@ -547,6 +647,7 @@ class ModelCompressor:
         self.codebook_size = int(codebook_size)
         self.block_size = int(block_size)
         self.prune_ratio = float(prune_ratio)
+        self.container = str(container)
         self.min_weight_numel = int(min_weight_numel)
         self.dtype_aware = bool(dtype_aware)
 
@@ -578,15 +679,17 @@ class ModelCompressor:
         )
 
     @staticmethod
-    def artifact_bytes(artifact: Dict) -> int:
-        """Size of the archive when serialized to an in-memory buffer.
+    def artifact_bytes(artifact: Dict, container: str = "zip") -> int:
+        """Size of the archive when serialised in ``container``.
 
-        This is within a few dozen bytes of the size on disk (the zip container
-        records the file name); :meth:`save` returns the exact figure.
+        ``zip`` is torch.save (within a few dozen bytes of the file on disk, since
+        the zip records the file name); ``packed`` is the byte-exact packed stream.
         """
-        buffer = io.BytesIO()
-        torch.save(artifact, buffer)
-        return int(buffer.getbuffer().nbytes)
+        if container == "packed":
+            return len(pack_artifact(artifact))
+        if container != "zip":
+            raise ValueError(f"container must be one of {CONTAINERS}, got {container!r}")
+        return len(_torch_save_bytes(artifact))
 
     def _should_encode(self, tensor: torch.Tensor) -> bool:
         return (
@@ -732,7 +835,7 @@ class ModelCompressor:
             "tensor_order": list(state.keys()),
         }
 
-        compressed_bytes = self.artifact_bytes(artifact)
+        compressed_bytes = self.artifact_bytes(artifact, self.container)
         report = {
             "format": self.FORMAT,
             "version": self.VERSION,
@@ -893,17 +996,32 @@ class ModelCompressor:
         return metrics
 
     @classmethod
-    def save(cls, artifact: Dict[str, object], path) -> int:
+    def save(cls, artifact: Dict[str, object], path,
+             container: str = "zip") -> int:
         """Write the archive and return its exact size in bytes."""
+        if container == "packed":
+            data = pack_artifact(artifact)
+            with open(path, "wb") as handle:
+                handle.write(data)
+            return len(data)
+        if container != "zip":
+            raise ValueError(f"container must be one of {CONTAINERS}, got {container!r}")
         torch.save(artifact, path)
         return int(os.path.getsize(path))
 
     @classmethod
     def load(cls, path) -> Dict[str, object]:
-        try:
-            artifact = torch.load(path, map_location="cpu", weights_only=True)
-        except Exception:
-            artifact = torch.load(path, map_location="cpu", weights_only=False)
+        """Read either container; the magic bytes decide which."""
+        with open(path, "rb") as handle:
+            head = handle.read(len(PACKED_MAGIC))
+        if head == PACKED_MAGIC:
+            with open(path, "rb") as handle:
+                artifact = unpack_artifact(handle.read())
+        else:
+            try:
+                artifact = torch.load(path, map_location="cpu", weights_only=True)
+            except Exception:
+                artifact = torch.load(path, map_location="cpu", weights_only=False)
         if not isinstance(artifact, dict) or artifact.get("format") != cls.FORMAT:
             raise ValueError(f"{path} is not a {cls.FORMAT} archive")
         return artifact
@@ -911,10 +1029,13 @@ class ModelCompressor:
     # -- delta patches ---------------------------------------------------
     @staticmethod
     def artifact_digest(artifact: Dict[str, object]) -> str:
-        """SHA-256 of the serialised archive, used to bind a patch to its base."""
-        buffer = io.BytesIO()
-        torch.save(artifact, buffer)
-        return hashlib.sha256(buffer.getvalue()).hexdigest()
+        """SHA-256 of the packed serialisation, binding a patch to its base.
+
+        Hashing the packed stream rather than torch.save bytes keeps the digest
+        independent of which container the archive was written in, and of the file
+        name a zip happens to record.
+        """
+        return hashlib.sha256(pack_artifact(artifact)).hexdigest()
 
     @classmethod
     def make_patch(cls, artifact: Dict[str, object], edits: Dict[str, tuple]) -> Dict:
