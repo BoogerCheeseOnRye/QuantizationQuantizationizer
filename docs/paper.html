@@ -1236,6 +1236,85 @@
       pipeline.
     </p>
 
+    <h3>5.21 A distortion-matched score: W<sub>D</sub></h3>
+    <p>
+      Section 5.20 reported a Weissman score of 11.96 while noting the obvious objection:
+      the metric is defined for lossless compression, and it cannot tell a codec that
+      preserves the model from one that deletes it. The sparse row made that concrete by
+      scoring 78 while destroying the function. A lossy analogue has to put fidelity into
+      the ratio, so this section defines one and reports what it says — which is much less
+      flattering.
+    </p>
+    <p>
+      The score keeps Weissman's shape and replaces the ratio with a matched-distortion
+      one:
+      <span class="math">W<sub>D</sub> = G(D) · log<sub>10</sub>(T̄ + 1) / log<sub>10</sub>(T + 1)</span>,
+      where <span class="math">G(D) = bytes<sub>ref</sub>(D) / bytes</span> is the reference
+      size needed to reach the candidate's own distortion <span class="math">D</span>. Both
+      sides are lossy, so both pay for fidelity the same way; <span class="math">G = 1</span>
+      is parity at equal damage and <span class="math">G = 2</span> means half the bytes for
+      the same damage. Distortion is measured on the model, not the weights: the mean
+      squared change in the network's output on 256 held-out inputs, divided by the
+      variance of the original output — the same relative-drift definition as Section 5.14.
+      The reference family is a grid of uniform quantisation at 1–8 bits crossed with
+      magnitude pruning at 0–95%, each followed by gzip -9, and a candidate is scored
+      against the cheapest grid point that reaches its drift or better.
+    </p>
+    <table>
+      <caption>
+        <strong>Table 18.</strong> Distortion-matched scores on the 526,080-parameter MLP.
+        Drift is output MSE over held-out inputs relative to output variance (0 = identical
+        output, 1 = uncorrelated). The reference column is the size the best baseline point
+        needs to reach that drift. The last column is Section 5.20's score for comparison.
+      </caption>
+      <thead>
+        <tr><th>Setting</th><th>Drift</th><th>Archive</th><th>Reference at drift</th><th>Gain</th><th>W<sub>D</sub></th><th>W (ratio-only)</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>ternary 0.1</td><td>0.4420</td><td>119,417 B</td><td>127,443 B</td><td>1.07×</td><td>0.70</td><td>10.7</td></tr>
+        <tr class="highlight"><td>ternary 0.2</td><td>0.3643</td><td>123,065 B</td><td>127,443 B</td><td>1.04×</td><td>0.82</td><td>12.5</td></tr>
+        <tr><td>ternary 0.3</td><td>0.3833</td><td>126,457 B</td><td>127,443 B</td><td>1.01×</td><td>0.67</td><td>10.1</td></tr>
+        <tr><td>codebook 16</td><td>0.0105</td><td>274,809 B</td><td>328,651 B</td><td>1.20×</td><td>0.40</td><td>2.4</td></tr>
+        <tr><td>codebook 64</td><td>0.0007</td><td>406,521 B</td><td>460,083 B</td><td>1.13×</td><td>0.24</td><td>1.0</td></tr>
+        <tr><td>sparse 0.9</td><td>1.2671</td><td>102,320 B</td><td>9,287 B</td><td>0.09×</td><td>0.13</td><td>27.0</td></tr>
+        <tr><td>sparse 0.95</td><td>1.4305</td><td>64,112 B</td><td>9,287 B</td><td>0.14×</td><td>0.37</td><td>78.3</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The ranking changes completely. The ratio-only score put sparse mode at the top (78)
+      and ternary in the middle (11–12); W<sub>D</sub> puts sparse mode at the bottom — its
+      gain is 0.09–0.15, meaning the baseline reaches the same damage in roughly a tenth of
+      the bytes, and its 64 kB of survivors buy nothing that 9 kB of 1-bit pruned weights
+      did not. Ternary lands at a gain of 1.01–1.07: it really is slightly smaller than the
+      best quantise-and-prune point at the same functional damage, but by a few percent, not
+      by the 17× the ratio suggests. Codebook sharing does better on gain (1.13–1.20) because
+      uniform quantisation wastes bits on a distribution it cannot shape.
+    </p>
+    <p>
+      Every W<sub>D</sub> is below 1, and the reason is the time term rather than the size
+      term: gzip roundtrips the 2.1 MB state dict in 66.2 ms, while this
+      codec needs 42–635 ms to encode and decode a 526k-weight model. That is the honest
+      summary of the whole repository in one number — competitive on size at equal damage,
+      an order of magnitude slower, because the decoder is a Python loop (Section 5.18).
+    </p>
+    <p>
+      Two failures found while building this are worth recording, because both were the
+      metric lying rather than the codec. The first version defined distortion as weight
+      RMSE and concluded that pruned 1-bit weights beat the ternary codec, since deleting
+      small weights hardly moves RMSE — the same trap Sections 5.14 and 5.17 document, now
+      inside the scoring function. That is why distortion is functional here. And a
+      constant tensor (LayerNorm's ones) quantised to zeros under a degenerate step size,
+      which drove one whole model to drift 1.0 for every bit width and made every reference
+      point look identical; the fix is that a constant reconstructs exactly at any width.
+    </p>
+    <p>
+      Limits: one model, random inputs rather than a task, and drift rather than accuracy.
+      Section 5.17's held-out task loss would be the better distortion where a task exists,
+      and this score is built to accept exactly that substitution. The reference grid is
+      also a choice — a stronger baseline (GPTQ-style error compensation, or a sparse-aware
+      entropic coder) would move every gain down, which is why the grid is stated in full.
+    </p>
+
     <h2>6. The rate floor: why 50–200× is not reachable here</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -1269,7 +1348,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 18.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 19.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -1344,11 +1423,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 19).
+      rule and the same coder (Table 20).
     </p>
     <table>
       <caption>
-        <strong>Table 19.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 20.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -1395,12 +1474,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 20 edits
+      an edit is representable only if it crosses a rounding boundary. Table 21 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 20.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 21.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

@@ -66,6 +66,34 @@ that matters here is downstream error at a given size (paper §5.20, Table 17).
 
 `python scripts/weissman.py` reproduces it.
 
+#### The lossy analogue: W<sub>D</sub>
+
+A ratio-only score cannot see fidelity, so `lossy_score.py` defines the distortion-matched
+version:
+
+```
+W_D = G(D) · log10(T_ref + 1) / log10(T + 1),      G(D) = bytes_ref(D) / bytes
+```
+
+where `D` is the mean squared change in the model's **output** on 256 held-out inputs,
+relative to the output's variance, and the reference is a grid of uniform quantisation
+(1–8 bits) × magnitude pruning (0–95%) + gzip -9, scored at the cheapest grid point that
+reaches the same drift. Both sides are lossy, so both pay for fidelity.
+
+| Setting | Drift | Gain at matched drift | W_D | W (ratio-only) |
+|---|---|---|---|---|
+| ternary τ=0.2 | 0.364 | 1.04× | 0.82 | 12.5 |
+| codebook K=16 | 0.0105 | 1.20× | 0.40 | 2.4 |
+| sparse 0.95 | 1.43 | 0.15× | 0.37 | 78.3 |
+
+The reading is much more sober than 11.96. At equal functional damage the ternary codec
+is only ~4% smaller than the best prune-quantise-gzip point, and every W_D is below 1
+because the decoder is about 10× slower than gzip roundtripping the raw state dict. The
+sparse setting that wins the ratio-only score loses by 7× once fidelity counts — which is
+exactly the trap the score exists to close (paper §5.21).
+
+`python scripts/lossy_score_probe.py` reproduces it.
+
 ## What it does
 
 ```
@@ -543,7 +571,7 @@ covered by tests.
 ## Testing
 
 ```bash
-pytest tests/ -q          # 156 tests
+pytest tests/ -q          # 163 tests
 ```
 
 Coverage includes:
@@ -579,6 +607,9 @@ Coverage includes:
 - random access: seeked slices equal the full decode for ternary, codebook and raw
   layers, checkpoints land on symbol boundaries, the index stays under 1% of the tensor,
   and out-of-range or sparse-layer slices raise
+- lossy score: code packing keeps every bit, quantiser error falls monotonically with
+  width, constant tensors survive, the distortion lookup is a step over measured points,
+  and the score reduces to gain × speed
 - docs integrity: pages, assets and the generated dataset are present and
   internally consistent; paper tables are numbered in reading order and every row
   has a cell for every column
