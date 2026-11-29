@@ -52,6 +52,43 @@ def test_the_real_task_section_quotes_the_probe():
     assert rows["sparse 0.95, full stack"]["drift"] == rows["sparse 0.95"]["drift"]
 
 
+def test_the_bitplane_section_quotes_the_probe():
+    """5.32 reports both halves of the Any-Rate result, including where it loses."""
+    import json
+
+    data = json.loads((PAPER.parent / "data" / "bitplanes.json").read_text(encoding="utf-8"))
+    rows = {row["scheme"]: row for row in data["rows"]}
+    section = PAPER.read_text(encoding="utf-8").split(
+        "5.32 A coded bit-plane, and what it does not beat"
+    )[1].split("<h2>")[0]
+
+    for scheme, row in rows.items():
+        assert f"{row['bits_per_weight']:.3f}" in section, scheme
+        assert f"{row['cosine']:.5f}" in section, scheme
+
+    # The half-bit construction must land above the chord between the integer rates...
+    int2, int3 = rows["int2 + Huffman"], rows["int3 + Huffman"]
+    half = rows["int3 + Hamming plane + Huffman"]
+    chord = int2["cosine"] + (int3["cosine"] - int2["cosine"]) * 0.5
+    assert half["cosine"] > chord
+
+    # ...and must still lose to this codec's own ternary at a comparable rate.
+    ternary = rows["ternary τ = 0.1 + Huffman"]
+    low = rows["int2 + Hamming plane + Huffman"]
+    assert low["bits_per_weight"] < ternary["bits_per_weight"]
+    assert low["cosine"] < ternary["cosine"] - 0.05
+
+
+def test_the_roadmap_only_lists_what_is_open():
+    """Planned work gets closed in the README as soon as it is measured."""
+    readme = (PAPER.parents[1] / "README.md").read_text(encoding="utf-8")
+    open_section = readme.split("### Still open")[1].split("## Documentation")[0]
+    items = [line for line in open_section.split("\n") if line[:2].strip().rstrip(".").isdigit()]
+    assert len(items) == 2, f"open list has {len(items)} items"
+    for closed in ("Quantisation-aware training", "Real task (MNIST)", "fp16 side channels"):
+        assert closed in readme.split("### Still open")[0], closed
+
+
 def test_the_paper_is_tag_balanced():
     """Rendered pages hide an unclosed tag; one shipped that way once.
 

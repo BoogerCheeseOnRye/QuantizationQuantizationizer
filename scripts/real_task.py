@@ -33,10 +33,12 @@ from typing import Dict
 import numpy as np
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from quantization import OneBitQuantizer  # noqa: E402
 from weight_sharing import ModelCompressor  # noqa: E402
 
 DATA = ROOT / "docs" / "data"
@@ -83,21 +85,42 @@ def dataset() -> Dict[str, torch.Tensor]:
     }
 
 
+class QuantisedLinear(nn.Linear):
+    """A linear layer that trains through the ternary quantiser (straight-through).
+
+    The forward pass uses the weights the codec will actually store; the gradient is passed
+    to the full-precision master weight unchanged, which is the standard estimator. Without
+    this, section 5.31 can only report what post-training quantisation costs — and the
+    literature's best ratios all assume the quantiser was in the loop.
+    """
+
+    threshold = 0.2
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        quantizer = OneBitQuantizer(threshold=self.threshold)
+        codes, scale = quantizer.quantize_tensor(self.weight)
+        quantised = codes * scale.reshape(-1, *([1] * (self.weight.dim() - 1)))
+        straight = self.weight + (quantised - self.weight).detach()
+        return F.linear(x, straight, self.bias)
+
+
 class DigitMLP(nn.Module):
     """784 → 128 → 10, the same shape as the paper's synthetic model, on real pixels."""
 
-    def __init__(self) -> None:
+    def __init__(self, quantised: bool = False) -> None:
         super().__init__()
-        self.fc1 = nn.Linear(784, 128)
-        self.fc2 = nn.Linear(128, 10)
+        layer = QuantisedLinear if quantised else nn.Linear
+        self.fc1 = layer(784, 128)
+        self.fc2 = layer(128, 10)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return self.fc2(torch.relu(self.fc1(x)))
 
 
-def train(data: Dict[str, torch.Tensor], epochs: int, seed: int = 0) -> DigitMLP:
+def train(data: Dict[str, torch.Tensor], epochs: int, seed: int = 0,
+          quantised: bool = False) -> DigitMLP:
     torch.manual_seed(seed)
-    model = DigitMLP()
+    model = DigitMLP(quantised=quantised)
     optimiser = torch.optim.Adam(model.parameters(), lr=1e-3)
     loss_fn = nn.CrossEntropyLoss()
     x, y = data["x_train"], data["y_train"]
@@ -149,6 +172,8 @@ def settings() -> Dict[str, Dict[str, object]]:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--epochs", type=int, default=3)
+    parser.add_argument("--qat", action="store_true",
+                        help="also train a model with the quantiser in the loop")
     args = parser.parse_args()
 
     print("fetching MNIST and training")
@@ -186,8 +211,33 @@ def main() -> int:
             f"acc {row['accuracy']:.4f}  drop {row['drop']:+.4f}  drift {row['drift']:.5f}"
         )
 
+    if args.qat:
+        print("training with the ternary quantiser in the loop (tau = 0.2)")
+        qat_model = train(data, args.epochs, quantised=True)
+        full = {k: v.detach().clone() for k, v in qat_model.state_dict().items()}
+        compressed = ModelCompressor(mode="ternary", threshold=0.2).compress(full)
+        artifact = compressed["artifact"]
+        restored = ModelCompressor(mode="ternary", threshold=0.2).decompress(artifact)
+        clone = DigitMLP()
+        clone.load_state_dict({k: v.float() for k, v in restored.items()})
+        top1 = accuracy(clone, data["x_test"], data["y_test"])
+        drift_value = drift(qat_model, clone, data["x_test"])
+        size = ModelCompressor.artifact_bytes(artifact, "zip")
+        rows.append({
+            "setting": "ternary 0.2, trained through the quantiser",
+            "archive_bytes": int(size),
+            "ratio": round(fp32_bytes / size, 2),
+            "accuracy": round(top1, 4),
+            "drop": round(baseline - top1, 4),
+            "drift": round(drift_value, 5),
+            "roundtrip_seconds": 0.0,
+        })
+        print(f"  {'ternary 0.2, QAT':<24} {size:>8,} B  {fp32_bytes / size:6.2f}x  "
+              f"acc {top1:.4f}  drop {baseline - top1:+.4f}  drift {drift_value:.5f}")
+
     payload = {
         "task": "MNIST 10-class, 784-128-10 MLP, 60,000 train / 10,000 test",
+        "qat": bool(args.qat),
         "source": "https://storage.googleapis.com/cvdf-datasets/mnist/",
         "epochs": args.epochs,
         "parameters": int(sum(v.numel() for v in state.values())),

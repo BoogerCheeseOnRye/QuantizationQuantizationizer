@@ -117,6 +117,12 @@
         <li><strong>The float32 side channels, halved</strong> (§5.30): fp16 scales,
           codebooks and passthrough tensors, worth 4.9% alone and 43% when stacked with the
           container and the coded value stream — 57.78× at 95% sparsity.</li>
+        <li><strong>Quantisation-aware training</strong> (§5.31): with the quantiser in the
+          loop, ternary 0.2 costs 2.03 accuracy points instead of 21.22 at the same 19.62×,
+          and the archive becomes lossless with respect to the trained model.</li>
+        <li><strong>A coded bit-plane</strong> (§5.32): Any-Rate's half-bit construction lands
+          above the chord between integer rates, but at 1.54 bits it loses to this codec's
+          ternary at 1.59 bits by 0.09 cosine — measured, not adopted.</li>
         <li><strong>A real task</strong> (§5.31): on a trained MNIST classifier, codebook 16
           keeps 95.89% at 7.47× while sparse 0.9 and ternary 0.2 cost 64.8 and 21.2 points,
           and drift ranks those two codecs <em>backwards</em> by 43 accuracy points.</li>
@@ -2117,6 +2123,7 @@
         <tr><td>sparse 0.9</td><td>20,549 B</td><td>19.81×</td><td>0.3133</td><td>−64.77 pts</td><td>0.8811</td></tr>
         <tr><td>sparse 0.95</td><td>13,445 B</td><td>30.28×</td><td>0.1671</td><td>−79.39 pts</td><td>1.0807</td></tr>
         <tr class="highlight"><td>sparse 0.95, full stack</td><td>8,773 B</td><td>46.40×</td><td>0.1671</td><td>−79.39 pts</td><td>1.0807</td></tr>
+        <tr class="highlight"><td>ternary 0.2, trained through the quantiser</td><td>20,749 B</td><td>19.62×</td><td>0.9407</td><td>−2.03 pts</td><td>0.0000</td></tr>
       </tbody>
     </table>
     <p>
@@ -2131,13 +2138,35 @@
       ranking by drift alone can be wrong in the direction that matters.
     </p>
     <p>
-      <strong>Only one setting is shippable.</strong> Codebook 16 keeps 95.89% at 7.47×, 0.21
+      <strong>Post-training, only one setting is shippable.</strong> Codebook 16 keeps 95.89% at 7.47×, 0.21
       points for a seventh of the bytes. Ternary at τ = 0.1 gives 16.77× for 3.05 points,
       which is the usable corner of that dial; τ = 0.2 — the setting Table 18 highlights and
       the ratio the abstract advertises — costs 21.2 points, and τ = 0.3 leaves 31.3%
       accuracy. Sparse 0.95 at 30.28× leaves 16.7%, below the 10% a constant classifier
       scores. The ratios in the headline table are real; what this section adds is which of
       them a user could keep.
+    </p>
+    <p>
+      <strong>Training through the quantiser moves the setting that lost.</strong> The last row
+      is the same model, the same network and the same three epochs, with the forward pass
+      computing the weights the codec will store and a straight-through gradient reaching the
+      full-precision master weights (τ = 0.2, chosen before training starts). It lands at
+      20,749 B, 19.62×, and <strong>94.07%</strong> — 2.03 points below the uncompressed
+      baseline instead of 21.22, a reduction in damage by a factor of ten for 128 bytes. Its
+      drift is exactly zero, and that is not a rounding artefact: the trained weights are
+      already ternary codes with per-channel scales, so the decompressed model is bit-identical
+      to the one that was evaluated, and the format costs nothing at all.
+    </p>
+    <p>
+      That is the answer to the question §5.25 left open and this section was built to ask. The
+      ratio was never the problem; the setting was being measured in the regime where the
+      quantiser had no say in the weights. With a say, ternary at 19.6× costs two accuracy
+      points, which makes it competitive with codebook 16's 7.47× at 0.21 — the trade is now
+      nine-tenths more compression for nine-tenths of a point, and a user could choose either.
+      What QAT does not fix is portability: the archive records the quantiser but not the
+      training run that produced it, so a model compressed post hoc cannot be recovered to these
+      numbers without retraining, and τ has to be chosen before the run rather than after seeing
+      the size.
     </p>
     <p>
       <strong>The option stack is free in accuracy.</strong> Sparse 0.95 with the deflate
@@ -2147,11 +2176,85 @@
       cheapest available check of §5.23, §5.26 and §5.30 together, and it passes.
     </p>
     <p>
-      What this does not measure: quantisation-aware training, which is how Deep Compression
-      reached its 35–49× and would recover much of ternary's loss; a transformer; or a second
-      seed. One model, one task, one run is enough to show the inversion exists and not enough
-      to size it, and the drop figures are for weights quantised <em>after</em> training,
-      which is the hardest case for the quantiser and the fairest for the format.
+      What this still does not measure: a transformer; a second seed; and QAT for the other
+      two modes, where the quantiser is a codebook rather than a threshold and the straight-
+      through estimator has to pass through an assignment. The post-training rows remain the
+      fair comparison for the format, because they are what a `.thebat` archive can do to a
+      checkpoint it did not train.
+    </p>
+
+    <h3>5.32 A coded bit-plane, and what it does not beat</h3>
+    <p>
+      Any-Rate [27] serves 2–8 bits from a single checkpoint in half-bit steps by restricting
+      some bit-planes of the quantised weights to <em>extended Hamming codewords in 8-weight
+      blocks</em>: four of the eight positions are information, four are parity, so that plane
+      costs 0.5 bits per weight instead of 1, and the weights are moved to the nearest
+      codeword. This is the first borrowed construction in this paper that aims at something
+      §6 says is a wall here, so it gets a measurement rather than a paragraph. The floor
+      argument is that one Huffman symbol per weight costs at least one bit; a scheme that
+      <em>determines</em> some weights' low bits instead of storing them is the one thing that
+      could go under it.
+    </p>
+    <p>
+      Two questions are separable and only the first is usually asked. <em>Does the half-bit
+      construction land above the chord between the integer rates?</em> A convex
+      rate–distortion curve implies an intermediate rate should beat linear interpolation.
+      <em>Does it beat entropy coding at the same rate on this data?</em> That is the comparison
+      a format that already ships a Huffman coder has to make. Both are measured below with
+      per-channel max-abs scales, every uncoded plane actually Huffman-coded, and code-length
+      tables and fp16 scales counted, so the rates are achievable rather than idealised.
+    </p>
+    <table>
+      <caption>
+        <strong>Table 30.</strong> Integer and Hamming-coded bit-planes on the three encoded
+        tensors of M<sub>rand</sub> (526,080 weights), beside this codec's own ternary mode
+        (<code>scripts/bitplane_probe.py</code>). Bits per weight include the Huffman payload,
+        the code-length tables and two bytes per channel scale. Data:
+        <code>docs/data/bitplanes.json</code>.
+      </caption>
+      <thead>
+        <tr><th>Scheme</th><th>Bits/weight</th><th>Ratio</th><th>Cosine</th><th>RMSE</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>ternary τ = 0.1 + Huffman</td><td>1.592</td><td>20.10×</td><td>0.90682</td><td>0.012288</td></tr>
+        <tr class="highlight"><td>ternary τ = 0.2 + Huffman</td><td>1.647</td><td>19.43×</td><td>0.93283</td><td>0.011324</td></tr>
+        <tr><td>int2 + Huffman</td><td>2.039</td><td>15.69×</td><td>0.91880</td><td>0.014209</td></tr>
+        <tr><td>int2 + Hamming plane + Huffman</td><td>1.539</td><td>20.79×</td><td>0.81340</td><td>0.020334</td></tr>
+        <tr><td>int3 + Huffman</td><td>3.039</td><td>10.53×</td><td>0.98696</td><td>0.004731</td></tr>
+        <tr><td>int3 + Hamming plane + Huffman</td><td>2.539</td><td>12.60×</td><td>0.96426</td><td>0.007811</td></tr>
+        <tr><td>int4 + Huffman</td><td>4.039</td><td>7.92×</td><td>0.99749</td><td>0.002029</td></tr>
+        <tr><td>int4 + Hamming plane + Huffman</td><td>3.539</td><td>9.04×</td><td>0.99267</td><td>0.003468</td></tr>
+      </tbody>
+    </table>
+    <p>
+      <strong>The mechanism works, in the sense the paper claims.</strong> At 2.54 bits the
+      Hamming variant reaches cosine 0.96426 against a chord of 0.95288 between int2 and int3,
+      which is 0.011 above linear interpolation; at 3.54 bits it is 0.0004 above the chord
+      between int3 and int4. The saving of half a bit costs 0.023 cosine at 2.5 bits and 0.005
+      at 3.5 — the curve really is convex there, and the perturbation is a one-level snap on
+      about half the weights, which is cheap when the levels are fine.
+    </p>
+    <p>
+      <strong>It does not beat entropy coding at the rates this codec cares about.</strong> At
+      1.539 bits the Hamming plane gives cosine 0.81340; ternary at 1.592 bits gives 0.90682 for
+      0.053 more bits, and at 1.647 bits it gives 0.93283. That is the low-rate region where
+      this format competes, and the constraint costs a tenth of the cosine to save a twentieth
+      of a bit. The reason is structural: Huffman coding exploits where the mass of the
+      distribution is, and a ternary code is very skewed at these thresholds; a Hamming plane
+      exploits a constraint the weights do not otherwise have, and spends fidelity to impose
+      it. The two compose in principle — the probe does exactly that, coding the parity-free
+      planes and the information bits as payload — and the composite still loses.
+    </p>
+    <p>
+      What the reference design keeps, and the honest scope of this negative result: one
+      checkpoint serving 2–8 bits, a decoder that reads a shared row-wise LUT in hardware, and
+      an objective trained jointly over all precisions. Their reported 69% of FP16 accuracy at
+      2 bits is not comparable to these rows — it is LLMs, row-wise LUTs and the quantiser in
+      the training loop. This probe is post-hoc snapping of a per-channel uniform quantiser,
+      which is the worst case for their method. So the finding is narrow and stated narrowly:
+      at 1.5 bits on random-initialised MLP weights, a Hamming plane buys less than Huffman
+      coding already buys, and the half-bit granularity it offers is worth having only where a
+      format already serves multiple precisions — which this one does not.
     </p>
 
     <h2>6. The rate floor: why 50–200× is not reachable here</h2>
@@ -2187,7 +2290,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 30.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 31.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -2262,11 +2365,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 31).
+      rule and the same coder (Table 32).
     </p>
     <table>
       <caption>
-        <strong>Table 31.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 32.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -2313,12 +2416,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 32 edits
+      an edit is representable only if it crosses a rounding boundary. Table 33 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 32.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 33.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the
@@ -2368,6 +2471,25 @@
       rebuilds it on Tsotchke's stack including Eshkol. It cites SecMesh, not this
       paper, and its claims are cryptographic and formal; nothing here should be read
       as validating them, or they this.
+    </p>
+
+    <p>
+      <strong>The strongest argument against the approach.</strong> Model Carving [28] learns a
+      transformer's topology during pretraining, gating each sublayer so the loss removes
+      components it does not need, and its carved 140M–2.7B models reach lower validation loss
+      than dense models trained with up to 1.7× the compute <em>and</em> beat size-matched
+      pruned or distilled models. Its authors conclude that the best way to obtain a small model
+      is to carve it during training rather than compress a large one afterwards. That is aimed
+      squarely at this paper and this paper cannot answer it: nothing here pretrains. What
+      §5.31 can say is narrower and measured: on the one task measured here, compressing a
+      trained classifier after the fact costs 21.2 accuracy points at ternary 0.2, and 2.03
+      when the quantiser is in the training loop — so the distance between "compress
+      afterwards" and "compress while training" is a factor of ten in damage. Carving goes a
+      step further and changes which sublayers exist, which this format has no way to express,
+      since a `.thebat` archive records the shapes it was given. If that result holds at 2.7B
+      and beyond — it is under review, not published — the honest position for a weight codec is
+      that it is a tool for checkpoints somebody else trained, and its best case is the
+      2.03-point row rather than the 21.2-point one.
     </p>
 
     <h2>8. Limitations and threats to validity</h2>
@@ -2589,6 +2711,8 @@ python bat.py decompress model.thebat -o restored.pt</code></pre>
         <li>S. Malik. <span class="venue">Reinforcement Learning for Neural Model Editing. arXiv:2606.13461, 2026.</span></li>
         <li>A. S. Donahue. <span class="venue">SecMesh-PQSI: Formal Algebraic and Information-Theoretic Foundations and Cryptographic Defense Engine for Post-Quantum and Post-Super-Intelligence Meshes. v3.0.1, 2026. github.com/0thernes/secmesh-pqsi.</span></li>
         <li>H. Kumbong, I. S. Khare, I. Mlauzi, A. Woen, C. Ding, E. K. Buchanan, S. Arora, A. Mirhoseini, C. Ré. <span class="venue">Next-Concept Modeling: Fast, Parallel Coarse-to-Fine Text Generation. arXiv:2610.14162, 2026. github.com/HazyResearch/ncm.</span></li>
+        <li>H. Lee, H. Shin, H. Jung, Y. Choi, S. Kim. <span class="venue">Any-Rate: Half-Bit Multi-Precision LLM Quantization with Coded Bit-Planes. arXiv:2611.34402, 2026. github.com/hoonki2002/Any-Rate.</span></li>
+        <li>K. Zheng, P. Sharma. <span class="venue">Model Carving: Training Transformers That Optimize Their Own Topology. arXiv:2611.27962, 2026. Under review, ICLR 2027.</span></li>
       </ol>
     </div>
 

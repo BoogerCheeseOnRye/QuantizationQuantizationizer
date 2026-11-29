@@ -8,7 +8,7 @@ dict. Every number below comes from bytes on disk, and `bat verify` checks the
 reconstruction against the original weights.
 
 📄 **[Paper](docs/paper.html)** — *Four-Stage Weight Compression, Measured End to End* (v3):
-32 measured tables, the least-squares scale theorem, the rate floor behind the 50–200×
+33 measured tables, the least-squares scale theorem, the rate floor behind the 50–200×
 question, and a real-task check.
 📐 **[Companion paper](docs/fidelity.html)** — *What Compression Fidelity Metrics Hide* (v1):
 why output drift is scale-dominated and gameable, and what to report instead.
@@ -91,6 +91,7 @@ Full CLI, format and library reference: [docs/mechanics.md](docs/mechanics.md).
 | Rate floor (1 Huffman symbol/weight) | 25.33× | cosine 0.866 | paper §6 |
 | MNIST classifier, codebook 16 | 7.47× | **−0.21 accuracy points** | paper §5.31, Table 29 |
 | MNIST classifier, ternary τ = 0.2 | 19.74× | −21.22 accuracy points | paper §5.31, Table 29 |
+| MNIST classifier, ternary τ = 0.2 with QAT | 19.62× | **−2.03 accuracy points** | paper §5.31, Table 29 |
 
 The full survey — two models, 30 archives, the comparison against int8/int4/int2/low-rank, and
 the 2025–2026 literature cross-checks — is in [docs/measurements.md](docs/measurements.md).
@@ -169,18 +170,18 @@ and the sections they produced — is in [docs/history.md](docs/history.md).
 | fp16 side channels | 64,112 → 36,422 B stacked, **57.78×** at 95% sparsity |
 | Option-stack decode timing | fp16 upcast free; coded value stream +35% |
 | Real task (MNIST) | codebook 16 at −0.21 points; drift ranks two codecs **backwards** by 43.6 points |
+| Quantisation-aware training | ternary 0.2 at −2.03 points instead of −21.22, same 19.62×, archive lossless |
+| Any-Rate coded bit-plane | the half-bit step lands above the chord, and still loses to Huffman + ternary at 1.5 bits |
 
 ### Still open
 
 1. **A ternary kernel.** Everything decompresses to FP32 before inference, so the archive is a
    storage format, not an inference speedup. Decode is 2.1–2.4× faster than it was (§5.18) and
    the symbols are still not usable in place.
-2. **Quantisation-aware training.** §5.31 measures post-training quantisation, the hardest case
-   for the quantiser. Deep Compression reached 35–49× by retraining through the quantiser [2];
-   nothing here reproduces or refutes that, because this format does not train.
-3. **A transformer.** Every accuracy number in both papers comes from a 101k-parameter MLP on
+2. **A transformer.** Every accuracy number in both papers comes from a 101k-parameter MLP on
    MNIST. Perplexity on a trained transformer is the number this literature wants and neither
-   paper has it.
+   paper has it — and §7 now names the result (Model Carving) that says structure learned during
+   training may beat anything imposed afterwards.
 
 ## Documentation
 

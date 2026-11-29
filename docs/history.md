@@ -167,16 +167,24 @@ and keeps only the open items.
   so the archive must be expanded to float32 before inference — this is decode, not
   inference.
 
+- [x] **Quantisation-aware training.** `scripts/real_task.py --qat` trains the MNIST model
+  with the quantiser in the forward pass (straight-through at τ = 0.2). The archive is
+  20,749 B, 19.62×, and test accuracy is 94.07% — **2.03 points** below the uncompressed
+  baseline instead of the 21.22 that post-training quantisation costs at the same setting.
+  Drift is exactly zero, because the trained weights are already the codes the codec stores,
+  so the format costs nothing at all. Paper §5.31.
+- [x] **A coded bit-plane** — Any-Rate's half-bit construction, measured rather than cited
+  (§5.32, after [Lee et al. 2026](https://arxiv.org/abs/2611.34402)). Snapping the low plane
+  of each 8-weight block to an extended Hamming codeword lands **above the chord** between
+  integer rates (0.96426 at 2.539 bits against an interpolated 0.95288), so the mechanism
+  works; but at 1.539 bits it gives cosine 0.81340 while this codec's ternary gives 0.90682
+  for 1.592 bits, so entropy coding already buys more than the constraint does. Measured, not
+  adopted; `scripts/bitplane_probe.py`.
+
 ### Still open (and measured, not guessed)
 
-1. **A ternary kernel.** Everything here decompresses to FP32 before inference, so the
-   archive is a storage format, not an inference speedup. The decode path is 2.1–2.4×
-   faster than it was (§5.18) and the symbols are still not usable in place.
-2. **Quantisation-aware training.** §5.31 measures post-training quantisation, which is the
-   hardest case for the quantiser: codebook 16 is shippable at −0.21 points but ternary 0.2
-   costs 21.2. Deep Compression reached its 35–49× by retraining through the quantiser [2],
-   and nothing here reproduces or refutes that — it is simply outside what this format does.
-3. **A transformer.** Every accuracy number in both papers comes from a 101k-parameter MLP on
-   MNIST. Perplexity on a trained transformer is the number a reader of this literature
-   wants, and it is not in either paper.
-
+1. **A ternary kernel.** Everything here decompresses to FP32 before inference, so the archive
+   is a storage format, not an inference speedup.
+2. **A transformer.** Every accuracy number in both papers comes from a 101k-parameter MLP on
+   MNIST. Paper §7 also records the result that argues against the whole approach — Model
+   Carving, where topology learned during training beats post-hoc compression.
