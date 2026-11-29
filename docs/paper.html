@@ -1427,6 +1427,63 @@
       rather than this one.
     </p>
 
+    <h3>5.24 Steering the activations instead of retraining the weights</h3>
+    <p>
+      Recovery (Section 5.17) fixes drift by moving weights, which means re-encoding and
+      sometimes costs bytes. The alternative from the interpretability literature is
+      <em>model steering</em>: leave every weight alone and add a learned offset to a
+      hidden activation, h' = h + δ, chosen so the compressed network reproduces the
+      original's outputs. The archive grows by one vector per corrected layer and nothing
+      else changes, so codes, scales and thresholds stay exactly as compressed.
+    </p>
+    <p>
+      I fitted δ per activation module by gradient descent through the frozen network —
+      only δ carries gradients — on 512 random inputs against the original model's own
+      outputs, 200 Adam steps at lr 0.05, which takes 2.0–2.3 s for the 526k MLP. Drift is
+      then measured on 256 held-out inputs the offsets never saw, using the same relative
+      output error as Section 5.21.
+    </p>
+    <table>
+      <caption>
+        <strong>Table 21.</strong> Held-out output drift after three ways of correcting
+        the same archive: refitting the per-channel scales (free, 0 bytes), the classic
+        mean-difference steering vector, and a fitted offset. Percentages are relative to
+        the uncorrected archive on the same row.
+      </caption>
+      <thead>
+        <tr><th>Threshold</th><th>No correction</th><th>Scale recovery</th><th>Mean-shift steering</th><th>Fitted steering</th><th>Offset bytes</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>τ = 0.2</td><td>0.3643</td><td>0.2570 <span class="muted">(-29.5%)</span></td><td>0.3476 <span class="muted">(-4.6%)</span></td><td><strong>0.2222</strong> <span class="muted">(-39.0%)</span></td><td>4,096</td></tr>
+        <tr><td>τ = 0.3</td><td>0.3833</td><td>0.2224 <span class="muted">(-42.0%)</span></td><td>0.3300 <span class="muted">(-13.9%)</span></td><td><strong>0.1934</strong> <span class="muted">(-49.5%)</span></td><td>4,096</td></tr>
+        <tr class="highlight"><td>τ = 0.5</td><td>0.7240</td><td>0.3368 <span class="muted">(-53.5%)</span></td><td>0.5299 <span class="muted">(-26.8%)</span></td><td><strong>0.2903</strong> <span class="muted">(-59.9%)</span></td><td>4,096</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Fitted steering removes 39% of the drift at τ = 0.2, 50% at τ = 0.3 and 60% at
+      τ = 0.5, and beats the free scale-only recovery by 13% relative at every threshold
+      for 4,096 bytes — 3.6% of the 113,389-byte τ = 0.2 archive. The comparison that
+      matters most: steered τ = 0.5 (drift 0.2903) is better than <em>unsteered</em> τ = 0.2
+      (0.3643), so 4 KB of offsets buys back more than halving the threshold costs.
+    </p>
+    <p>
+      The negative result is worth as much as the positive one. The standard
+      contrastive-activation construction — take the mean activation difference and add it
+      back, no gradient — removes only 5% of the drift at τ = 0.2 and loses to refitting
+      scales, which costs nothing. For this network the drift is not a constant direction
+      in activation space that a mean difference can capture; it is a shrinking and
+      re-mixing that needs a per-unit offset fitted against the output. Warm-starting the
+      fit from the mean shift changes nothing measurable (0.2206 vs 0.2222), so the
+      objective has essentially one basin and the closed-form vector adds no information.
+    </p>
+    <p>
+      This is a measurement of output drift on random inputs, the same instrument as
+      Sections 5.21 and 5.22 — not a downstream accuracy result, and not a claim that a
+      single vector per layer would steer a real task. It does say that a steering
+      correction is a cheap third option between "ship the drift" and "retrain", and that
+      whichever construction is used, it has to be fitted rather than averaged.
+    </p>
+
     <h2>6. The rate floor: why 50–200× is not reachable here</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -1460,7 +1517,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 21.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 22.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -1535,11 +1592,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 22).
+      rule and the same coder (Table 23).
     </p>
     <table>
       <caption>
-        <strong>Table 22.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 23.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -1586,12 +1643,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 23 edits
+      an edit is representable only if it crosses a rounding boundary. Table 24 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 23.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 24.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

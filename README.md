@@ -414,6 +414,14 @@ The paper named three next steps. All three are implemented and measured by
   it *lowers* cosine by 0.6–2.0%; pointed at cosine instead it buys ≤0.01% and costs up
   to 8.6% RMSE on the random MLP. The global threshold is already near the per-tensor
   optimum, and the search costs 45–80× the encode time (paper §5.16).
+- [x] **Model steering.** Instead of retraining weights, add a fitted offset to a hidden
+  activation. Held-out output drift falls 39% (τ = 0.2), 50% (τ = 0.3) and 60%
+  (τ = 0.5) for **4,096 bytes** — 3.6% of the archive — and beats the free scale-only
+  recovery by 13% relative at every threshold. Steered τ = 0.5 is better than unsteered
+  τ = 0.2, so the offsets buy back more than halving the threshold costs. The textbook
+  mean-difference steering vector, with no fitting, removes only 5% and loses to
+  refitting scales — on this network the drift is not one direction in activation space.
+  `steering.py` · paper §5.24.
 - [x] **Deflated container.** Section 5.22's outer-pass finding is now a container:
   `--container deflate` is the packed stream compressed with zlib -9, verified to load
   and decode identically. **−20.15% on the sparse archive (32.82× → 44.87×)**, −4.10% on
@@ -610,7 +618,7 @@ covered by tests.
 ## Testing
 
 ```bash
-pytest tests/ -q          # 168 tests
+pytest tests/ -q          # 173 tests
 ```
 
 Coverage includes:
@@ -652,6 +660,9 @@ Coverage includes:
 - deflate container: round-trips equal to the packed artifact, is never larger than
   packed for any mode, saves and loads by magic-byte sniffing, is byte-deterministic, and
   rejects tampered or truncated streams
+- steering: activation hooks do not leak between calls, a zero offset is a no-op, the
+  mean-shift vector equals the mean activation difference, a fitted offset cuts held-out
+  drift by more than 10%, and fitting never touches the weights
 - docs integrity: pages, assets and the generated dataset are present and
   internally consistent; paper tables are numbered in reading order and every row
   has a cell for every column
