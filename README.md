@@ -13,6 +13,46 @@ scale theorem, and the rate floor behind the 50–200× question.
 archives. Both pages are published from `docs/` by GitHub Actions; if the site
 404s, enable Pages under *Settings → Pages → Source: GitHub Actions*.
 
+## Did it deliver? The claim, and what this actually does
+
+The repository opened with a claim. It is quoted here verbatim, because everything
+below is an answer to it (first README, commit `24c5feb`):
+
+> Compress models by **50-200x** while preserving performance. Combines cutting-edge
+> techniques for aggressive redundancy elimination.
+>
+> Example: A 14B parameter model → **~100 MB** with combined techniques.
+
+Measured on bytes on disk, that claim is false, and the interesting part is how it is
+false: the arithmetic was sound, the fidelity was not.
+
+| What was measured | Ratio | Cosine | Reading |
+|---|---|---|---|
+| Best fidelity–rate compromise (synthetic MLP) | **17.11×** | 0.933 | the honest headline |
+| Highest ratio before fidelity collapses | **25.33×** | 0.866 | a quarter of the low end of the claim |
+| Sparse-index mode, 99% of weights deleted | **71.21×** | 0.172 | reaches the claim; the model is gone |
+| Real trained GNN, 225 tensors | **6.09–6.69×** | 0.72–0.95 | container-bound; ~11.6× once packed |
+
+Three things worth saying plainly:
+
+1. **The claim needed 0.64–0.16 bits per weight.** The cheapest honest code here is
+   about 1 bit per weight, because every weight — zeros included — is a Huffman
+   symbol. That alone caps the ratio near 25–30×.
+2. **The worked example was more aggressive than the claim it illustrated.** 14B
+   parameters in ~100 MB is 0.057 bits per weight, roughly 560× against float32, not
+   50–200×. The two numbers never agreed with each other.
+3. **Where 50× is reached, fidelity is already gone.** At 97–99% sparsity the archive
+   reaches 71×, but cosine is 0.17–0.30: that is a file, not a model.
+
+So: **this compresses the weights it was tested on about 6–25×, not 50–200×.** Cosine
+is also a weight-space number; on the real network the output has already moved
+further than it varies across inputs at a cosine of 0.945 (§5.14), so treat the table
+as an upper bound on usefulness. Two things would close the gap, and both are
+engineering rather than rhetoric: a packed container (measured target ~11.6× on the
+one real network tested) and a recovery stage that trains the decompressed model, with
+the fidelity at 50× trained back rather than assumed. The rate floor is derived in
+§6 of the paper; the roadmap below tracks what is done and what is not.
+
 ## What it does
 
 ```
@@ -216,14 +256,12 @@ Notes:
 
 ### The 50–200× claim
 
-This repository originally claimed 50–200×. It does not deliver that, and the
-paper explains why structurally rather than as a tuning gap: coding one Huffman
-symbol per weight — zeros included — costs at least **1 bit/weight**, so the ratio
-is bounded near `32 / (1 + overhead)` ≈ 25–30×. The measured maximum is 25.33×.
-Reaching 100× needs roughly 95% sparsity under an *ideal* sparse-index code, a
-regime where the measured cosine is about 0.5 before any retraining. Getting
-there requires sparse-index coding plus recovery training, not a better entropy
-coder.
+The original claim, the measured result and the structural reason are set out at the
+top of this README, in *Did it deliver?*. In one line: coding one Huffman symbol per
+weight — zeros included — costs at least **1 bit/weight**, so the ratio is bounded near
+`32 / (1 + overhead)` ≈ 25–30×, and the measured maximum is 25.33×. Reaching 100× takes
+roughly 95% sparsity under an *ideal* sparse-index code, a regime where the measured
+cosine is about 0.5 before any retraining.
 
 ### Compared with other quantisation levels and architectures
 
