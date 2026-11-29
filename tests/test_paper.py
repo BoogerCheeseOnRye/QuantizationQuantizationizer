@@ -748,3 +748,35 @@ def test_the_float_free_section_quotes_its_probe():
     assert f"{payload['deployed_bytes']:,}" in section
     assert f"{payload['int8_logit_rounding_changes']}" in section
     assert "Table 45" in section
+
+
+def test_the_entropy_section_quotes_its_probe():
+    """5.47 prices the Huffman stage against a real rANS coder on the same streams."""
+    import json
+
+    payload = json.loads((PAPER.parent / "data" / "entropy.json").read_text(encoding="utf-8"))
+    rows = {row["setting"]: row for row in payload["rows"]}
+    assert all(row["round_trip"] for row in rows.values()), "every rANS payload was decoded back"
+
+    for row in rows.values():
+        # rANS is priced against the entropy of the stream it was given, not the Huffman rate.
+        assert abs(row["rans_bits_per_weight"] - row["order0_bits_per_weight"]) < 0.01
+        # The negative result: context must not be worth anything, or the section is wrong.
+        assert row["order1_gain_bits"] <= 0.001, "context would invalidate the section's finding"
+
+    shallow = rows["ternary τ = 0.1"]
+    assert shallow["archive_packed_bytes_rans"] < shallow["archive_packed_bytes"]
+    deep = rows["ternary τ = 0.95"]
+    assert deep["rans_bits_per_weight"] < 1.0, "5.47 says the one-bit bound is a Huffman bound"
+    assert deep["cosine"] < 0.7, "the sub-bit archive must be the one where the model is gone"
+
+    html = PAPER.read_text(encoding="utf-8")
+    section = html.split("5.47 What the prefix code costs")[1].split("<h2>")[0]
+    assert f"{deep['ratio_rans']:.2f}×" in section
+    assert f"{shallow['ratio_rans']:.2f}×" in section
+    assert "Table 46" in section
+
+    # Section 6 has to carry the correction, not just the new section.
+    floor = html.split("<h2>6. The rate floor")[1].split("<h2>7.")[0]
+    assert "Huffman payload rate" in floor
+    assert "§5.47" in floor

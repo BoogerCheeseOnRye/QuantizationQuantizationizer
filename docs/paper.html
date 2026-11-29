@@ -3040,6 +3040,93 @@
       establish is that the archive is deployable without a floating-point unit: 22.9 kB on disk
       and in RAM, with decisions identical to the quantised model it stores.
     </p>
+    <h3>5.47 What the prefix code costs, and what context does not</h3>
+    <p>
+      Section 6 will argue that the archive is capped because every weight is a Huffman symbol
+      and a prefix code charges at least one bit for each. That is a statement about prefix
+      codes, not about the weights. The two differ whenever the symbol distribution is skewed,
+      and ternary codes at any threshold are skewed by construction. This section reads the
+      symbol streams back out of the archives the codec already wrote and prices them three
+      ways: what the Huffman stage actually charged, what the empirical entropy of those exact
+      symbols is (order-0, so no code can be shorter without a model), and what a static rANS
+      coder achieves when the same symbols are encoded, decoded, compared and packed back into
+      a real <code>.thebat</code> container.
+    </p>
+    <p>
+      The context question is asked of the same streams: order-1 and order-2 empirical entropy
+      with the neighbouring weights as context. If the symbols carried spatial structure, those
+      numbers would sit below the order-0 entropy and a context coder would be worth building.
+    </p>
+    <table>
+      <caption><strong>Table 46.</strong> The 526k-parameter MLP's code streams coded four ways:
+      the Huffman stage the format uses, the order-0 and order-1 entropy of the same symbols
+      (bits/weight), and a static byte-wise rANS with 12-bit frequencies, packed into the
+      archive. Sizes are the packed container, so the two columns differ only in the coder;
+      the zip container used elsewhere adds the same framing to both. rANS decoding was verified
+      symbol for symbol at every row.</caption>
+      <thead>
+        <tr><th>Setting</th><th>Huffman</th><th>H<sub>0</sub></th><th>H<sub>1</sub></th>
+            <th>rANS</th><th>Packed, Huffman</th><th>Packed, rANS</th><th>Cosine</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>ternary τ = 0</td><td>1.0000</td><td>1.0000</td><td>1.0000</td><td>1.0004</td><td>78,374 B (26.85×)</td><td>78,407 B (26.84×)</td><td>0.9189</td></tr>
+        <tr><td>ternary τ = 0.1</td><td>1.5529</td><td>1.3866</td><td>1.3866</td><td>1.3870</td><td>114,641 B (18.36×)</td><td><strong>103,768 B (20.28×)</strong></td><td>0.9417</td></tr>
+        <tr><td>ternary τ = 0.2</td><td>1.6078</td><td>1.5375</td><td>1.5374</td><td>1.5379</td><td>118,233 B (17.80×)</td><td>113,661 B (18.51×)</td><td>0.9541</td></tr>
+        <tr><td>ternary τ = 0.3</td><td>1.6613</td><td>1.5847</td><td>1.5846</td><td>1.5851</td><td>121,742 B (17.29×)</td><td>116,746 B (18.02×)</td><td>0.9551</td></tr>
+        <tr><td>ternary τ = 0.5</td><td>1.4566</td><td>1.4508</td><td>1.4508</td><td>1.4512</td><td>108,331 B (19.42×)</td><td>107,978 B (19.49×)</td><td>0.9179</td></tr>
+        <tr><td>ternary τ = 0.7</td><td>1.2374</td><td>1.0272</td><td>1.0272</td><td>1.0276</td><td>93,964 B (22.39×)</td><td>80,219 B (26.23×)</td><td>0.8158</td></tr>
+        <tr><td>ternary τ = 0.8</td><td>1.1286</td><td>0.6803</td><td>0.6802</td><td>0.6807</td><td>86,832 B (24.23×)</td><td>57,483 B (36.61×)</td><td>0.7342</td></tr>
+        <tr><td>ternary τ = 0.9</td><td>1.0256</td><td>0.1942</td><td>0.1940</td><td>0.1946</td><td>80,082 B (26.28×)</td><td>25,621 B (82.13×)</td><td>0.6375</td></tr>
+        <tr><td>ternary τ = 0.95</td><td>1.0018</td><td>0.0204</td><td>0.0203</td><td>0.0208</td><td>78,520 B (26.80×)</td><td><strong>14,222 B (147.96×)</strong></td><td>0.6150</td></tr>
+        <tr><td>codebook K = 16</td><td>4.0000</td><td>3.9998</td><td>3.9988</td><td>4.0015</td><td>270,093 B (7.79×)</td><td>270,165 B (7.79×)</td><td>0.9988</td></tr>
+      </tbody>
+    </table>
+    <p>
+      <strong>The prefix tax is real and it is not uniform.</strong> At τ = 0.1 the format charges
+      1.5529 bits per weight for symbols whose entropy is 1.3866 — 10.7% of the payload is the
+      integer length of a three-symbol code. rANS prices the same stream at 1.3870, within 0.0004
+      of the entropy (the remainder is frequency quantisation at 12 bits), and the archive falls
+      from 114,641 to 103,768 B, 18.36× to 20.28×. At τ = 0.2 and 0.3 the tax is 4.4% and 4.6%;
+      at τ = 0.5 it is 0.4%, at τ = 0 and at K = 16 exactly zero, because the alphabet is
+      almost uniform there (H<sub>0</sub> = 1.0000 and 3.9998) and a prefix code is already
+      optimal. The tax grows with skew, which is to say it grows exactly where the format is
+      interesting.
+    </p>
+    <p>
+      <strong>Context is worth nothing here.</strong> H<sub>1</sub> sits below H<sub>0</sub> by at
+      most 0.0002 bits/weight on the ternary streams and 0.001 at K = 16 — under 0.03% of the
+      payload — and order-2 is the same story. The symbol
+      stream of a quantised weight matrix is memoryless under its neighbouring weights, so a
+      context model, adaptive or not, has nothing to find in this direction. That is a negative
+      result worth stating plainly: the format is not leaving spatial structure uncoded, and no
+      context coder will rescue the rate.
+    </p>
+    <p>
+      <strong>Below one bit, where the model is gone.</strong> Equation (7) of Section 6 charges
+      every weight at least one bit, and at τ ≤ 0.7 the entropy agrees — 1.03 to 1.58 bits — so
+      the floor holds on the source and not merely on the code. Above that it does not: at
+      τ = 0.8 the entropy is 0.6803 bits/weight, at 0.9 it is 0.1942, and at 0.95 it is 0.0204,
+      where 81.9% of the Huffman payload is the code rather than the weights. The same weights
+      then archive at <strong>147.96×</strong> in 14,222 B instead of 26.80×, which is the
+      highest ratio anywhere in this paper and is reached at cosine 0.6150. So the one-bit bound
+      is a Huffman bound. What actually caps the ratio at usable fidelity is the entropy of the
+      codes, and that entropy is above one bit wherever the model still works.
+    </p>
+    <p>
+      <strong>What it costs.</strong> Decoding the payload takes 144–179 ms against 51–64 ms for
+      Huffman, about three times slower, because rANS decoding is a serial loop over symbols and
+      §5.18's finding — that the decoder is interpreter-bound — applies to every entropy coder
+      in this setting. Encoding is likewise a Python loop here. The table above is a probe, not
+      a format change: the archive still writes Huffman, and the rANS variant is built by
+      substituting payloads into a copy of the artifact, which is why the sizes can be compared
+      byte for byte. Adopting it would be a format version with a decoder, and it would buy 3.9–
+      9.5% at the fidelity this paper calls usable.
+    </p>
+    <p>
+      One more thing the bottom rows show: at τ = 0.95 the payload is 0.02 bits/weight and the
+      archive is still 14,222 B. Scales, shapes and framing are then the entire file, and the
+      symbol coder has run out of anything to code.
+    </p>
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -3047,9 +3134,10 @@
       rather than a matter of tuning.
     </p>
     <p>
-      <em>Every weight is a symbol.</em> In ternary mode the archive contains one
-      Huffman code per weight, and codebooks contain one index per weight. A prefix
-      code assigns at least one bit to every symbol, so the payload rate satisfies
+      <em>Every weight is a symbol, and every symbol is a prefix code.</em> In ternary mode the
+      archive contains one Huffman code per weight, and codebooks contain one index per weight.
+      A prefix code assigns at least one bit to every symbol, so the Huffman payload rate
+      satisfies
     </p>
     <div class="eq">
       <span class="body math"><i>R</i><sub>payload</sub> ≥ 1 bit/weight</span>
@@ -3066,6 +3154,19 @@
       zeros are collapsed into runs.
     </p>
     <p>
+      <strong>That bound is about the code, not about the weights, and §5.47 measures the
+      difference.</strong> A static rANS coder over the same symbol streams reaches 0.6803
+      bits/weight at τ = 0.8, 0.1942 at τ = 0.9 and 0.0204 at τ = 0.95, so "at least one bit per
+      weight" is false for an arithmetic coder — the 147.96× archive at τ = 0.95 is the proof.
+      The reason the conclusion survives is narrower than the equation: at every threshold where
+      the model still works, the order-0 entropy of the codes is itself above one bit (1.3866 at
+      τ = 0.1, 1.5847 at τ = 0.3), so the floor is a property of the quantised weights and the
+      coder can only reclaim the prefix tax on top of it — 3.9–9.5% at cosine 0.94–0.955, which
+      takes the best honest ratio here from 18.36× to 20.28×. Everything below is unchanged in
+      conclusion and corrected in mechanism: this is an entropy floor at usable fidelity, not a
+      prefix-code floor.
+    </p>
+    <p>
       <em>What an ideal sparse code would need.</em> Suppose instead that the
       sparsity pattern is coded at its entropy <span class="math"><i>h</i>(<i>p</i><sub>0</sub>)</span>
       and only retained weights carry a sign bit — the structural choice made by
@@ -3073,7 +3174,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 46.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 47.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -3161,11 +3262,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 47).
+      rule and the same coder (Table 48).
     </p>
     <table>
       <caption>
-        <strong>Table 47.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 48.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -3212,12 +3313,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 48 edits
+      an edit is representable only if it crosses a rounding boundary. Table 49 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 48.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 49.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

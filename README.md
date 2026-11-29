@@ -23,7 +23,7 @@ The ratio was never the hard part; whether the quantiser was allowed to shape th
 training was. Every number is reproduced by a script under `scripts/`.
 
 📄 **[Paper](docs/paper.html)** — *Four-Stage Weight Compression, Measured End to End* (v3):
-47 measured tables, the least-squares scale theorem, the rate floor behind the 50–200×
+48 measured tables, the least-squares scale theorem, the rate floor behind the 50–200×
 question, and real-task checks on an MLP and two transformers.
 📐 **[Companion paper](docs/fidelity.html)** — *What Compression Fidelity Metrics Hide* (v1):
 why output drift is scale-dominated and gameable, and what to report instead.
@@ -122,6 +122,7 @@ Full CLI, format and library reference: [docs/mechanics.md](docs/mechanics.md).
 | Migration, paired | -0.23 points | four supports, same data order: **a null result**; §5.41's 2.51 points withdrawn | paper §5.43, Table 42 |
 | Per-channel ternary threshold, three seeds | 0.13–0.65 bits/char better | the cut was per layer, not per channel; fixing it helps on every seed and is still **0.57–0.81 bits worse than rounding** | paper §5.45, Table 44 |
 | Float-free forward pass, ternary MLP | 19.56× (20,813 B) | **0 of 10,000 decisions** changed by integer arithmetic; 9 against float32 | paper §5.46, Table 45 |
+| Prefix vs arithmetic coding | 18.36× → **20.28×** | a static rANS on the same symbol streams saves 3.9–9.5% at usable fidelity, and 82% at τ = 0.95 where cosine is 0.62 | paper §5.47, Table 46 |
 
 The full survey — two models, 30 archives, the comparison against int8/int4/int2/low-rank, and
 the 2025–2026 literature cross-checks — is in [docs/measurements.md](docs/measurements.md).
@@ -145,8 +146,8 @@ the arithmetic was sound, the fidelity was not.
 | MNIST classifier, trained mask + full stack | **51.94×** | **93.2% accuracy** | the claim, and the model is not gone |
 
 1. **The claim needed 0.64–0.16 bits per weight.** The cheapest honest code here is about 1 bit
-   per weight, because every weight — zeros included — is a Huffman symbol. That alone caps the
-   ratio near 25–30×.
+   per weight while every weight is a Huffman symbol, which caps the ratio near 25–30×. §5.47
+   removes that tax — rANS reaches 0.68 bits/weight at τ = 0.8 — but only where cosine is 0.73.
 2. **The worked example was more aggressive than the claim it illustrated.** 14B parameters in
    ~100 MB is 0.057 bits per weight, ~560× against float32, not 50–200×.
 3. **Post-training, where 50× is reached, fidelity is gone.** At 97–99% sparsity the archive
@@ -215,6 +216,7 @@ recorded as such.** The paragraph form, with caveats and retractions, is in [doc
 | Norn-sized learner | 5,000 online synapses reach 86.22% (85.02–86.76% over supports) for 4,766 B |
 | The index bill | unsorted addresses cost 9.52 bits, sorted 2.41 (archive 1.93× smaller); the paper's own coder already sorts, at 4.26 bits a position |
 | Any-Rate coded bit-plane | the half-bit step lands above the chord, and still loses to Huffman + ternary at 1.5 bits |
+| The prefix-code tax | Huffman charges 1.00–1.66 bits/weight where the symbols' entropy is 0.02–1.58; rANS recovers 3.9–9.5% at usable fidelity and reaches 148× at τ = 0.95, where the model is gone |
 
 ### Still open
 
@@ -257,7 +259,7 @@ from `file://`; to serve them locally, `python -m http.server -d docs 3000`.
 ## Testing
 
 ```bash
-pytest tests/ -q          # 219 tests
+pytest tests/ -q          # 220 tests
 ```
 
 The suite covers the codec, the CLI, all three containers, every roadmap feature and the docs

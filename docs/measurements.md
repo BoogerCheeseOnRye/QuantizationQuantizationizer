@@ -344,6 +344,37 @@ themselves, Q16 logits none. numpy's int32 matmul takes 514.8 ms for 10,000 imag
 Measured by `python scripts/int_infer.py`, which writes
 [`docs/data/int_infer.json`](docs/data/int_infer.json).
 
+## Prefix vs arithmetic coding (§5.47)
+
+The 526k-parameter MLP's symbol streams, read back out of the archives and coded four ways.
+Both archive columns are the packed container, so they differ only in the coder.
+
+| Setting | Huffman | H₀ | H₁ | rANS | Packed, Huffman | Packed, rANS | Cosine |
+|---|---|---|---|---|---|---|---|
+| ternary τ = 0 | 1.0000 | 1.0000 | 1.0000 | 1.0004 | 78,374 | 78,407 | 0.9189 |
+| ternary τ = 0.1 | 1.5529 | 1.3866 | 1.3866 | 1.3870 | 114,641 | **103,768** | 0.9417 |
+| ternary τ = 0.2 | 1.6078 | 1.5375 | 1.5374 | 1.5379 | 118,233 | 113,661 | 0.9541 |
+| ternary τ = 0.3 | 1.6613 | 1.5847 | 1.5846 | 1.5851 | 121,742 | 116,746 | 0.9551 |
+| ternary τ = 0.5 | 1.4566 | 1.4508 | 1.4508 | 1.4512 | 108,331 | 107,978 | 0.9179 |
+| ternary τ = 0.7 | 1.2374 | 1.0272 | 1.0272 | 1.0276 | 93,964 | 80,219 | 0.8158 |
+| ternary τ = 0.8 | 1.1286 | 0.6803 | 0.6802 | 0.6807 | 86,832 | 57,483 | 0.7342 |
+| ternary τ = 0.9 | 1.0256 | 0.1942 | 0.1940 | 0.1946 | 80,082 | 25,621 | 0.6375 |
+| ternary τ = 0.95 | 1.0018 | 0.0204 | 0.0203 | 0.0208 | 78,520 | **14,222** | 0.6150 |
+| codebook K = 16 | 4.0000 | 3.9998 | 3.9988 | 4.0015 | 270,093 | 270,165 | 0.9988 |
+
+Huffman's integer code lengths cost 4.1–10.7% of the payload at τ = 0.1–0.3 and nothing where
+the alphabet is uniform (τ = 0, K = 16); a static rANS lands within 0.0004 bits of the order-0
+entropy. Context buys nothing — H₁ is at most 0.0002 bits below H₀ on the ternary streams (0.001 at
+K = 16) — so the
+stream is memoryless under neighbouring weights. Below one bit per weight only where the model
+is gone: at τ = 0.95 the entropy is 0.0204 bits/weight and the archive is 148× at cosine 0.615,
+which is why §6 now calls the one-bit bound a Huffman bound. Decoding the payload takes
+144–179 ms against 51–64 ms.
+
+Measured by `python scripts/entropy_probe.py`, which writes
+[`docs/data/entropy.json`](docs/data/entropy.json) and verifies every rANS payload by decoding
+it back.
+
 ### Where this stands against 2025–2026 work
 
 The paper is revised against the 2025–2026 literature (paper section 7). The short

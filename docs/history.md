@@ -280,6 +280,18 @@ and keeps only the open items.
   not the arithmetic, and rounding the output to int8 instead of Q16 changes 32 more by
   itself. It is not faster: 514.8 ms against 19.3 ms for fp32 BLAS over 10,000 images.
 
+- **The prefix-code tax** — §5.47, Table 46. Section 6 charges every weight one bit because it is a
+  Huffman symbol; reading the symbol streams back out of the archives prices how much of that is
+  the code. At τ = 0.1 the payload is 1.5529 bits/weight for symbols whose entropy is 1.3866, and
+  a static rANS reaches 1.3870, taking the archive from 114,641 to 103,768 B (18.36× → 20.28×).
+  The tax is 4.1–4.6% at τ = 0.2–0.3, 0.4% at 0.5, and zero at τ = 0 and K = 16, where the
+  alphabet is uniform and Huffman is already optimal. Order-1 and order-2 entropy sit within
+  0.0002 bits of order-0 on the ternary streams (0.001 at K = 16), so context is worth nothing: the stream is memoryless under its
+  neighbouring weights. From τ = 0.8 the entropy falls below one bit (0.6803, 0.1942, 0.0204) and
+  rANS builds a **147.96×** archive at τ = 0.95 in 14,222 B, at cosine 0.6150 — so the one-bit
+  bound is a Huffman bound, and §6 is corrected to say the honest floor at usable fidelity is the
+  1.39–1.58-bit entropy of the codes. Decoding costs 3× (52 → 155 ms).
+
 - **What the sparse archive already does right** — §5.44, Table 43. The paper's own coder already
   sorts and delta-codes positions. Reading the artifact's payload back: positions are
   30.6% of it at 4.26 bits each against an unsorted
