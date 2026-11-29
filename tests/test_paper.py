@@ -119,3 +119,26 @@ def test_the_companion_paper_quotes_the_generated_data():
     assert f"{worst['plain']['accuracy']:.3f}" in html
     assert f"{worst['steer_mse']['accuracy']:.3f}" in html
     assert f"{worst['steer_kl']['accuracy']:.3f}" in html
+
+
+def test_the_codebook_section_quotes_the_probe():
+    """Section 5.28 reports a probe's numbers; keep the two in step."""
+    import json
+
+    html = PAPER.read_text(encoding="utf-8")
+    section = html.split("5.28 A multiscale residual codebook")[1].split("<h2>6.")[0]
+    data = json.loads(
+        (PAPER.parent / "data" / "codebook.json").read_text(encoding="utf-8")
+    )
+    rows = {row["variant"]: row for row in data["rows"]}
+
+    residual = rows["per-tensor, 2 stages 16x16"]
+    single = rows["per-tensor, 1 stage K=256"]
+    assert f"{residual['total_bytes']:,}" in section
+    assert f"{single['total_bytes']:,}" in section
+    assert residual["cosine"] < single["cosine"] + 1e-9  # never claimed better
+
+    global_raw = rows["global, 1 stage K=64"]
+    global_scaled = rows["global scaled, 1 stage K=64"]
+    assert f"{global_raw['cosine']:.3f}" in section
+    assert f"{global_scaled['cosine']:.5f}" in section

@@ -393,6 +393,13 @@ What the table actually says:
   fidelity.
 - **The codebook is the one clean win.** K = 16 + Huffman beats uniform int4 on both
   ratio and fidelity (8.02× / 0.9980 against 7.64× / 0.9975).
+- **A multiscale residual codebook does not pay here** (§5.28, after
+  [HazyResearch/ncm](https://github.com/HazyResearch/ncm)'s residual VQ tokenizer).
+  Two stages at matched index bits give the same cosine to five decimals and save only
+  the codebook table: 1.66% of the archive at K = 256, 0.47% at K = 64, 0.10% at K = 16.
+  One global codebook for the whole model — NCM's corpus-wide design — costs 0.18 cosine
+  unscaled and still loses to per-tensor codebooks by 8×10⁻⁵ once each tensor is
+  normalised. Measured in `scripts/codebook_probe.py`, not adopted.
 - **Sparsity is not a compression ratio.** A 90% mask stored as FP16 values plus int32
   indices costs 4.91 bits/weight and reaches 6.52× — parameter-count sparsity and archive
   ratio are different quantities.
@@ -550,10 +557,11 @@ The paper named three next steps. All three are implemented and measured by
 | Page | What it contains |
 |---|---|
 | [`docs/index.html`](docs/index.html) | Overview with headline measurements |
-| [`docs/paper.html`](docs/paper.html) | Preprint v3: method, Propositions 1–2 and Corollaries 1–2, 26 measured tables from the codec to steering and accuracy, rate-floor analysis, version history, references |
+| [`docs/paper.html`](docs/paper.html) | Preprint v3: method, Propositions 1–2 and Corollaries 1–2, 28 measured tables from the codec to steering, accuracy and codebook construction, rate-floor analysis, version history, references |
 | [`docs/visualize.html`](docs/visualize.html) | Interactive rate–distortion, per-layer Huffman efficiency vs entropy, bit budget, verification checks |
 | [`docs/data/results.json`](docs/data/results.json) | The measured dataset every page renders |
 | [`docs/data/literature.json`](docs/data/literature.json) | The 2025–2026 cross-check probes (compression order, edit representability) |
+| [`docs/data/codebook.json`](docs/data/codebook.json) | Codebook constructions: residual stages, one global codebook, per-tensor scaling (§5.28) |
 
 Regenerate the dataset and every figure:
 
