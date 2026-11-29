@@ -1479,9 +1479,90 @@
     <p>
       This is a measurement of output drift on random inputs, the same instrument as
       Sections 5.21 and 5.22 — not a downstream accuracy result, and not a claim that a
-      single vector per layer would steer a real task. It does say that a steering
+      single vector per layer would steer a real task. Section 5.25 runs that check and
+      finds the offsets fitted to this objective can <em>lose</em> accuracy, so the 39%
+      here is an upper bound on how much the correction is worth. It does say that a steering
       correction is a cheap third option between "ship the drift" and "retrain", and that
       whichever construction is used, it has to be fitted rather than averaged.
+    </p>
+
+    <h3>5.25 Does any of it matter downstream? A classification benchmark</h3>
+    <p>
+      Every fidelity number in this paper so far is output drift on random inputs. That
+      measures something real, but it is not a task metric, and Section 5.24's steering
+      wanted a downstream check. So: a 32-dimensional Gaussian ring, ten classes at radius
+      6 with 0.25 noise, 4,096 training and 1,024 test samples, no downloads and fixed
+      seeds. A 32-128-128-10 MLP reaches <strong>1.000 test accuracy</strong>, and every
+      number below is on the test split.
+    </p>
+    <table>
+      <caption>
+        <strong>Table 22.</strong> Test accuracy and output drift after compression and
+        after each correction. "Shape drift" is the drift that remains after the best
+        positive rescaling of the outputs, and the last column is that rescaling factor —
+        how much smaller the archive's logits are than the original's.
+      </caption>
+      <thead>
+        <tr><th>τ</th><th>Method</th><th>Accuracy</th><th>Drift</th><th>Shape drift</th><th>Logit scale</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>0.2</td><td>Plain archive</td><td>0.905</td><td>0.9500</td><td>0.2267</td><td>16.54×</td></tr>
+        <tr><td></td><td>Refitted scales (0 B)</td><td>1.000</td><td>0.0029</td><td>0.0029</td><td>1.00×</td></tr>
+        <tr><td></td><td>Steering, MSE to logits</td><td>0.304</td><td>0.8822</td><td>0.8253</td><td>2.03×</td></tr>
+        <tr><td></td><td>Steering, KL to teacher</td><td>0.999</td><td>0.9368</td><td>0.1894</td><td>15.17×</td></tr>
+        <tr><td></td><td>Steering, CE to labels</td><td>0.998</td><td>0.9368</td><td>0.1893</td><td>15.17×</td></tr>
+        <tr class="highlight"><td></td><td>Scales + KL steering</td><td>1.000</td><td>0.0074</td><td>0.0074</td><td>1.00×</td></tr>
+        <tr><td>0.3</td><td>Plain archive</td><td>0.210</td><td>1.0450</td><td>1.0386</td><td>13.39×</td></tr>
+        <tr><td></td><td>Refitted scales (0 B)</td><td>0.317</td><td>0.7301</td><td>0.7301</td><td>1.00×</td></tr>
+        <tr><td></td><td>Steering, MSE to logits</td><td>0.094</td><td>1.0218</td><td>1.0212</td><td>1.19×</td></tr>
+        <tr><td></td><td>Steering, KL to teacher</td><td>0.158</td><td>1.0443</td><td>1.0223</td><td>27.00×</td></tr>
+        <tr><td></td><td>Steering, CE to labels</td><td>0.151</td><td>1.0443</td><td>1.0223</td><td>26.90×</td></tr>
+        <tr class="highlight"><td></td><td>Scales + KL steering</td><td>0.516</td><td>0.7863</td><td>0.7463</td><td>0.73×</td></tr>
+        <tr><td>0.5</td><td>Plain archive</td><td>0.103</td><td>1.0459</td><td>1.0458</td><td>3.08×</td></tr>
+        <tr><td></td><td>Refitted scales (0 B)</td><td>0.103</td><td>1.0459</td><td>1.0458</td><td>3.08×</td></tr>
+        <tr><td></td><td>Steering, MSE to logits</td><td>0.094</td><td>1.0419</td><td>1.0413</td><td>1.56×</td></tr>
+        <tr><td></td><td>Steering, KL to teacher</td><td>0.103</td><td>1.0459</td><td>1.0456</td><td>4.97×</td></tr>
+        <tr><td></td><td>Steering, CE to labels</td><td>0.103</td><td>1.0459</td><td>1.0456</td><td>4.97×</td></tr>
+        <tr><td></td><td>Scales + KL steering</td><td>0.103</td><td>1.0459</td><td>1.0456</td><td>4.97×</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Three results, and the first one qualifies a metric used throughout this paper.
+      <strong>The drift measure is scale-dominated.</strong> At τ = 0.2 the archive keeps
+      90.5% accuracy while its raw drift is 0.950 — because its logits are 16.5× too small,
+      and argmax does not care about a positive factor. Rescaling the outputs optimally
+      drops the drift to 0.227 with no change to the weights at all: three quarters of the
+      reported damage was one number being wrong. Refitting the per-channel scales — the
+      free correction of Section 5.17 — removes 99.7% of the drift (0.0029) and restores
+      the full 1.000 accuracy. A fidelity claim built on raw output MSE alone is therefore
+      not safe, and Sections 5.21 and 5.24 should be read with that in mind.
+    </p>
+    <p>
+      <strong>The drift metric is gameable.</strong> Fitting steering offsets to minimise
+      it — the same objective that produced Section 5.24's 39% improvement — drops accuracy
+      from 90.5% to <strong>30.4%</strong>. The cheapest way to reduce squared logit error
+      is to shrink the logits toward their mean, which flattens the ordering the classifier
+      depends on: shape drift rises from 0.227 to 0.825 while raw drift falls slightly.
+      Optimising the reported metric made the model worse at its job, which is the
+      clearest argument in this paper for pairing every fidelity number with a task number.
+    </p>
+    <p>
+      <strong>The objective, not the correction, decides.</strong> Fit the same offsets
+      with a KL divergence to the teacher's distribution and accuracy comes back to
+      <strong>0.999</strong>, with shape drift down 17% (0.227 → 0.189) while raw drift
+      barely moves (0.950 → 0.937). Cross-entropy against the labels gives 0.998. Past the
+      cliff at τ = 0.3 no single correction recovers much — 0.210 plain, 0.317 with
+      scales — but scales plus KL steering reach 0.516, and that combination has
+      <em>higher</em> drift (0.786) than scales alone (0.730) while being far more
+      accurate. Across the eighteen measured points the correlation between drift and
+      accuracy loss is only r = 0.65, and the exceptions are in both directions.
+    </p>
+    <p>
+      What this does not say: a synthetic ten-class problem is not ImageNet, and 1.000
+      baseline accuracy leaves no headroom to measure small gains. It says what the drift
+      numbers cannot say for themselves — that recovery and steering are real (accuracy
+      returns to the uncompressed model's) and that the metric they were tuned to is not
+      the thing users care about.
     </p>
 
     <h2>6. The rate floor: why 50–200× is not reachable here</h2>
@@ -1517,7 +1598,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 22.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 23.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -1592,11 +1673,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 23).
+      rule and the same coder (Table 24).
     </p>
     <table>
       <caption>
-        <strong>Table 23.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 24.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -1643,12 +1724,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 24 edits
+      an edit is representable only if it crosses a rounding boundary. Table 25 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 24.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 25.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

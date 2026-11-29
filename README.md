@@ -414,6 +414,13 @@ The paper named three next steps. All three are implemented and measured by
   it *lowers* cosine by 0.6–2.0%; pointed at cosine instead it buys ≤0.01% and costs up
   to 8.6% RMSE on the random MLP. The global threshold is already near the per-tensor
   optimum, and the search costs 45–80× the encode time (paper §5.16).
+- [x] **Downstream accuracy, on a synthetic benchmark.** §5.25 trains a 10-class MLP to
+  1.000 test accuracy and measures what compression and each correction cost. Three
+  findings: raw drift is **scale-dominated** (τ = 0.2 keeps 90.5% accuracy at drift 0.950
+  because its logits are 16.5× too small; 76% of the drift vanishes under optimal
+  rescaling), the drift metric is **gameable** (steering fitted to it drops accuracy to
+  30.4%), and the objective decides the outcome (KL steering restores 0.999). Correlation
+  between drift and accuracy loss over 18 points: r = 0.65.
 - [x] **Model steering.** Instead of retraining weights, add a fitted offset to a hidden
   activation. Held-out output drift falls 39% (τ = 0.2), 50% (τ = 0.3) and 60%
   (τ = 0.5) for **4,096 bytes** — 3.6% of the archive — and beats the free scale-only
@@ -476,9 +483,12 @@ The paper named three next steps. All three are implemented and measured by
    finds on data Huffman already coded.
 3. **A ternary kernel.** Everything here decompresses to FP32 before inference, so the
    archive is a storage format, not an inference speedup.
-4. **Downstream accuracy on real tasks.** §5.21 replaces weight metrics with output
-   drift, and §5.17 measures held-out task loss; neither is an accuracy benchmark on a
-   trained transformer.
+4. **Downstream accuracy on real tasks.** §5.25 measures accuracy on a synthetic
+   ten-class problem, where the corrections do restore it (1.000 → 0.905 → 1.000 with
+   scales, 0.999 with KL steering) and where raw drift turns out to be scale-dominated and
+   gameable: fitting steering to the drift metric drops accuracy to 0.304. That is a
+   minefield worth crossing, not a transformer benchmark. A trained transformer on a real
+   task is still unmeasured.
 5. **Error-compensated quantisation** (GPTQ-style) as the baseline, which §5.21 says
    would move every gain down and is the fairest next comparison.
 
@@ -618,7 +628,7 @@ covered by tests.
 ## Testing
 
 ```bash
-pytest tests/ -q          # 173 tests
+pytest tests/ -q          # 175 tests
 ```
 
 Coverage includes:
@@ -662,7 +672,8 @@ Coverage includes:
   rejects tampered or truncated streams
 - steering: activation hooks do not leak between calls, a zero offset is a no-op, the
   mean-shift vector equals the mean activation difference, a fitted offset cuts held-out
-  drift by more than 10%, and fitting never touches the weights
+  drift by more than 10%, a custom loss changes what the fit optimises, the best
+  rescaling never increases error, and fitting never touches the weights
 - docs integrity: pages, assets and the generated dataset are present and
   internally consistent; paper tables are numbered in reading order and every row
   has a cell for every column

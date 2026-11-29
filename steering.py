@@ -75,12 +75,15 @@ def fit_steering(
     steps: int = 300,
     lr: float = 5e-2,
     init: Dict[int, torch.Tensor] | None = None,
+    loss=None,
 ) -> Dict[int, torch.Tensor]:
     """Fit one offset per module so the compressed model matches ``targets``.
 
     ``targets`` are the *uncompressed* model's outputs on ``inputs``, so this is drift
     correction rather than distillation: the labels come from the original network, not
-    from a dataset.
+    from a dataset. ``loss`` overrides the default mean-squared error, which matters for
+    classifiers: MSE on logits is the drift objective, and section 5.25 shows it disagrees
+    with accuracy.
     """
     chosen = list(modules or steerable_modules(model))
     model.load_state_dict({k: v.detach().clone() for k, v in state.items()})
@@ -107,17 +110,16 @@ def fit_steering(
     del probe
 
     optimiser = torch.optim.Adam(deltas, lr=lr)
-    loss = torch.tensor(float("nan"))
     for _ in range(steps):
         optimiser.zero_grad()
         handles = _hooks(chosen, deltas)
         try:
             predicted = model(inputs)
-            loss = torch.mean((predicted - targets) ** 2)
+            objective = loss(predicted, targets) if loss else torch.mean((predicted - targets) ** 2)
         finally:
             for handle in handles:
                 handle.remove()
-        loss.backward()
+        objective.backward()
         optimiser.step()
 
     for parameter in model.parameters():
@@ -166,6 +168,18 @@ def mean_shift(
 def steering_bytes(steering: Dict[int, torch.Tensor]) -> int:
     """Archive cost of storing the offsets as float32."""
     return 4 * sum(int(v.numel()) for v in steering.values())
+
+
+def shape_drift(predicted: torch.Tensor, target: torch.Tensor) -> tuple:
+    """Drift left after the best positive rescaling, plus that factor.
+
+    Raw output error conflates a model that is wrong with one whose outputs are merely
+    scaled: section 5.25 measures a classifier that keeps 90.5% accuracy at a raw drift of
+    0.95 because its logits are 16.5x too small. This separates the two.
+    """
+    alpha = float(torch.sum(predicted * target) / torch.sum(predicted * predicted))
+    residual = float(torch.mean((alpha * predicted - target) ** 2))
+    return alpha, residual
 
 
 def drift(

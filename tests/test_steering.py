@@ -7,6 +7,7 @@ from steering import (
     activation_means,
     fit_steering,
     mean_shift,
+    shape_drift,
     steerable_modules,
     steered_drift,
     steered_outputs,
@@ -83,6 +84,36 @@ def test_fitted_steering_reduces_held_out_drift():
     after = steered_drift(model, small, hold_x, hold_y, variance, steering, modules)
     assert after < 0.9 * before, (before, after)
     assert all(torch.is_tensor(v) for v in steering.values())
+
+
+def test_a_custom_loss_changes_what_the_fit_optimises():
+    model = make_model(8)
+    model.eval()
+    state = {k: v.clone() for k, v in model.state_dict().items()}
+    train_x = torch.randn(64, 32, generator=torch.Generator().manual_seed(9))
+    train_y = steered_outputs(model, state, train_x)
+    compressor = ModelCompressor(threshold=0.3)
+    small = compressor.decompress(compressor.compress(state)["artifact"])
+    modules = steerable_modules(model)
+
+    mse = fit_steering(model, small, train_x, train_y, modules=modules, steps=40, lr=0.05)
+    cosine = fit_steering(
+        model, small, train_x, train_y, modules=modules, steps=40, lr=0.05,
+        loss=lambda p, t: -torch.nn.functional.cosine_similarity(p, t, dim=1).mean(),
+    )
+    assert any(not torch.allclose(mse[i], cosine[i]) for i in mse)
+
+
+def test_best_rescaling_never_increases_the_error():
+    target = torch.randn(64, 8)
+    predicted = 0.05 * target + 0.1 * torch.randn(64, 8)
+    alpha, residual = shape_drift(predicted, target)
+    raw = float(torch.mean((predicted - target) ** 2))
+    assert residual <= raw
+    assert alpha > 0
+    # the fitted factor is the least-squares optimum, so nudging it cannot help
+    for scale in (0.9, 1.1):
+        assert float(torch.mean((alpha * scale * predicted - target) ** 2)) > residual
 
 
 def test_weights_are_untouched_by_fitting():
