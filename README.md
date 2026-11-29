@@ -393,6 +393,12 @@ What the table actually says:
   fidelity.
 - **The codebook is the one clean win.** K = 16 + Huffman beats uniform int4 on both
   ratio and fidelity (8.02× / 0.9980 against 7.64× / 0.9975).
+- **A real competitor, scored the same way.** GPTQ-4bit and its round-to-nearest baseline,
+  both at 128-wide groups and identical 264.6 kB, land at 0.0102 and 0.0146 output drift
+  (GPTQ 30% better) and at weight cosine 0.99679 and 0.99845 (GPTQ worse) — and the lossy
+  score puts GPTQ at gain 1.24 / W<sub>D</sub> 0.43 against RTN's 0.99 / 14.6, a 34× gap
+  that is entirely encode time (194 ms against 4 ms). Three metrics, three winners, one
+  pair of archives. Measured by `scripts/lossy_shape_probe.py`.
 - **A multiscale residual codebook does not pay here** (§5.28, after
   [HazyResearch/ncm](https://github.com/HazyResearch/ncm)'s residual VQ tokenizer).
   Two stages at matched index bits give the same cosine to five decimals and save only
@@ -557,7 +563,7 @@ The paper named three next steps. All three are implemented and measured by
 | Page | What it contains |
 |---|---|
 | [`docs/index.html`](docs/index.html) | Overview with headline measurements |
-| [`docs/paper.html`](docs/paper.html) | Preprint v3: method, Propositions 1–2 and Corollaries 1–2, 28 measured tables from the codec to steering, accuracy and codebook construction, rate-floor analysis, version history, references |
+| [`docs/paper.html`](docs/paper.html) | Preprint v3: method, Propositions 1–2 and Corollaries 1–2, 29 measured tables from the codec to external competitors, steering, accuracy and codebook construction, rate-floor analysis, version history, references |
 | [`docs/visualize.html`](docs/visualize.html) | Interactive rate–distortion, per-layer Huffman efficiency vs entropy, bit budget, verification checks |
 | [`docs/data/results.json`](docs/data/results.json) | The measured dataset every page renders |
 | [`docs/data/literature.json`](docs/data/literature.json) | The 2025–2026 cross-check probes (compression order, edit representability) |

@@ -165,13 +165,13 @@
         <tr><th>Setting · ratio</th><th>Drift</th><th>Shape</th><th>α</th><th>W<sub>D</sub> raw</th><th>W<sub>D</sub> shape</th><th>Δ</th></tr>
       </thead>
       <tbody>
-        <tr><td>ternary 0.1 · 17.62×</td><td>0.4420</td><td>0.3935</td><td>0.78</td><td>0.62</td><td>0.62</td><td>1.0×</td></tr>
-        <tr><td>ternary 0.2 · 17.10×</td><td>0.3643</td><td>0.3315</td><td>0.82</td><td>0.80</td><td>0.80</td><td>1.0×</td></tr>
-        <tr><td>ternary 0.3 · 16.64×</td><td>0.3833</td><td>0.3472</td><td>0.81</td><td>0.64</td><td>0.64</td><td>1.0×</td></tr>
+        <tr><td>ternary 0.1 · 17.62×</td><td>0.4420</td><td>0.3935</td><td>0.78</td><td>1.07</td><td>1.07</td><td>1.0×</td></tr>
+        <tr><td>ternary 0.2 · 17.10×</td><td>0.3643</td><td>0.3315</td><td>0.82</td><td>1.02</td><td>1.02</td><td>1.0×</td></tr>
+        <tr><td>ternary 0.3 · 16.64×</td><td>0.3833</td><td>0.3472</td><td>0.81</td><td>0.87</td><td>0.87</td><td>1.0×</td></tr>
         <tr><td>codebook 16 · 7.66×</td><td>0.0105</td><td>0.0105</td><td>0.99</td><td>0.43</td><td>0.43</td><td>1.0×</td></tr>
-        <tr><td>codebook 64 · 5.18×</td><td>0.0007</td><td>0.0007</td><td>1.00</td><td>0.28</td><td>0.28</td><td>1.0×</td></tr>
-        <tr class="highlight"><td>sparse 0.9 · 20.57×</td><td>1.2671</td><td>0.8682</td><td>0.36</td><td>0.16</td><td>1.10</td><td>6.9×</td></tr>
-        <tr class="highlight"><td>sparse 0.95 · 32.82×</td><td>1.4305</td><td>0.9215</td><td>0.28</td><td>0.41</td><td>2.93</td><td>7.1×</td></tr>
+        <tr><td>codebook 64 · 5.18×</td><td>0.0007</td><td>0.0007</td><td>1.00</td><td>0.23</td><td>0.23</td><td>1.0×</td></tr>
+        <tr class="highlight"><td>sparse 0.9 · 20.57×</td><td>1.2671</td><td>0.8682</td><td>0.36</td><td>0.17</td><td>1.21</td><td>7.1×</td></tr>
+        <tr class="highlight"><td>sparse 0.95 · 32.82×</td><td>1.4305</td><td>0.9215</td><td>0.28</td><td>0.47</td><td>3.34</td><td>7.1×</td></tr>
       </tbody>
     </table>
     <p>
@@ -180,8 +180,8 @@
       move by a factor of seven: deleting 90–95% of the weights shrinks the output to
       0.28–0.36 of its original size, so most of their reported drift is one number being
       too small. On the scale-invariant axis, sparse 0.95 goes from
-      <span class="math">W<sub>D</sub></span> 0.41 to <strong>2.93</strong> and sparse
-      0.90 from 0.16 to <strong>1.10</strong> — the ranking reverses, and the codec that
+      <span class="math">W<sub>D</sub></span> 0.47 to <strong>3.34</strong> and sparse
+      0.90 from 0.17 to <strong>1.21</strong> — the ranking reverses, and the codec that
       looked like a 6× loss becomes a 2.9× win.
     </p>
     <p>
@@ -275,6 +275,52 @@
       (0.730) while being far more accurate. Over the eighteen measured points the
       correlation between drift and accuracy loss is r = 0.65, with exceptions in both
       directions.
+    </p>
+
+    <h3>5.1 The same split appears in a production quantiser</h3>
+    <p>
+      This is not a property of this codec's idiosyncratic byte format. Take GPTQ [2] — the
+      method most post-training quantisation of open models uses — and its published
+      baseline, plain round-to-nearest, both at 4 bits with 128-wide groups, both applied to
+      the same weights, both packed and gzipped to the same 264.6 kB.
+    </p>
+    <table>
+      <caption>
+        <strong>Table 4.</strong> Two 4-bit quantisers at identical bytes on the same state
+        dict. Weight cosine prefers the one with the larger weight error; output drift
+        prefers the one with the smaller functional error. Data:
+        <code>docs/data/lossy_shape.json</code>.
+      </caption>
+      <thead>
+        <tr><th>Quantiser</th><th>Ratio</th><th>Weight cosine</th><th>Output drift</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>RTN-4bit, 128-wide groups</td><td>7.95×</td><td><strong>0.99845</strong></td><td>0.01460</td></tr>
+        <tr class="highlight"><td>GPTQ-4bit, 128-wide groups</td><td>7.95×</td><td>0.99679</td><td><strong>0.01020</strong></td></tr>
+      </tbody>
+    </table>
+    <p>
+      GPTQ is 30% better by output drift and worse by weight cosine, and both numbers are
+      correct: the Hessian pass moves error out of directions the calibration inputs excite,
+      which is exactly what the drift metric rewards, and it does so by perturbing
+      individual weights further. A paper that reports weight error would conclude GPTQ is
+      the worse quantiser at the same size; a paper that reports output drift would call it
+      strictly better. Neither is lying, and both are reporting one number.
+    </p>
+    <p>
+      The compression score of the previous section then picks a third winner. GPTQ's gain —
+      reference bytes matched per byte occupied — is 1.24 against RTN's 0.99, so GPTQ is
+      the better compressor of the two by that measure, by 25%. But its W<sub>D</sub> is
+      0.43 against RTN's 14.6, a factor of thirty-four the other way, because W<sub>D</sub>
+      divides by <span class="math">log<sub>10</sub>(<i>T</i> + 1)</span> and GPTQ spends
+      194 ms in its Hessian passes while RTN spends 4 ms rounding. The score is unbounded as
+      <span class="math"><i>T</i> → 0</span>, so the fastest codec wins it by an arbitrarily
+      large margin, and the archive is the same size.
+    </p>
+    <p>
+      Three metrics, three winners, one pair of archives. That is the paper in one
+      experiment, and it did not require a synthetic codec to demonstrate: two production
+      quantisers at the same bit width are enough.
     </p>
 
     <h2>6. What to report instead</h2>

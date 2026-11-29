@@ -142,3 +142,36 @@ def test_the_codebook_section_quotes_the_probe():
     global_scaled = rows["global scaled, 1 stage K=64"]
     assert f"{global_raw['cosine']:.3f}" in section
     assert f"{global_scaled['cosine']:.5f}" in section
+
+
+def test_the_external_comparison_matches_the_probe():
+    """The GPTQ and RTN rows are a competitor's numbers, so they must be the probe's."""
+    import json
+
+    rows = {
+        row["setting"]: row
+        for row in json.loads(
+            (PAPER.parent / "data" / "lossy_shape.json").read_text(encoding="utf-8")
+        )["rows"]
+    }
+    gptq, rtn = rows["GPTQ-4bit, gzip"], rows["RTN-4bit, gzip"]
+    assert gptq["family"] == rtn["family"] == "competitor"
+    # same bytes, different fidelity: the premise of the comparison
+    assert gptq["ratio"] == rtn["ratio"]
+    assert gptq["drift"] < rtn["drift"]
+    assert gptq["gain_raw"] > rtn["gain_raw"]
+    assert gptq["weight_cosine"] < rtn["weight_cosine"]
+
+    main = PAPER.read_text(encoding="utf-8")
+    companion = FIDELITY.read_text(encoding="utf-8")
+    for value in (
+        f"{gptq['drift']:.4f}",
+        f"{rtn['drift']:.4f}",
+        f"{gptq['gain_raw']:.2f}",
+        f"{rtn['gain_raw']:.2f}",
+        f"{gptq['ratio']:.2f}×",
+    ):
+        assert value in main, value
+    # the companion quotes the weight cosines, which decide the opposite winner
+    assert f"{gptq['weight_cosine']:.5f}" in companion
+    assert f"{rtn['weight_cosine']:.5f}" in companion

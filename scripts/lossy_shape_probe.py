@@ -26,6 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
+from competitors import gptq_quantise, rtn_quantise  # noqa: E402
 from lossy_score import bytes_at_distortion, lossy_weissman, uniform_quantise  # noqa: E402
 from make_report import build_models  # noqa: E402
 from steering import shape_drift  # noqa: E402
@@ -152,6 +153,7 @@ def main() -> None:
         rows.append(
             {
                 "setting": label,
+                "family": "codebook pipeline",
                 "ratio": round(ratio, 2),
                 "drift": round(raw, 5),
                 "shape_drift": round(shape, 5),
@@ -167,6 +169,56 @@ def main() -> None:
             f"{label:14s} ratio {ratio:6.2f}x  drift {raw:.5f} (shape {shape:.5f}, "
             f"scale {alpha:.2f}x)  W_D raw {str(rows[-1]['W_raw']):>6}  "
             f"shape {str(rows[-1]['W_shape']):>6}  published {str(rows[-1]['published_W']):>6}"
+        )
+
+    for name, encode in (
+        ("RTN-4bit, gzip", rtn_quantise),
+        ("GPTQ-4bit, gzip", gptq_quantise),
+    ):
+        rebuilt, payload, encode_seconds, decode = encode(model, state, inputs, bits=4)
+        raw, shape, alpha = distortions(model, rebuilt, inputs, reference, variance)
+        archive_bytes = len(gzip.compress(payload, 9))
+        decode_seconds = best_time(decode)
+        total = encode_seconds + decode_seconds
+        ratio = fp32_bytes / archive_bytes
+
+        def competitor_score(drift_value, table):
+            matched = bytes_at_distortion(table, drift_value)
+            if matched is None:
+                return None, None
+            gain = matched / archive_bytes
+            return gain, lossy_weissman(gain, total, reference_seconds)
+
+        weight_cosine = float(
+            torch.nn.functional.cosine_similarity(
+                torch.cat([v.reshape(-1) for v in rebuilt.values()]).to(torch.float64),
+                torch.cat([v.reshape(-1) for v in state.values()]).to(torch.float64),
+                dim=0,
+            )
+        )
+        gain_raw, w_raw = competitor_score(raw, raw_points)
+        gain_shape, w_shape = competitor_score(shape, shape_points)
+        rows.append(
+            {
+                "setting": name,
+                "family": "competitor",
+                "ratio": round(ratio, 2),
+                "drift": round(raw, 5),
+                "shape_drift": round(shape, 5),
+                "logit_scale": round(alpha, 3),
+                "gain_raw": None if gain_raw is None else round(gain_raw, 3),
+                "gain_shape": None if gain_shape is None else round(gain_shape, 3),
+                "W_raw": None if w_raw is None else round(w_raw, 2),
+                "W_shape": None if w_shape is None else round(w_shape, 2),
+                "published_W": None,
+                "weight_cosine": round(weight_cosine, 5),
+                "encode_seconds": round(encode_seconds, 5),
+                "decode_seconds": round(decode_seconds, 5),
+            }
+        )
+        print(
+            f"{name:18s} ratio {ratio:6.2f}x  drift {raw:.5f} (shape {shape:.5f})  "
+            f"W_D raw {str(rows[-1]['W_raw']):>6}  shape {str(rows[-1]['W_shape']):>6}"
         )
 
     out = ROOT / "docs" / "data" / "lossy_shape.json"

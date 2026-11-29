@@ -108,6 +108,9 @@
         <li><strong>A second distortion axis</strong> (§5.27): the score recomputed on
           scale-invariant shape drift, which moves the sparse rows by 7× and leaves the
           rest unchanged.</li>
+        <li><strong>An external competitor in the score table</strong> (§5.27): GPTQ-4bit
+          and its round-to-nearest baseline, at identical bytes, with the finding that the
+          score ranks the two of them thirty times apart on encode time alone.</li>
         <li><strong>A borrowed codebook construction</strong> (§5.28): residual stages at
           matched index bits save 1.7% at K = 256 and 0.1% at K = 16, and a single
           corpus-wide codebook loses 0.18 cosine, so neither enters the format.</li>
@@ -1735,13 +1738,13 @@
         <tr><th>Setting · ratio</th><th>Drift</th><th>Shape</th><th>α</th><th>raw</th><th>shape</th><th>Δ</th></tr>
       </thead>
       <tbody>
-        <tr><td>ternary 0.1 · 17.62×</td><td>0.4420</td><td>0.3935</td><td>0.78</td><td>0.62</td><td>0.62</td><td>1.0×</td></tr>
-        <tr><td>ternary 0.2 · 17.10×</td><td>0.3643</td><td>0.3315</td><td>0.82</td><td>0.80</td><td>0.80</td><td>1.0×</td></tr>
-        <tr><td>ternary 0.3 · 16.64×</td><td>0.3833</td><td>0.3472</td><td>0.81</td><td>0.64</td><td>0.64</td><td>1.0×</td></tr>
+        <tr><td>ternary 0.1 · 17.62×</td><td>0.4420</td><td>0.3935</td><td>0.78</td><td>1.07</td><td>1.07</td><td>1.0×</td></tr>
+        <tr><td>ternary 0.2 · 17.10×</td><td>0.3643</td><td>0.3315</td><td>0.82</td><td>1.02</td><td>1.02</td><td>1.0×</td></tr>
+        <tr><td>ternary 0.3 · 16.64×</td><td>0.3833</td><td>0.3472</td><td>0.81</td><td>0.87</td><td>0.87</td><td>1.0×</td></tr>
         <tr><td>codebook 16 · 7.66×</td><td>0.0105</td><td>0.0105</td><td>0.99</td><td>0.43</td><td>0.43</td><td>1.0×</td></tr>
-        <tr><td>codebook 64 · 5.18×</td><td>0.0007</td><td>0.0007</td><td>1.00</td><td>0.28</td><td>0.28</td><td>1.0×</td></tr>
-        <tr class="highlight"><td>sparse 0.9 · 20.57×</td><td>1.2671</td><td>0.8682</td><td>0.36</td><td>0.16</td><td>1.10</td><td>6.9×</td></tr>
-        <tr class="highlight"><td>sparse 0.95 · 32.82×</td><td>1.4305</td><td>0.9215</td><td>0.28</td><td>0.41</td><td>2.93</td><td>7.1×</td></tr>
+        <tr><td>codebook 64 · 5.18×</td><td>0.0007</td><td>0.0007</td><td>1.00</td><td>0.23</td><td>0.23</td><td>1.0×</td></tr>
+        <tr class="highlight"><td>sparse 0.9 · 20.57×</td><td>1.2671</td><td>0.8682</td><td>0.36</td><td>0.17</td><td>1.21</td><td>7.1×</td></tr>
+        <tr class="highlight"><td>sparse 0.95 · 32.82×</td><td>1.4305</td><td>0.9215</td><td>0.28</td><td>0.47</td><td>3.34</td><td>7.1×</td></tr>
       </tbody>
     </table>
     <p>
@@ -1776,6 +1779,61 @@
       part of the error that is cheapest to fix.
     </p>
 
+    <p>
+      One thing that table cannot do is say how the codec compares to anything outside this
+      repository: the denominator is a grid built from the same quantiser and the same
+      pruner. So the probe now also scores two implementations of GPTQ [9] — the method
+      most post-training quantisation of open models actually uses — and its
+      round-to-nearest baseline, both at 4 bits with 128-wide groups, packed and gzipped
+      like everything else.
+    </p>
+    <table>
+      <caption>
+        <strong>Table 25.</strong> The score with an external competitor, all rows from one
+        run of <code>scripts/lossy_shape_probe.py</code>. Gain is the time-free part: how
+        many of its own bytes the candidate matches, in reference bytes. Encode is the
+        quantiser's own cost and W<sub>D</sub> is the full score, so a slow encoder is
+        divided by a larger log term. W<sub>D</sub> is not comparable to Table 24's column:
+        that table is a different run, and the absolute value moves by up to 2.5× between
+        runs of the same code, which is itself one of the findings below. Data:
+        <code>docs/data/lossy_shape.json</code>.
+      </caption>
+      <thead>
+        <tr><th>Setting · ratio</th><th>Drift</th><th>Gain</th><th>Encode (ms)</th><th>W<sub>D</sub> raw</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>ternary 0.2 · 17.10×</td><td>0.3643</td><td>1.04</td><td>≈ 150</td><td>1.02</td></tr>
+        <tr><td>codebook 16 · 7.66×</td><td>0.0105</td><td>1.20</td><td>≈ 150</td><td>0.43</td></tr>
+        <tr><td>codebook 64 · 5.18×</td><td>0.0007</td><td>1.13</td><td>≈ 150</td><td>0.23</td></tr>
+        <tr><td>sparse 0.95 · 32.82×</td><td>1.4305</td><td>0.15</td><td>≈ 150</td><td>0.47</td></tr>
+        <tr class="highlight"><td>RTN-4bit, gzip · 7.95×</td><td>0.0146</td><td>0.99</td><td>4</td><td>14.6</td></tr>
+        <tr class="highlight"><td>GPTQ-4bit, gzip · 7.95×</td><td>0.0102</td><td>1.24</td><td>194</td><td>0.43</td></tr>
+      </tbody>
+    </table>
+    <p>
+      At identical bytes GPTQ buys what its paper claims: 30% lower drift than
+      round-to-nearest (0.0102 against 0.0146), which moves it from losing to the reference
+      (gain 0.99) to matching a quarter more bytes than it occupies (gain 1.24). Set against
+      the codebook at the same size, GPTQ is the better codec <em>on this axis</em> — 1.24
+      against 1.20 at 0.0102 against 0.0105 drift — and the codebook's advantages are its
+      1.1 ms decode and a format that needs no calibration data, not its fidelity. Both
+      statements are what an external comparison is for.
+    </p>
+    <p>
+      The score itself then does something worth naming. It ranks RTN thirty-four times
+      above GPTQ (14.6 against 0.43) for a difference that is entirely encode time — 4 ms of
+      rounding against 194 ms of Hessian passes — and it is unbounded as
+      <span class="math"><i>T</i> → 0</span>, because it divides by
+      <span class="math">log<sub>10</sub>(<i>T</i> + 1)</span>. Three consecutive runs of
+      this probe on the same machine put our own ternary 0.2 archive at W<sub>D</sub> 1.02,
+      0.88 and 0.40. That is why Table 24 reports the shape-to-raw ratio, which cancels the time
+      term, and why this table prints gain beside W<sub>D</sub>: the reproducible comparison
+      between two products is bytes and gain, and W<sub>D</sub> as published is a speed
+      measurement in a compression costume. It is still the right score for the question it
+      was designed to ask — whether a lossy codec's ratio was bought with fidelity — as long
+      as both sides are timed in the same run.
+    </p>
+
     <h3>5.28 A multiscale residual codebook, and why it stays out of the format</h3>
     <p>
       Next-Concept Modeling [26] generates text by predicting a hierarchy of codes, and its
@@ -1800,7 +1858,7 @@
     </p>
     <table>
       <caption>
-        <strong>Table 25.</strong> Codebook constructions on M<sub>rand</sub> (8 tensors,
+        <strong>Table 26.</strong> Codebook constructions on M<sub>rand</sub> (8 tensors,
         526,080 weights, 2,104,320 B of fp32). Bytes are the Huffman payload plus 4-byte
         centroids and code-length tables, with no archive header, so the ratio is about 4%
         optimistic against the published full-format archives it otherwise reproduces
@@ -1888,7 +1946,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 26.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 27.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -1963,11 +2021,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 27).
+      rule and the same coder (Table 28).
     </p>
     <table>
       <caption>
-        <strong>Table 27.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 28.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -2014,12 +2072,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 28 edits
+      an edit is representable only if it crosses a rounding boundary. Table 29 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 28.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 29.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the
