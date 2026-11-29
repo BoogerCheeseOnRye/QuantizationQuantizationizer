@@ -69,12 +69,12 @@ def main():
     click.echo(f"💾 Saved state dict to {model_path}\n")
 
     compress_and_measure(
-        "1-bit only", model, "test_model_ternary.bat", mode="ternary", threshold=0.1
+        "1-bit only", model, "test_model_ternary.thebat", mode="ternary", threshold=0.1
     )
     compress_and_measure(
         "1-bit + 50% block pruning",
         model,
-        "test_model_ternary_pruned.bat",
+        "test_model_ternary_pruned.thebat",
         mode="ternary",
         threshold=0.1,
         prune_ratio=0.5,
@@ -82,7 +82,7 @@ def main():
     compress_and_measure(
         "k-means weight sharing (16 entries)",
         model,
-        "test_model_codebook.bat",
+        "test_model_codebook.thebat",
         mode="codebook",
         codebook_size=16,
     )

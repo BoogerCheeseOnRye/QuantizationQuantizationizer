@@ -79,7 +79,7 @@ def test_one_dimensional_parameters_are_lossless(model):
 def test_archive_saves_and_loads_identically(model, tmp_path):
     compressor = ModelCompressor(mode="ternary")
     artifact = compressor.compress(model)["artifact"]
-    path = tmp_path / "model.bat"
+    path = tmp_path / "model.thebat"
 
     compressor.save(artifact, path)
     loaded = ModelCompressor.load(path)

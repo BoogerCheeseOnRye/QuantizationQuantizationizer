@@ -341,7 +341,7 @@ def save_load_check(compressor: ModelCompressor, artifact, rebuilt, state) -> bo
     """Save to a real file, reload, decompress, and compare bit for bit."""
     import tempfile
 
-    with tempfile.NamedTemporaryFile(suffix=".bat", delete=True) as handle:
+    with tempfile.NamedTemporaryFile(suffix=".thebat", delete=True) as handle:
         compressor.save(artifact, handle.name)
         loaded = ModelCompressor.load(handle.name)
     decoded = compressor.decompress(loaded)

@@ -24,7 +24,7 @@ def test_compress_then_decompress(tmp_path):
     model_path = tmp_path / "model.pt"
     torch.save(model, model_path)  # pickled module, not a state dict
 
-    archive = tmp_path / "model.bat"
+    archive = tmp_path / "model.thebat"
     result = CliRunner().invoke(
         cli, ["compress", str(model_path), "-o", str(archive), "--threshold", "0.2"]
     )
@@ -49,7 +49,7 @@ def test_compress_accepts_state_dict_file(tmp_path):
     model_path = tmp_path / "state.pt"
     torch.save(make_model().state_dict(), model_path)
 
-    archive = tmp_path / "state.bat"
+    archive = tmp_path / "state.thebat"
     result = CliRunner().invoke(cli, ["compress", str(model_path), "-o", str(archive)])
     assert result.exit_code == 0, result.output
     assert archive.exists()
@@ -87,6 +87,46 @@ def test_decompress_rejects_foreign_file(tmp_path):
     result = CliRunner().invoke(cli, ["decompress", str(path)])
     assert result.exit_code != 0
     assert "could not read archive" in result.output
+
+
+def test_default_archive_is_not_a_batch_script(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    model_path = tmp_path / "model.pt"
+    torch.save(make_model(), model_path)
+
+    result = CliRunner().invoke(cli, ["compress", str(model_path)])
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / "compressed.thebat").exists()
+    assert not (tmp_path / "compressed.bat").exists()
+
+
+def test_compress_refuses_bat_output(tmp_path):
+    """Windows would execute a .bat, so the CLI refuses to create one."""
+    model_path = tmp_path / "model.pt"
+    torch.save(make_model(), model_path)
+    archive = tmp_path / "model.bat"
+
+    result = CliRunner().invoke(cli, ["compress", str(model_path), "-o", str(archive)])
+    assert result.exit_code != 0
+    assert ".bat" in result.output
+    assert ".thebat" in result.output
+    assert not archive.exists()
+
+
+def test_decompress_still_reads_legacy_bat_archive(tmp_path):
+    """Reading a legacy .bat must keep working: only writing is refused."""
+    model_path = tmp_path / "model.pt"
+    torch.save(make_model(), model_path)
+    current = tmp_path / "model.thebat"
+    result = CliRunner().invoke(cli, ["compress", str(model_path), "-o", str(current)])
+    assert result.exit_code == 0, result.output
+
+    legacy = tmp_path / "legacy.bat"
+    legacy.write_bytes(current.read_bytes())
+    output = tmp_path / "restored.pt"
+    result = CliRunner().invoke(cli, ["decompress", str(legacy), "-o", str(output)])
+    assert result.exit_code == 0, result.output
+    assert torch.load(output, map_location="cpu", weights_only=True)
 
 
 def test_invalid_option_is_reported(tmp_path):

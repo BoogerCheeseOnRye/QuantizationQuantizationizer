@@ -2,7 +2,7 @@
 
 Extreme model compression: **1-bit quantization + structured pruning + weight sharing + Huffman entropy coding**.
 
-The Bat turns a PyTorch model into a self-contained `.bat` archive, reports the
+The Bat turns a PyTorch model into a self-contained `.thebat` archive, reports the
 **measured** size of that archive, and decompresses it back into a usable state
 dict. Every number below comes from bytes on disk, and `bat verify` checks the
 reconstruction against the original weights.
@@ -24,7 +24,7 @@ Model (FP32 state dict)
     ↓                    (or) [Weight sharing] → signed k-means codebook + indices
 [Entropy coding]       → canonical Huffman bitstream over the code symbols
     ↓
-.bat archive  (codes + scales/codebook + code lengths + raw 1-D tensors)
+.thebat archive  (codes + scales/codebook + code lengths + raw 1-D tensors)
     ↓
 [Decompress]           → state dict with the original keys, shapes and dtypes
 ```
@@ -78,10 +78,10 @@ docker run --rm bat-compressor --help
 
 ```bash
 # Compress to a measured archive
-python bat.py compress model.pt --threshold 0.2 --output model.bat
+python bat.py compress model.pt --threshold 0.2 --output model.thebat
 
 # Rebuild a state dict from the archive
-python bat.py decompress model.bat --output restored.pt
+python bat.py decompress model.thebat --output restored.pt
 
 # Per-layer measured sizes
 python bat.py analyze model.pt --threshold 0.2
@@ -93,7 +93,7 @@ python bat.py estimate model.pt --mode codebook --codebook-size 16
 python bat.py verify model.pt --threshold 0.2
 ```
 
-`compress` writes `model.bat` plus `model_report.json` (per-layer bits, sparsity,
+`compress` writes `model.thebat` plus `model_report.json` (per-layer bits, sparsity,
 ratio). It accepts an `nn.Module` pickle, a plain state dict, or a dict wrapping
 either.
 
@@ -112,21 +112,21 @@ python example.py
   ratio:    17.63x  (1.81 bits/weight)
   sparsity: 10.8%
   cosine:   0.9068 (encoded weights)  max|err|: 0.0346
-  reloaded: test_model_ternary.bat -> 8 tensors
+  reloaded: test_model_ternary.thebat -> 8 tensors
 
 1-bit + 50% block pruning:
   archive:  109.7 KB
   ratio:    18.74x  (1.71 bits/weight)
   sparsity: 55.3%
   cosine:   0.6458 (encoded weights)  max|err|: 0.0625
-  reloaded: test_model_ternary_pruned.bat -> 8 tensors
+  reloaded: test_model_ternary_pruned.thebat -> 8 tensors
 
 k-means weight sharing (16 entries):
   archive:  268.3 KB
   ratio:    7.66x  (4.18 bits/weight)
   sparsity: 0.0%
   cosine:   0.9980 (encoded weights)  max|err|: 0.0040
-  reloaded: test_model_codebook.bat -> 8 tensors
+  reloaded: test_model_codebook.thebat -> 8 tensors
 
 ✅ Demo complete.
 ```
@@ -144,10 +144,10 @@ result = compressor.compress(model)
 artifact, report = result["artifact"], result["report"]
 
 print(f"{report['ratio']:.2f}x  ({report['bits_per_weight']:.2f} bits/weight)")
-compressor.save(artifact, "model.bat")
+compressor.save(artifact, "model.thebat")
 
 # Later, possibly in another process:
-artifact = ModelCompressor.load("model.bat")
+artifact = ModelCompressor.load("model.thebat")
 state = ModelCompressor(mode=artifact["mode"]).decompress(artifact)
 model.load_state_dict(state)
 
@@ -257,7 +257,11 @@ serve them locally: `python -m http.server -d docs 3000`.
 
 ## Archive format
 
-A `.bat` file is `torch.save` of a dict, readable with `weights_only=True`:
+Archives use the extension `.thebat`, not `.bat`: on Windows `.bat` is a batch
+script, so an archive with that name would be executable. The CLI refuses to write
+one; reading an older `.bat` archive still works, because it is only a file.
+
+A `.thebat` file is `torch.save` of a dict, readable with `weights_only=True`:
 
 ```python
 {
@@ -291,7 +295,7 @@ versions and foreign files are rejected.
 
 | Command | Purpose |
 |---|---|
-| `compress MODEL [-o ARCHIVE]` | Write `.bat` archive + JSON report |
+| `compress MODEL [-o ARCHIVE]` | Write `.thebat` archive + JSON report |
 | `decompress ARCHIVE [-o STATE.pt]` | Rebuild a state dict from an archive |
 | `analyze MODEL [--limit N]` | Per-layer measured bits and ratio |
 | `estimate MODEL` | Encode in memory, print the measured ratio |

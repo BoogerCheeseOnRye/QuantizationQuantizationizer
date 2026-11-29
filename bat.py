@@ -93,13 +93,26 @@ def cli():
     """The Bat: extreme model compression (1-bit + pruning + sharing + Huffman)."""
 
 
+ARCHIVE_SUFFIX = ".thebat"
+
+
+def reject_batch_suffix(path) -> None:
+    """Refuse to write ``.bat``: Windows runs that extension as a script."""
+    if str(path).lower().endswith(".bat"):
+        raise click.ClickException(
+            f"{path} ends in .bat, which Windows treats as a batch script. "
+            f"Use another name; the default suffix is {ARCHIVE_SUFFIX}."
+        )
+
+
 @cli.command()
 @click.argument("model_path", type=click.Path(exists=True, dir_okay=False))
-@click.option("--output", "-o", default="compressed.bat", show_default=True, help="Archive path.")
+@click.option("--output", "-o", default="compressed.thebat", show_default=True, help="Archive path.")
 @click.option("--report", "report_path", default=None, help="JSON report path (default: <output>_report.json).")
 @compressor_options
 def compress(model_path, output, report_path, mode, threshold, codebook_size, block_size, prune_ratio):
-    """Compress a model into a .bat archive."""
+    """Compress a model into a .thebat archive."""
+    reject_batch_suffix(output)
     click.echo(f"🦇 Loading {model_path}...")
     state = load_tensors(model_path)
     original_bytes = int(get_model_size(state, in_bytes=True))
@@ -140,7 +153,7 @@ def compress(model_path, output, report_path, mode, threshold, codebook_size, bl
 @click.argument("archive_path", type=click.Path(exists=True, dir_okay=False))
 @click.option("--output", "-o", default="decompressed.pt", show_default=True, help="State dict output path.")
 def decompress(archive_path, output):
-    """Rebuild a state dict from a .bat archive."""
+    """Rebuild a state dict from a .thebat archive."""
     try:
         artifact = ModelCompressor.load(archive_path)
     except Exception as exc:  # noqa: BLE001 - clean CLI error

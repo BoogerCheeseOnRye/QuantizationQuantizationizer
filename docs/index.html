@@ -73,7 +73,7 @@
         <p class="kicker">Code</p>
         <h2>Reference implementation</h2>
         <p>
-          <code>ModelCompressor</code>, the <code>.bat</code> archive format,
+          <code>ModelCompressor</code>, the <code>.thebat</code> archive format,
           <code>compress</code> / <code>decompress</code> / <code>verify</code> CLI
           commands, and a test suite that pins the behaviour.
         </p>
@@ -104,9 +104,9 @@
 python scripts/make_report.py
 
 # compress, decode, and compare against the original weights
-python bat.py compress model.pt -o model.bat --threshold 0.2
+python bat.py compress model.pt -o model.thebat --threshold 0.2
 python bat.py verify model.pt --threshold 0.2
-python bat.py decompress model.bat -o restored.pt
+python bat.py decompress model.thebat -o restored.pt
 
 # the test suite
 pytest tests/ -q</code></pre>

@@ -7,6 +7,6 @@ services:
       - ./models:/app/models
       - ./output:/app/output
     working_dir: /app
-    command: ["python", "bat.py", "compress", "/app/models/model.pt", "--output", "/app/output/compressed.bat"]
+    command: ["python", "bat.py", "compress", "/app/models/model.pt", "--output", "/app/output/compressed.thebat"]
     environment:
       - PYTHONUNBUFFERED=1

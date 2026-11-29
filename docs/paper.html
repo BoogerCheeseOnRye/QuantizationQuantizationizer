@@ -945,9 +945,9 @@ python scripts/make_report.py        # 30 archives, writes docs/data/results.*
 pytest tests/ -q                     # unit + archive + docs-integrity tests
 python example.py                    # the demo printed in the README
 
-python bat.py compress model.pt -o model.bat --threshold 0.2
+python bat.py compress model.pt -o model.thebat --threshold 0.2
 python bat.py verify model.pt --threshold 0.2
-python bat.py decompress model.bat -o restored.pt</code></pre>
+python bat.py decompress model.thebat -o restored.pt</code></pre>
     <p>
       The paper's tables are the contents of <code>docs/data/results.json</code>; if a
       number here disagrees with that file, the file is correct.
