@@ -499,3 +499,34 @@ def test_the_groupwise_section_quotes_the_probe():
     section = html.split("5.37 The industry format, at the same four bits")[1].split("<h2>")[0]
     assert f"{probe['speed']['speedup']}×" in section
     assert f"{int4['archive_bytes']:,}" in section
+
+
+def test_the_three_bit_section_quotes_the_probe():
+    """5.38 splits the claim: codebook wins bytes, int3 wins accuracy, both feed int8."""
+    import json
+    import sys
+
+    probe = json.loads((PAPER.parent / "data" / "three_bit.json").read_text(encoding="utf-8"))
+    rows = {row["scheme"]: row for row in probe["quality"]}
+    codebook = rows["k-means codebook, 8 entries (this paper)"]
+    int3 = rows["groupwise int3, group 32 (8 levels)"]
+    packing = probe["packing"]
+
+    # The split claim, both halves.
+    assert codebook["archive_bytes"] < int3["archive_bytes"]
+    assert codebook["accuracy"] < int3["accuracy"]
+    assert packing["packed_bytes"] * packing["storage_factor"] >= packing["int8_bytes"] * 0.99
+    assert packing["int8_speedup"] > 3.0
+
+    # The packing itself must be lossless, not merely small.
+    sys.path.insert(0, str(PAPER.parents[1] / "scripts"))
+    import numpy as np
+
+    from three_bit_probe import pack_3bit, unpack_3bit
+    codes = np.random.default_rng(0).integers(-4, 4, size=5000).astype(np.int16)
+    assert np.array_equal(unpack_3bit(pack_3bit(codes), codes.size), codes)
+
+    html = PAPER.read_text(encoding="utf-8")
+    section = html.split("5.38 Three bits, where the codebook was supposed to win")[1].split("<h2>")[0]
+    assert f"{codebook['archive_bytes']:,}" in section
+    assert f"{packing['unpack_ms']:.2f}" in section

@@ -119,6 +119,7 @@ Full CLI, format and library reference: [docs/mechanics.md](docs/mechanics.md).
 | MNIST frontier, three seeds | 7.47–51.88× | codebook **−0.18 pts** (span 0.08); ternary **−5.6 to −21.2** | paper §5.36, Table 34 |
 | Against the industry format at 4 bits | 7.92× (int4) vs 7.47× (codebook) | **int4 wins both**: −0.11 vs −0.23 points | paper §5.37, Table 35 |
 | Stock INT8 linear layer, CPU | 3.96× on disk | **3.49× faster than fp32**, no custom code | paper §5.37 |
+| Three bits: codebook vs int3 | 9.98× vs 9.04× | **codebook smaller (−0.49 pts)**, int3 better (−0.14 pts) | paper §5.38, Table 36 |
 
 The full survey — two models, 30 archives, the comparison against int8/int4/int2/low-rank, and
 the 2025–2026 literature cross-checks — is in [docs/measurements.md](docs/measurements.md).
@@ -206,7 +207,8 @@ and the sections they produced — is in [docs/history.md](docs/history.md).
 | A transformer | 242k and 1.8M char models: codebook 16 keeps 6.59× at +0.099 bits/char and 7.52× at +0.015 — the penalty shrinks with size. Ternary, sparse and both trained variants stay unusable |
 | What a kernel would have to beat | 2-bit packing is 16× smaller and 1.17× slower than fp32 BLAS; fp16 is 67× slower; the speedup needs an ISA, not a format |
 | Three seeds | every §5.31 claim survives; post-training ternary costs 5.6–21.2 points, so the single-seed 21.2 was the worst draw; the trained row reproduces at 51.88×, −3.03 |
-| The industry comparison | at 4 bits, plain int4 beats the codebook on size and accuracy; a stock INT8 kernel is 3.49× faster than fp32. This codec's case is below 4 bits, not at them |
+| The industry comparison | at 4 bits, plain int4 beats the codebook on size and accuracy; a stock INT8 kernel is 3.49× faster than fp32 |
+| Three bits | codebook wins bytes (3.21 vs 3.54 bits/weight), int3 wins accuracy; a 3-bit file feeds a stock INT8 kernel after a 2.5 ms unpack — 2.67× smaller at rest, 3.6× faster in use |
 | Any-Rate coded bit-plane | the half-bit step lands above the chord, and still loses to Huffman + ternary at 1.5 bits |
 
 ### Still open
@@ -214,9 +216,8 @@ and the sections they produced — is in [docs/history.md](docs/history.md).
 1. **A fused kernel.** §5.34 now measures the gap: packed weights are 16× smaller and 1.17×
    slower to multiply, because on this CPU there is no instruction that multiplies packed ternary.
    Closing it needs CUDA or AVX-512 and a build toolchain, not another Python script.
-2. **A 3-bit integer format.** §5.37 shows int4 and int8 need no work from this project; what does
-   not exist is a stock 3-bit or 1.58-bit kernel, which is where the codebook still wins. Shifter
-   Quantization's route is the one to try, plus a transformer fine-tune from a dense checkpoint.
+2. **A fused 3-bit or 1.58-bit kernel.** §5.38 reaches a stock INT8 kernel through an unpack; no
+   instruction reads 3 bits, which is the last place this codec could win on speed too.
 
 ## Documentation
 
@@ -257,7 +258,7 @@ from `file://`; to serve them locally, `python -m http.server -d docs 3000`.
 ## Testing
 
 ```bash
-pytest tests/ -q          # 211 tests
+pytest tests/ -q          # 212 tests
 ```
 
 The suite covers the codec, the CLI, all three containers, every roadmap feature and the docs

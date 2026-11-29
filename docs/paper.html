@@ -2575,6 +2575,52 @@
       The recommendation that follows is not the one this paper set out to make: **int8 groupwise
       if you want speed, int4 if you want four bits, and this codec only below four.**
     </p>
+    <h3>5.38 Three bits, where the codebook was supposed to win</h3>
+    <p>
+      §5.37 conceded four bits and left one claim standing: below four, the integer format has no
+      levels to spare, so that is where a k-means codebook should win. At three bits it half-wins.
+    </p>
+    <table>
+      <caption><strong>Table 36.</strong> Eight levels per weight, two ways, on the §5.31
+      classifier: bytes, ratio, accuracy and its change in points.</caption>
+      <thead>
+        <tr><th>Scheme</th><th>Bits</th><th>Bytes</th><th>Ratio</th><th>Accuracy</th><th>Δ</th><th>Cosine</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>k-means codebook, 8 entries (this paper)</td><td>3</td><td>40,781</td><td>9.98×</td><td>0.9558</td><td>-0.49</td><td>0.97602</td></tr>
+        <tr><td>groupwise int3, group 32 (8 levels)</td><td>3</td><td>45,016</td><td>9.04×</td><td>0.9593</td><td>-0.14</td><td>0.98108</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The codebook is smaller: 40,781 bytes against 45,016, or
+      3.21 bits per weight against 3.54. That is Huffman doing the work — 3-bit
+      indices over a skewed distribution, with the codebook table amortised across the whole tensor.
+      The integer format pays a visible tax for its scales: one fp16 scale per 32 weights is 0.5
+      bits per weight on its own, which is most of why 3 bits plus scales lands above the codebook
+      that it beats. But it wins the accuracy contest, 95.93% against
+      95.58%, because evenly spaced levels under a per-group scale fit these
+      weights better than eight k-means prototypes shared by a whole tensor. Reconstruction cosine
+      says the opposite again: 0.98108 for the loser of the accuracy contest,
+      0.97602 for the winner of the size one.
+    </p>
+    <p>
+      So "below four bits the codebook wins" is true of bytes and false of models, on one
+      classifier, at three bits. The honest form is narrower than either side would like: at three
+      bits the two formats trade places, and which trade is right depends on whether the constraint
+      is an archive or an accuracy budget.
+    </p>
+    <p>
+      What both can do, and what no arrangement of levels changes, is reach a stock kernel. A 3-bit
+      stream packs 2.67× smaller than the int8 weights the kernel consumes —
+      294,912 bytes against 786,432 for a 768×1024 matrix — and
+      unpacking it costs 2.52 ms, once per layer per process. The stock dynamic-INT8
+      layer then runs in 0.923 ms against fp32's 3.320 ms
+      (3.6×). The first inference pays the unpack and loses to fp32; by about the
+      4th it has paid for itself and runs at int8 speed with a 3-bit
+      archive behind it. That is a loading trick, not a fused kernel — memory in use is int8, only
+      the file is 2.67× smaller — but it is the one configuration in this paper that is both below
+      four bits and faster than fp32, and it needs nothing that is not already installed.
+    </p>
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -2608,7 +2654,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 36.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 37.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -2696,11 +2742,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 37).
+      rule and the same coder (Table 38).
     </p>
     <table>
       <caption>
-        <strong>Table 37.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 38.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -2747,12 +2793,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 38 edits
+      an edit is representable only if it crosses a rounding boundary. Table 39 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 38.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 39.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

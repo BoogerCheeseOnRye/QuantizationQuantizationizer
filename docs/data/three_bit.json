@@ -1,0 +1,42 @@
+{
+  "task": "MNIST 784-128-10, 3 epochs, seed 0; weight shape 768x1024",
+  "baseline_accuracy": 0.9607,
+  "fp32_bytes": 407080,
+  "quality": [
+    {
+      "scheme": "k-means codebook, 8 entries (this paper)",
+      "bits_per_weight": 3.0,
+      "archive_bytes": 40781,
+      "ratio": 9.98,
+      "accuracy": 0.9558,
+      "cosine": 0.97602,
+      "note": "3-bit indices, Huffman-coded, codebook shared per tensor"
+    },
+    {
+      "scheme": "groupwise int3, group 32 (8 levels)",
+      "bits_per_weight": 3.0,
+      "archive_bytes": 45016,
+      "ratio": 9.04,
+      "accuracy": 0.9593,
+      "cosine": 0.98108,
+      "note": "3 bits + one fp16 scale per group; consumable only after unpacking to int8"
+    }
+  ],
+  "packing": {
+    "shape": [
+      768,
+      1024
+    ],
+    "pack_ms": 1.04,
+    "unpack_ms": 2.52,
+    "packed_bytes": 294912,
+    "int8_bytes": 786432,
+    "storage_factor": 2.67,
+    "fp32_ms": 3.32,
+    "int8_ms": 0.923,
+    "int8_speedup": 3.6,
+    "fp32_gflops": 121.3,
+    "inferences_to_amortise": 4,
+    "threads": 1
+  }
+}

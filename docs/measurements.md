@@ -209,6 +209,17 @@ Stock dynamic-INT8 linear: 1.012 ms against fp32's 3.533 ms on
 At 4 bits the industry format beats the codebook on both axes; the codebook's case is below
 4 bits.
 
+## Three bits (§5.38)
+
+MNIST classifier of §5.31, seed 0, baseline 96.07%. Percentage points.
+
+| Scheme | Bytes | Ratio | Accuracy | Δ | Cosine |
+|---|---|---|---|---|---|
+| k-means codebook, 8 entries (this paper) | 40,781 | 9.98× | 0.9558 | -0.49 | 0.97602 |
+| groupwise int3, group 32 (8 levels) | 45,016 | 9.04× | 0.9593 | -0.14 | 0.98108 |
+
+3-bit packing of a 768×1024 matrix: 294,912 B against int8's 786,432 (2.67×), unpack 2.52 ms once per layer; stock dynamic-INT8 then 0.923 ms against fp32's 3.32 ms (3.6×), amortised by inference 4.
+
 ### Where this stands against 2025–2026 work
 
 The paper is revised against the 2025–2026 literature (paper section 7). The short

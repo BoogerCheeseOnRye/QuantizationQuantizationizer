@@ -220,6 +220,13 @@ and keeps only the open items.
   The codebook's case is below 4 bits, where no stock integer format has levels to spare. And the
   cosine column ranks them backwards — codebook 0.99057 against int4's 0.95756 — while accuracy
   goes the other way, which is Part II's argument landing in the middle of Part I.
+
+- **Three bits, where the codebook was supposed to win** — §5.38, Table 36. Codebook 8: 40,781 B
+  (9.98×, 3.21 bits/weight) at −0.49 points. Groupwise int3, group 32: 45,016 B (9.04×, 3.54
+  bits/weight — the 0.5-bit scale tax) at −0.14. So below four bits the codebook wins bytes and
+  loses accuracy, and cosine ranks them backwards yet again (0.98108 for int3, 0.97602 for the
+  codebook). A 3-bit stream packs 2.67× smaller than int8 and unpacks in 2.52 ms per layer; the stock
+  INT8 layer then runs 3.60× faster than fp32, amortised by the fourth inference.
 - **A stock INT8 kernel is 3.49× faster than fp32 BLAS** on this CPU (1.012 ms vs 3.533 ms,
   256×1024 by 1024×768, one thread, best of 25). So §5.34's conclusion gets split: no instruction
   multiplies a ternary symbol here, but compression is not inherently a storage-only result — an
