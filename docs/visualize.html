@@ -263,7 +263,7 @@
           { value: run.bits_per_weight.toFixed(2), label: "bits per weight (FP32 = 32)" },
           { value: bytes(run.archive_bytes), label: "archive size on disk" },
           { value: run.cosine.toFixed(4), label: "cosine, encoded weights" },
-          { value: throughput, label: "decode throughput" }
+          { value: throughput, label: "decode throughput (reference decoder)" }
         ];
         document.getElementById("hero-stats").innerHTML = stats
           .map(function (stat) {

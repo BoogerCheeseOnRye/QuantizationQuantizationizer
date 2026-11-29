@@ -380,9 +380,15 @@ The paper named three next steps. All three are implemented and measured by
   byte-identical and both containers decoding to the same weights. Saves 3.9% on the
   four-tensor MLP and 45.3–45.7% on 225 tensors (paper §5.15); opt-in, since
   `torch.save` archives stay inspectable.
-- [ ] **Faster decoding.** The Huffman decoder is a Python loop (~3M weights/s) and
-  there is no ternary kernel, so the archive must be expanded to float32 before
-  inference. Nothing here speeds up inference.
+- [x] **Faster decoding.** The decoder was rewriting each symbol's window with NumPy
+  scalar lookups; a packed `symbol << 5 | length` table, Python-list lookups, `uint16`
+  windows and block-wise conversion made it **2.1–2.4×** faster — 4.18 → 8.93M
+  weights/s on the GNN archive (89.2 → 41.7 ms to decode 372,513 symbols), and 3.74 →
+  8.66M/s on a 4.2M-weight layer. Output is asserted bit-identical to the old decoder.
+  What remains is interpreter dispatch, and it cannot be vectorised: the length of the
+  code just read decides where the next one starts. There is still no ternary kernel,
+  so the archive must be expanded to float32 before inference — this is decode, not
+  inference.
 
 ## Documentation
 
@@ -519,7 +525,7 @@ covered by tests.
 ## Testing
 
 ```bash
-pytest tests/ -q          # 141 tests
+pytest tests/ -q          # 149 tests
 ```
 
 Coverage includes:
@@ -549,6 +555,9 @@ Coverage includes:
 - recovery: scale fitting keeps the ternary codes, written-back scales reproduce the
   recovered weights bit-exactly at unchanged archive size, and the straight-through
   estimator passes gradients
+- decoding: the fast path matches a reference decoder on four stream lengths, gives the
+  same symbols for five block sizes, caches its packed table, and still raises on
+  truncated streams and unassigned codes
 - docs integrity: pages, assets and the generated dataset are present and
   internally consistent; paper tables are numbered in reading order and every row
   has a cell for every column
@@ -564,8 +573,8 @@ syntax errors, smoke-tests the demo/CLI, and builds the Docker image.
    quantization-aware training or fine-tuning, which this repo does not do.
 2. **Ratios are 5–25×, not 50–200×.** See the rate-floor discussion above and §6
    of the paper.
-3. **Decode is Python-bound.** ~3M weights/second measured; fine for experiments,
-   not for a runtime.
+3. **Decode is Python-bound.** ~9M weights/second after the speedup in paper §5.18,
+   and the loop is inherently serial; fine for experiments, not for a runtime.
 4. **Memory savings only.** There is no ternary kernel, so decompress to FP32
    before inference.
 5. **Container overhead.** Small models lose about half their archive to PyTorch

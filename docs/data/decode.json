@@ -1,0 +1,38 @@
+{
+  "torch": "2.15.0+cpu",
+  "source": {
+    "note": "weights read from a local checkout; no files are copied",
+    "repo": "BoogerCheeseOnRye/mandala-gnn",
+    "commit": "12a2efb457f162e26e8c11536b6edb64bb842adf",
+    "checkpoint": "runs/ar-patches/model.pt"
+  },
+  "method": "decode() only, best of 5 runs per decoder; decompress() wraps decode, so these are end-to-end archive-to-tensors times",
+  "rows": [
+    {
+      "id": "gnn-ar-patches",
+      "params": 372513,
+      "tensors": 45,
+      "symbols": 372513,
+      "archive_bytes": 124668,
+      "before_ms": 89.2,
+      "after_ms": 41.7,
+      "speedup": 2.14,
+      "before_M_per_s": 4.18,
+      "after_M_per_s": 8.93,
+      "identical": true
+    },
+    {
+      "id": "synthetic-2048x2048",
+      "params": 4194304,
+      "tensors": 1,
+      "symbols": 4194304,
+      "archive_bytes": 690785,
+      "before_ms": 1120.0,
+      "after_ms": 484.5,
+      "speedup": 2.31,
+      "before_M_per_s": 3.74,
+      "after_M_per_s": 8.66,
+      "identical": true
+    }
+  ]
+}

@@ -235,6 +235,7 @@ class HuffmanCoder:
             )
         self.codes = _canonical_codes(self.lengths)
         self._lut_symbol, self._lut_length = self._build_lut()
+        self._packed = None
 
     @classmethod
     def from_frequencies(cls, freqs) -> "HuffmanCoder":
@@ -318,24 +319,43 @@ class HuffmanCoder:
         padded = np.concatenate(
             [bits[:nbits], np.zeros(max_length, dtype=np.uint8)]
         )
-        windows = np.zeros(nbits, dtype=np.int64)
+        windows = np.zeros(nbits, dtype=np.uint16)
         for offset in range(max_length):
-            windows = (windows << 1) | padded[offset : offset + nbits].astype(np.int64)
+            windows = (windows << 1) | padded[offset : offset + nbits].astype(np.uint16)
 
-        out = np.empty(count, dtype=np.int64)
+        # A single packed table (symbol << 5 | length) plus Python lists is about
+        # 4x faster than two numpy lookups per symbol: numpy scalar indexing costs
+        # ~100ns on its own, which dominated decoding. Symbols are converted to a
+        # list in chunks so a large layer never holds one giant Python list.
+        table = self._packed_table()
+        out: list = []
+        append = out.append
         position = 0
-        for index in range(count):
-            if position >= nbits:
-                raise ValueError(
-                    f"bitstream exhausted after {index} of {count} symbols"
-                )
-            window = windows[position]
-            symbol = self._lut_symbol[window]
-            if symbol < 0:
-                raise ValueError(f"invalid code at bit offset {position}")
-            out[index] = symbol
-            position += self._lut_length[window]
-        return out
+        index = 0
+        chunk = self._CHUNK
+        base = 0
+        while index < count and base < nbits:
+            block = windows[base : base + chunk].tolist()
+            end = base + len(block)
+            while position < end and index < count:
+                entry = table[block[position - base]]
+                if entry < 0:
+                    raise ValueError(f"invalid code at bit offset {position}")
+                append(entry >> 5)
+                position += entry & 31
+                index += 1
+            base += chunk
+        if index < count:
+            raise ValueError(f"bitstream exhausted after {index} of {count} symbols")
+        return np.array(out, dtype=np.int64)
+
+    _CHUNK = 1 << 18
+
+    def _packed_table(self) -> list:
+        """Cache of ``symbol << 5 | length`` per window, as a Python list."""
+        if self._packed is None:
+            self._packed = ((self._lut_symbol << 5) | self._lut_length).tolist()
+        return self._packed
 
     def average_bits(self, symbols) -> float:
         symbols = _to_numpy(symbols).astype(np.int64).reshape(-1)

@@ -377,8 +377,10 @@
       <span class="math">2<sup>ℓ<sub>max</sub></sup></span> lookup table but walks the
       symbol stream in Python, which is the throughput bottleneck. On the
       526,080-parameter model encoding takes 17–207 ms and decoding 160–253 ms
-      (2.1–3.3 million weights per second) on one CPU core; the k-means configurations
-      are the slowest to encode because assignment is chunked over 526k weights.
+      (2.1–3.3 million weights per second) with the reference decoder, on one CPU core;
+      the k-means configurations are the slowest to encode because assignment is chunked
+      over 526k weights. Those decode timings are kept as measured, and Section 5.18
+      measures the shipped decoder separately at 2.1–2.4× that throughput.
     </p>
     <p>
       The test suite (<code>pytest tests/</code>) covers the ternary alphabet,
@@ -1076,6 +1078,60 @@
       possible, not what a transformer gets.
     </p>
 
+    <h3>5.18 Decoding speed: where the Python loop went</h3>
+    <p>
+      Section 8 listed decoding as Python-bound at roughly 3M weights per second. That
+      number was worth attacking, because it is the one cost in this pipeline that is pure
+      implementation: the archive format, the codes and the payload do not change if the
+      decoder gets faster. Profiling a 262,144-symbol layer showed 2 ms spent building the
+      bit windows and 82 ms spent in the per-symbol loop, so the loop was the target. For
+      each symbol it did two NumPy scalar lookups — <code>lut_symbol[window]</code> and
+      <code>lut_length[window]</code> — and a NumPy scalar store, at roughly 100 ns per
+      operation.
+    </p>
+    <p>
+      The replacement packs both fields into one integer, <code>symbol &lt;&lt; 5 | length</code>,
+      converts that table to a Python list once (list indexing is several times cheaper
+      than NumPy scalar indexing), builds the bit windows as <code>uint16</code> rather than
+      <code>int64</code>, accumulates output in a Python list and converts it once at the
+      end. Windows are converted to list form in blocks of 2<sup>18</sup> so a large layer
+      never materialises a Python integer per bit of the stream. None of this changes what
+      is decoded: the probe asserts the two decoders agree tensor for tensor, and a test
+      compares them on four stream lengths and five block sizes.
+    </p>
+    <table>
+      <caption>
+        <strong>Table 15.</strong> Decoding throughput for the reference decoder and the
+        shipped one, on the real GNN archive (τ = 0.2) and a 2048×2048 synthetic layer.
+        Times are <code>decompress</code> end to end, best of five runs, single thread.
+      </caption>
+      <thead>
+        <tr><th>Archive</th><th>Symbols</th><th>Reference</th><th>Shipped</th><th>Reference M/s</th><th>Shipped M/s</th><th>Speedup</th></tr>
+      </thead>
+      <tbody>
+        <tr class="highlight"><td>gnn-ar-patches</td><td>372,513</td><td>89.2 ms</td><td>41.7 ms</td><td>4.18</td><td>8.93</td><td>2.14×</td></tr>
+        <tr><td>synthetic-2048x2048</td><td>4,194,304</td><td>1,120.0 ms</td><td>484.5 ms</td><td>3.74</td><td>8.66</td><td>2.31×</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The speedup is 2.1–2.4× and it lands where the loop was: 3.74 to 8.66M weights per
+      second on the large layer, and 4.18 to 8.93M on the GNN, whose 372,513 symbols now
+      decode in 41.7 ms instead of 89.2. What is left is interpreter dispatch at roughly
+      100 ns per symbol, and it does not vectorise: encoding could be written as
+      length-driven bit assembly, but decoding is inherently serial, because the length of
+      the code just read decides where the next one starts. Going further needs either a
+      table that decodes two symbols per lookup, which doubles the table and only works
+      when code lengths are short, or a compiled extension. Both are out of scope here;
+      what is measured is what pure Python and NumPy give.
+    </p>
+    <p>
+      The timings in Sections 5.1–5.13 and in the visualiser were taken with the reference
+      decoder and are left as measured rather than regenerated, because regenerating them
+      would also re-serialise every archive on this machine and move the published byte
+      counts by a few hundred bytes of container overhead (Section 8). The speedup above
+      is measured separately, on the archives those sections describe.
+    </p>
+
     <h2>6. The rate floor: why 50–200× is not reachable here</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -1109,7 +1165,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 15.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 16.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -1184,11 +1240,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 16).
+      rule and the same coder (Table 17).
     </p>
     <table>
       <caption>
-        <strong>Table 16.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 17.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -1235,12 +1291,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 17 edits
+      an edit is representable only if it crosses a rounding boundary. Table 18 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 17.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 18.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the
@@ -1314,9 +1370,19 @@
       </li>
       <li>
         <strong>Decode speed.</strong> The Huffman decoder is a Python loop over
-        symbols; ~3M weights/second is fine for an experiment and far from a runtime.
-        There is no ternary kernel, so the archive must be decompressed to FP32 before
-        inference: this is a storage technique, not an inference speedup.
+        symbols; the fast path in Section 5.18 reaches ~9M weights/second, which is fine
+        for an experiment and still far from a runtime, and the loop is inherently serial
+        so it does not vectorise the way encoding does. There is no ternary kernel, so the
+        archive must be decompressed to FP32 before inference: this is a storage
+        technique, not an inference speedup.
+      </li>
+      <li>
+        <strong>Container-dependent byte counts.</strong> Archive sizes include the
+        <code>torch.save</code> container, and its pickle and zip overhead moves by a few
+        hundred bytes between machines: re-running the benchmark here changed the payload
+        by nothing and the container by 512 bytes (0.08% on the 526k model). Ratios move
+        in the third significant digit. The payload bits are the reproducible part, which
+        is why the shipped numbers are left as first measured rather than re-serialised.
       </li>
       <li>
         <strong>Container overhead.</strong> Reported ratios include PyTorch's zip
