@@ -51,6 +51,14 @@ def test_the_real_task_section_quotes_the_probe():
     assert rows["sparse 0.95, full stack"]["accuracy"] == rows["sparse 0.95"]["accuracy"]
     assert rows["sparse 0.95, full stack"]["drift"] == rows["sparse 0.95"]["drift"]
 
+    # Training through the codebook must beat fitting one afterwards at the same size...
+    assert rows["codebook 8, trained through the codebook"]["accuracy"] > rows["codebook 8"]["accuracy"]
+    # ...and reach the larger codebook's accuracy in fewer bytes.
+    trained = rows["codebook 8, trained through the codebook"]
+    larger = rows["codebook 16"]
+    assert trained["archive_bytes"] < larger["archive_bytes"] * 0.8
+    assert trained["accuracy"] >= larger["accuracy"] - 0.01
+
 
 def test_the_bitplane_section_quotes_the_probe():
     """5.32 reports both halves of the Any-Rate result, including where it loses."""

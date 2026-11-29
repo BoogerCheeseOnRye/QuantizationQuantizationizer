@@ -39,7 +39,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from quantization import OneBitQuantizer  # noqa: E402
-from weight_sharing import ModelCompressor  # noqa: E402
+from weight_sharing import CodebookGenerator, ModelCompressor  # noqa: E402
 
 DATA = ROOT / "docs" / "data"
 CACHE = Path("/tmp/bat_mnist")
@@ -104,12 +104,57 @@ class QuantisedLinear(nn.Linear):
         return F.linear(x, straight, self.bias)
 
 
+class CodebookLinear(nn.Linear):
+    """A linear layer that trains through k-means weight sharing (straight-through).
+
+    Section 5.31 showed what happens when a threshold quantiser is allowed to shape the
+    weights during training: the damage at terny 0.2 fell from 21.2 accuracy points to 2.0.
+    This is the same experiment for the mode that does not need it — codebook sharing, which
+    costs 0.21 points post-training at K = 16 — and for the size where it does: K = 8. The
+    codebook is refitted from the live weights every `refit_every` steps and cached between
+    refits, because a full Lloyd fit per step costs more than the epoch it belongs to.
+    """
+
+    codebook_size = 8
+    refit_every = 100
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._codebook = None
+        self._steps = 0
+
+    def _fit(self) -> torch.Tensor:
+        generator = CodebookGenerator(self.codebook_size)
+        codebook, _ = generator.fit(self.weight.detach())
+        return codebook.reshape(-1).detach()
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        if self._codebook is None or self._steps % self.refit_every == 0:
+            self._codebook = self._fit()
+        self._steps += 1
+        flat = self.weight.reshape(-1)
+        book = self._codebook
+        chunks = []
+        for start in range(0, flat.numel(), 20000):
+            piece = flat[start : start + 20000]
+            nearest = (piece[:, None] - book[None, :]).abs().argmin(dim=1)
+            chunks.append(book[nearest])
+        quantised = torch.cat(chunks).reshape(self.weight.shape)
+        straight = self.weight + (quantised - self.weight).detach()
+        return F.linear(x, straight, self.bias)
+
+
 class DigitMLP(nn.Module):
     """784 → 128 → 10, the same shape as the paper's synthetic model, on real pixels."""
 
-    def __init__(self, quantised: bool = False) -> None:
+    def __init__(self, quantised: bool = False, codebook_size: int = 0) -> None:
         super().__init__()
-        layer = QuantisedLinear if quantised else nn.Linear
+        if codebook_size:
+            layer = type("CodebookLayer", (CodebookLinear,), {"codebook_size": codebook_size})
+        elif quantised:
+            layer = QuantisedLinear
+        else:
+            layer = nn.Linear
         self.fc1 = layer(784, 128)
         self.fc2 = layer(128, 10)
 
@@ -118,9 +163,9 @@ class DigitMLP(nn.Module):
 
 
 def train(data: Dict[str, torch.Tensor], epochs: int, seed: int = 0,
-          quantised: bool = False) -> DigitMLP:
+          quantised: bool = False, codebook_size: int = 0) -> DigitMLP:
     torch.manual_seed(seed)
-    model = DigitMLP(quantised=quantised)
+    model = DigitMLP(quantised=quantised, codebook_size=codebook_size)
     optimiser = torch.optim.Adam(model.parameters(), lr=1e-3)
     loss_fn = nn.CrossEntropyLoss()
     x, y = data["x_train"], data["y_train"]
@@ -156,6 +201,7 @@ def settings() -> Dict[str, Dict[str, object]]:
         "ternary 0.1": dict(mode="ternary", threshold=0.1),
         "ternary 0.2": dict(mode="ternary", threshold=0.2),
         "ternary 0.3": dict(mode="ternary", threshold=0.3),
+        "codebook 8": dict(mode="codebook", codebook_size=8),
         "codebook 16": dict(mode="codebook", codebook_size=16),
         "sparse 0.9": dict(mode="sparse", sparsity=0.9),
         "sparse 0.95": dict(mode="sparse", sparsity=0.95),
@@ -173,7 +219,9 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--epochs", type=int, default=3)
     parser.add_argument("--qat", action="store_true",
-                        help="also train a model with the quantiser in the loop")
+                        help="also train a model with the ternary quantiser in the loop")
+    parser.add_argument("--qat-codebook", type=int, nargs="+", default=[],
+                        metavar="K", help="also train with a K-entry codebook in the loop")
     args = parser.parse_args()
 
     print("fetching MNIST and training")
@@ -235,9 +283,36 @@ def main() -> int:
         print(f"  {'ternary 0.2, QAT':<24} {size:>8,} B  {fp32_bytes / size:6.2f}x  "
               f"acc {top1:.4f}  drop {baseline - top1:+.4f}  drift {drift_value:.5f}")
 
+    for size in args.qat_codebook:
+        print(f"training with a {size}-entry codebook in the loop")
+        book_model = train(data, args.epochs, codebook_size=size)
+        full = {k: v.detach().clone() for k, v in book_model.state_dict().items()}
+        compressor = ModelCompressor(mode="codebook", codebook_size=size)
+        compressed = compressor.compress(full)
+        artifact = compressed["artifact"]
+        restored = compressor.decompress(artifact)
+        clone = DigitMLP()
+        clone.load_state_dict({k: v.float() for k, v in restored.items()})
+        top1 = accuracy(clone, data["x_test"], data["y_test"])
+        drift_value = drift(book_model, clone, data["x_test"])
+        size_bytes = ModelCompressor.artifact_bytes(artifact, "zip")
+        rows.append({
+            "setting": f"codebook {size}, trained through the codebook",
+            "archive_bytes": int(size_bytes),
+            "ratio": round(fp32_bytes / size_bytes, 2),
+            "accuracy": round(top1, 4),
+            "drop": round(baseline - top1, 4),
+            "drift": round(drift_value, 5),
+            "roundtrip_seconds": 0.0,
+        })
+        print(f"  {f'codebook {size}, QAT':<24} {size_bytes:>8,} B  "
+              f"{fp32_bytes / size_bytes:6.2f}x  acc {top1:.4f}  "
+              f"drop {baseline - top1:+.4f}  drift {drift_value:.5f}")
+
     payload = {
         "task": "MNIST 10-class, 784-128-10 MLP, 60,000 train / 10,000 test",
         "qat": bool(args.qat),
+        "qat_codebook": list(args.qat_codebook),
         "source": "https://storage.googleapis.com/cvdf-datasets/mnist/",
         "epochs": args.epochs,
         "parameters": int(sum(v.numel() for v in state.values())),

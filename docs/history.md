@@ -172,7 +172,10 @@ and keeps only the open items.
   20,749 B, 19.62×, and test accuracy is 94.07% — **2.03 points** below the uncompressed
   baseline instead of the 21.22 that post-training quantisation costs at the same setting.
   Drift is exactly zero, because the trained weights are already the codes the codec stores,
-  so the format costs nothing at all. Paper §5.31.
+  so the format costs nothing at all. The same run covers codebook mode: with eight centroids
+  in the loop, K = 8 reaches 95.87% — post-training K = 16's accuracy — in 40,653 B instead of
+  54,477, a quarter fewer bytes at the same task performance, and K = 16 with QAT lands at
+  96.04%, within a tenth of a point of uncompressed. Paper §5.31.
 - [x] **A coded bit-plane** — Any-Rate's half-bit construction, measured rather than cited
   (§5.32, after [Lee et al. 2026](https://arxiv.org/abs/2611.34402)). Snapping the low plane
   of each 8-weight block to an extended Hamming codeword lands **above the chord** between

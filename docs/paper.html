@@ -119,7 +119,9 @@
           container and the coded value stream — 57.78× at 95% sparsity.</li>
         <li><strong>Quantisation-aware training</strong> (§5.31): with the quantiser in the
           loop, ternary 0.2 costs 2.03 accuracy points instead of 21.22 at the same 19.62×,
-          and the archive becomes lossless with respect to the trained model.</li>
+          and the archive becomes lossless with respect to the trained model. A codebook
+          trained the same way reaches K = 16's accuracy at K = 8 — 40,653 B instead of
+          54,477, a quarter fewer bytes at the same task performance.</li>
         <li><strong>A coded bit-plane</strong> (§5.32): Any-Rate's half-bit construction lands
           above the chord between integer rates, but at 1.54 bits it loses to this codec's
           ternary at 1.59 bits by 0.09 cosine — measured, not adopted.</li>
@@ -2109,8 +2111,8 @@
         (<code>scripts/real_task.py</code>). Drop is test-accuracy points lost against the
         96.10% uncompressed baseline; drift is output MSE over the test set relative to output
         variance, the same axis as Table 18, so the two columns can be read against each
-        other. Every row but the last compresses the same post-training model; the last trains
-        with the quantiser in the loop and is marked. Data:
+        other. The first eight rows compress the same post-training model; the last three
+        train with their quantiser in the loop and are marked. Data:
         <code>docs/data/real_task.json</code>.
       </caption>
       <thead>
@@ -2121,11 +2123,14 @@
         <tr><td>ternary 0.1</td><td>24,269 B</td><td>16.77×</td><td>0.9305</td><td>−3.05 pts</td><td>0.6327</td></tr>
         <tr><td>ternary 0.2</td><td>20,621 B</td><td>19.74×</td><td>0.7488</td><td>−21.22 pts</td><td>0.9449</td></tr>
         <tr><td>ternary 0.3</td><td>18,637 B</td><td>21.84×</td><td>0.3132</td><td>−64.78 pts</td><td>1.2248</td></tr>
+        <tr><td>codebook 8</td><td>40,717 B</td><td>10.00×</td><td>0.9558</td><td>−0.52 pts</td><td>0.0249</td></tr>
         <tr class="highlight"><td>codebook 16</td><td>54,477 B</td><td>7.47×</td><td>0.9589</td><td>−0.21 pts</td><td>0.0061</td></tr>
         <tr><td>sparse 0.9</td><td>20,549 B</td><td>19.81×</td><td>0.3133</td><td>−64.77 pts</td><td>0.8811</td></tr>
         <tr><td>sparse 0.95</td><td>13,445 B</td><td>30.28×</td><td>0.1671</td><td>−79.39 pts</td><td>1.0807</td></tr>
         <tr class="highlight"><td>sparse 0.95, full stack</td><td>8,773 B</td><td>46.40×</td><td>0.1671</td><td>−79.39 pts</td><td>1.0807</td></tr>
         <tr class="highlight"><td>ternary 0.2, trained through the quantiser</td><td>20,749 B</td><td>19.62×</td><td>0.9407</td><td>−2.03 pts</td><td>0.0000</td></tr>
+        <tr class="highlight"><td>codebook 8, trained through the codebook</td><td>40,653 B</td><td>10.01×</td><td>0.9587</td><td>−0.23 pts</td><td>0.0003</td></tr>
+        <tr class="highlight"><td>codebook 16, trained through the codebook</td><td>54,477 B</td><td>7.47×</td><td>0.9604</td><td>−0.06 pts</td><td>0.0011</td></tr>
       </tbody>
     </table>
     <p>
@@ -2171,6 +2176,25 @@
       the size.
     </p>
     <p>
+      <strong>The mode that did not need training gains the most from it, in bytes.</strong>
+      Codebook sharing costs only 0.52 points at K = 8 and 0.21 at K = 16 when applied after
+      training, which is why §5.4 could call it the clean win and leave it there. Trained
+      through the codebook, K = 8 reaches <strong>95.87%</strong> — the same accuracy as
+      post-training K = 16 (95.89%) in <strong>40,653 B instead of 54,477</strong>, a quarter
+      fewer bytes for the same task performance, and three times the drift improvement
+      (0.0003 against 0.0061). K = 16 with QAT lands at 96.04%, the only setting measured that
+      sits within a tenth of a point of the uncompressed baseline at any ratio here.
+    </p>
+    <p>
+      So the two quantisers respond to training differently and for opposite reasons. Ternary
+      had 21 points to recover and recovered 19 of them, because a per-channel threshold was
+      throwing away information the weights could be moved away from. The codebook had half a
+      point to recover and a factor of 1.25 in bytes to gain, because with eight centroids a
+      post-hoc fit spends its levels where the initialisation put the mass, while a fit that
+      follows training puts them where the task needs them. Both are the same finding from
+      §5.17 read forwards: recovery has to know how the result will be stored.
+    </p>
+    <p>
       <strong>The option stack is free in accuracy.</strong> Sparse 0.95 with the deflate
       container, the coded value stream and fp16 side channels is 8,773 B, 46.40×, and its
       accuracy and drift match sparse 0.95's 13,445 B to four decimals — as they must, since
@@ -2178,11 +2202,10 @@
       cheapest available check of §5.23, §5.26 and §5.30 together, and it passes.
     </p>
     <p>
-      What this still does not measure: a transformer; a second seed; and QAT for the other
-      two modes, where the quantiser is a codebook rather than a threshold and the straight-
-      through estimator has to pass through an assignment. The post-training rows remain the
-      fair comparison for the format, because they are what a `.thebat` archive can do to a
-      checkpoint it did not train.
+      What this still does not measure: a transformer; a second seed; and QAT for sparse mode,
+      where the structure being learned is a mask rather than a level. The post-training rows
+      remain the fair comparison for the format, because they are what a `.thebat` archive can
+      do to a checkpoint it did not train.
     </p>
 
     <h3>5.32 A coded bit-plane, and what it does not beat</h3>
