@@ -673,3 +673,27 @@ def test_the_seed_and_migration_sections_quote_their_probes():
     assert f"{budgets[5000]['seed_spread'] * 100:.2f}" in section
     accounting = html.split("5.44 What the sparse archive")[1].split("<h2>")[0]
     assert f"{split['bits']['positions']:,}" in accounting
+
+
+def test_the_channel_threshold_section_quotes_its_runs():
+    """5.45 claims a gain over the per-layer cut and that the gain is not a rescue."""
+    import json
+
+    def load(name):
+        return json.loads((PAPER.parent / "data" / name).read_text(encoding="utf-8"))
+
+    layer = [r for r in load("transformer_layer.json")["rows"]
+             if r["setting"] == "ternary, trained through the quantiser"][0]
+    channel = [r for r in load("transformer_chan.json")["rows"]
+               if "channel threshold" in r["setting"]][0]
+    assert channel["bits_per_char"] < layer["bits_per_char"], "per-channel must beat per-layer"
+    assert channel["bits_per_char"] > layer["bits_per_char"] - 0.5, (
+        "5.45 says the gain is modest; a jump this large means the section understates it"
+    )
+    # It is still worse than rounding the dense model, which is the point of the section.
+    assert channel["bits_per_char"] > 4.3774
+
+    html = PAPER.read_text(encoding="utf-8")
+    section = html.split("5.45 Per-channel thresholds")[1].split("<h2>")[0]
+    assert f"{channel['bits_per_char']:.4f}" in section
+    assert f"{layer['bits_per_char']:.4f}" in section

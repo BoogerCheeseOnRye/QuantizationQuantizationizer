@@ -2918,6 +2918,46 @@
       already sorting. The lesson §5.42 drew stands — a layout choice was worth a factor of two on
       the Norn — and this is the same lesson measured on the format that had already learned it.
     </p>
+    <h3>5.45 Per-channel thresholds: a fifth of §5.39's gap, and no more</h3>
+    <p>
+      §5.39 ended with a suspect: the ternary arm uses one scale per tensor, so a group of weights
+      with a different dynamic range is mistreated. Checking before testing turned up something more
+      specific — <code>OneBitQuantizer</code> already gives every output channel its own scale; what
+      is shared across the tensor is the <em>threshold</em>. The cut is
+      <code>threshold × max|w|</code> over the whole layer, so a channel whose weights are large
+      relative to its own mean loses far more of them than a quiet channel at the same nominal τ.
+      That is a one-line change to the quantiser's forward pass, and a measurable one.
+    </p>
+    <table>
+      <caption><strong>Table 44.</strong> The §5.33 transformer, ternary in the loop for 4,000
+      steps from scratch, with the zeroing cut taken against the whole layer or against each output
+      channel. Baseline 2.4445 bits/char.</caption>
+      <thead>
+        <tr><th>Threshold scope</th><th>Bits/char</th><th>Δ</th><th>Archive</th><th>Ratio</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>per layer (this paper until now)</td><td>5.3166</td><td>+2.8721</td><td>76,362 B</td><td>12.70×</td></tr>
+        <tr><td>per output channel</td><td>5.1847</td><td>+2.7402</td><td>75,210 B</td><td>12.90×</td></tr>
+        <tr><td>ternary, rounded after dense training (§5.33)</td><td>4.3774</td><td>+1.9329</td><td>77,578 B</td><td>12.50×</td></tr>
+        <tr><td>ternary, fine-tuned from dense (§5.39)</td><td>5.2764</td><td>+2.8319</td><td>77,386 B</td><td>12.53×</td></tr>
+      </tbody>
+    </table>
+    <p>
+      It helps, by 0.132 bits per character and
+      1.5% of the archive, and it is still
+      0.81 bits worse than doing nothing at all. So the threshold scope
+      accounts for about a fifth of the gap between the trained arm and rounding, and the rest is the
+      level constraint itself: at 1.58 bits per weight this model cannot be trained into the
+      quantiser's shape, by any of the three routes now tried (from scratch, fine-tuned from dense,
+      and channel-relative thresholding).
+    </p>
+    <p>
+      Two things this section does not claim. It is one seed and one configuration; the 0.13-bit gain
+      is larger than the run-to-run noise §5.36 measured on the MLP but has not been replicated on
+      this model. And it is not a rescue: the ternary arm remains the one format in this paper whose
+      trained version is worse than its post-training version, which is the finding §5.33 reported
+      and nothing since has overturned.
+    </p>
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -2951,7 +2991,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 44.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 45.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -3039,11 +3079,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 45).
+      rule and the same coder (Table 46).
     </p>
     <table>
       <caption>
-        <strong>Table 45.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 46.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -3090,12 +3130,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 46 edits
+      an edit is representable only if it crosses a rounding boundary. Table 47 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 46.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 47.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

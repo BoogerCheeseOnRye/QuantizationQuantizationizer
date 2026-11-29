@@ -38,7 +38,7 @@ import torch.nn.functional as F
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from quantization import OneBitQuantizer  # noqa: E402
+from quantization import OneBitQuantizer, flatten_out_channels  # noqa: E402
 from weight_sharing import CodebookGenerator, ModelCompressor  # noqa: E402
 
 DATA = ROOT / "docs" / "data"
@@ -85,6 +85,16 @@ def dataset() -> Dict[str, torch.Tensor]:
     }
 
 
+def quantize_per_channel_threshold(weight: torch.Tensor, threshold: float):
+    """Ternary codes with the zeroing cut taken against each channel's own maximum."""
+    flat = flatten_out_channels(weight).to(torch.float32)
+    scale = torch.clamp(flat.abs().mean(dim=1), min=1e-8)
+    normalized = flat / scale.unsqueeze(1)
+    cut = threshold * normalized.abs().amax(dim=1, keepdim=True).clamp(min=1e-8)
+    ternary = torch.sign(normalized).masked_fill(normalized.abs() < cut, 0.0)
+    return ternary.reshape(weight.shape), scale
+
+
 class QuantisedLinear(nn.Linear):
     """A linear layer that trains through the ternary quantiser (straight-through).
 
@@ -95,10 +105,14 @@ class QuantisedLinear(nn.Linear):
     """
 
     threshold = 0.2
+    per_channel_threshold = False
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         quantizer = OneBitQuantizer(threshold=self.threshold)
-        codes, scale = quantizer.quantize_tensor(self.weight)
+        if not self.per_channel_threshold:
+            codes, scale = quantizer.quantize_tensor(self.weight)
+        else:
+            codes, scale = quantize_per_channel_threshold(self.weight, self.threshold)
         quantised = codes * scale.reshape(-1, *([1] * (self.weight.dim() - 1)))
         straight = self.weight + (quantised - self.weight).detach()
         return F.linear(x, straight, self.bias)

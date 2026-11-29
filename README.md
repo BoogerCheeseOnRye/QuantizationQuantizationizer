@@ -120,6 +120,7 @@ Full CLI, format and library reference: [docs/mechanics.md](docs/mechanics.md).
 | 1996 coordinate triples vs the mask | 13.35× vs 42.84× | the triples cost **3.2× the bytes** at the same 95% sparsity | paper §5.40, Table 38 |
 | A Norn-sized online learner | 4,766 B coded | **86.22%** at 5,000 synapses; sorting the support cuts the archive 1.93× | paper §5.41–5.42, Tables 39–40 |
 | Migration, paired | -0.23 points | four supports, same data order: **a null result**; §5.41's 2.51 points withdrawn | paper §5.43, Table 42 |
+| Per-channel ternary threshold | 0.13 bits/char better | the cut was per layer, not per channel; fixing it helps and is still **0.81 bits worse than rounding** | paper §5.45, Table 44 |
 
 The full survey — two models, 30 archives, the comparison against int8/int4/int2/low-rank, and
 the 2025–2026 literature cross-checks — is in [docs/measurements.md](docs/measurements.md).
@@ -205,8 +206,8 @@ and the sections they produced — is in [docs/history.md](docs/history.md).
 | A trained mask | sparse 0.95 goes from 16.7% accuracy to **93.20%**, and to **51.94×** with the lossless stack — the 50× point at 2.90 points |
 | A transformer | 242k and 1.8M char models: codebook 16 keeps 6.59× at +0.099 bits/char and 7.52× at +0.015 — the penalty shrinks with size. Ternary, sparse and both trained variants stay unusable |
 | What a kernel would have to beat | 2-bit packing is 16× smaller and 1.17× slower than fp32 BLAS; fp16 is 67× slower; the speedup needs an ISA, not a format |
-| Three seeds | every §5.31 claim survives; post-training ternary costs 5.6–21.2 points, so 21.2 was the worst draw |
 | The industry comparison | at 4 bits, plain int4 beats the codebook on size and accuracy; a stock INT8 kernel is 3.49× faster than fp32 |
+| Channel thresholds | the ternary cut is per-layer, not per-channel (the scale already was); fixing it gains 0.13 bits/char, no rescue |
 | Three bits | codebook wins bytes, int3 wins accuracy; a 3-bit file reaches a stock INT8 kernel after a 2.5 ms unpack — 2.67× smaller at rest, 3.6× faster in use |
 | Fine-tuning from dense | the mask learns (6.53 → 5.36 bits/char, beating scratch); the level does not — ternary fine-tuned is worse than rounded |
 | 1996 layouts | triples cost 3.2× the bytes of the blocked mask, and the 30× smaller archive loads *slower* — decoding is Python |
@@ -216,10 +217,9 @@ and the sections they produced — is in [docs/history.md](docs/history.md).
 
 ### Still open
 
-1. **A fused kernel.** §5.34 measures the gap: packed weights are 16× smaller and 1.17× slower.
-   Needs CUDA or AVX-512, not another Python script.
-2. **Per-channel scales for the ternary arm** — §5.39's unexplained result, and the last place the
-   format could still win on accuracy.
+1. **A fused kernel.** §5.34 measures the gap: 16× smaller weights, 1.17× slower. Needs AVX-512.
+2. **A second seed for §5.45.** Channel-relative thresholding bought 0.13 bits/char on one run;
+   the transformer costs ~16 min a seed here, so this arm is still a single draw.
 
 ## Documentation
 

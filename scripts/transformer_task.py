@@ -73,6 +73,22 @@ class CharTransformer(nn.Module):
         return self.head(self.norm(hidden))
 
 
+def with_channel_threshold(model: nn.Module) -> nn.Module:
+    """Make the ternary threshold per output channel instead of per layer.
+
+    OneBitQuantizer already gives every output channel its own scale, but the *threshold* is
+    taken against the largest normalised magnitude in the whole tensor — so a channel whose
+    weights are large relative to its own mean is zeroed far more aggressively than a quiet
+    channel. That is the asymmetry §5.39 was really pointing at; §5.45 measures it.
+    """
+    for name, child in list(model.named_children()):
+        if isinstance(child, QuantisedLinear):
+            child.per_channel_threshold = True
+        else:
+            with_channel_threshold(child)
+    return model
+
+
 def with_quantised_linears(model: nn.Module, kind: str, value: float) -> nn.Module:
     """Swap every nn.Linear for a wrapper that quantises its weights in the forward pass.
 
@@ -151,6 +167,8 @@ def main() -> int:
                         help="after the dense run, continue training with the quantiser in the "
                              "loop for this many steps (the literature's recipe, not from scratch)")
     parser.add_argument("--finetune-lr", type=float, default=3e-4)
+    parser.add_argument("--channel-threshold", action="store_true",
+                        help="ternary threshold per output channel rather than per layer")
     args = parser.parse_args()
 
     text = corpus()
@@ -229,6 +247,8 @@ def main() -> int:
         qat_model = with_quantised_linears(
             CharTransformer(len(vocabulary), width=args.width, heads=args.heads,
                             layers=args.layers), mode, spec["value"])
+        if mode == "ternary" and args.channel_threshold:
+            with_channel_threshold(qat_model)
         train(qat_model, train_data[: args.train_blocks * model.block], args.steps, model.block)
         qat_state = {k: v.detach().clone() for k, v in qat_model.state_dict().items()}
         compressor = ModelCompressor(**spec["kwargs"])
@@ -240,7 +260,9 @@ def main() -> int:
         loss = evaluate(clone, val_data, model.block)
         size = ModelCompressor.artifact_bytes(artifact, "zip")
         row = {
-            "setting": f"{mode}, trained through the quantiser",
+            "setting": (f"{mode}, trained through the quantiser" if not (
+                mode == "ternary" and args.channel_threshold)
+                else "ternary, trained through the quantiser, channel threshold"),
             "archive_bytes": int(size),
             "ratio": round(fp32_bytes / size, 2),
             "bits_per_char": round(loss / math.log(2), 4),
@@ -262,6 +284,8 @@ def main() -> int:
                                    layers=args.layers)
             warm.load_state_dict({k: v.clone() for k, v in state.items()})
             warm = with_quantised_linears(warm, mode, spec["value"])
+            if mode == "ternary" and args.channel_threshold:
+                with_channel_threshold(warm)
             train(warm, train_data[: args.train_blocks * model.block], args.finetune, model.block,
                   lr=args.finetune_lr)
             fine_state = {k: v.detach().clone() for k, v in warm.state_dict().items()}

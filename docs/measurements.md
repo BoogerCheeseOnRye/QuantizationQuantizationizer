@@ -307,6 +307,18 @@ This table is one support (support 0); the spread over three is in the next.
 §5.41's 85.94% / 83.43% migration comparison was two draws from a distribution with a
 1.7-point spread; §5.43 replaces it with the paired test above.
 
+## Ternary thresholds (§5.45)
+
+242,496-parameter char transformer, baseline 2.4445 bits/char, 4,000 steps with the
+quantiser in the loop.
+
+| Setting | Bits/char | Δ | Archive | Ratio |
+|---|---|---|---|---|
+| ternary, trained through the quantiser | 5.3166 | +2.8721 | 76,362 | 12.70× |
+| ternary, trained through the quantiser, channel threshold | 5.1847 | +2.7402 | 75,210 | 12.90× |
+
+Per-channel zeroing helps by 0.13 bits and does not rescue the format.
+
 ### Where this stands against 2025–2026 work
 
 The paper is revised against the 2025–2026 literature (paper section 7). The short

@@ -243,6 +243,13 @@ and keeps only the open items.
   1,482 ms), with torch import 1,468 ms of it and load-to-weights 18.3 ms packed against 13.7 ms
   dense. The archive buys disk and memory, not latency.
 
+- **Per-channel ternary thresholds** — §5.45, Table 44. The suspect §5.39 named was wrong in detail:
+  <code>OneBitQuantizer</code> already scales per output channel, but the zeroing *threshold* is taken
+  against the whole layer's maximum. Setting it per channel takes the trained ternary transformer
+  from 5.3166 to 5.1847 bits/char (0.132 better, archive
+  76,362 → 75,210 B) and it is still 0.81 bits worse than
+  rounding, so the level constraint is not a threshold artefact. One seed.
+
 - **A Norn-sized learner** — §5.41, Table 39. The 1996 brain rebuilt at second hand: 5,000
   (input, class, strength) triples, an online perceptron update, and Grand's atrophy-and-migration
   cycle every epoch. On MNIST one support reaches 86.22% (coded 9,210 B)
