@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Bat — measured model compression</title>
+  <meta name="description" content="An open implementation of ternary quantization, structured pruning, weight sharing and Huffman coding, with measured archives and a verified decoder.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <nav class="site-nav">
+    <a class="brand" href="index.html">The Bat <span>🦇</span></a>
+    <a href="paper.html">Paper</a>
+    <a href="visualize.html">Measurements</a>
+    <a href="https://github.com/BoogerCheeseOnRye/QuantizationQuantizationizer">Source</a>
+    <a href="index.html" aria-current="page">Overview</a>
+  </nav>
+
+  <main class="wrap">
+    <header class="hero">
+      <p class="eyebrow">Open implementation · measured, not estimated</p>
+      <h1>Model compression you can audit.</h1>
+      <p class="lede">
+        Ternary quantization, block-structured pruning, k-means weight sharing and
+        canonical Huffman coding — implemented end to end in Python, with every
+        number on this site produced by writing an archive to disk and decoding it
+        again.
+      </p>
+      <p class="meta">
+        Measurements generated <span id="generated">2026-11-29</span> by
+        <code>scripts/make_report.py</code>. Torch 2.15 CPU, 30 archives across two models.
+      </p>
+    </header>
+
+    <div class="stat-row">
+      <div class="stat">
+        <div class="value">25.33×</div>
+        <div class="label">best measured ratio (1.26 bits/weight)</div>
+      </div>
+      <div class="stat">
+        <div class="value">17.11×</div>
+        <div class="label">at cosine 0.933 (ternary τ = 0.2)</div>
+      </div>
+      <div class="stat">
+        <div class="value">30 / 30</div>
+        <div class="label">archives decode bit-for-bit after save + load</div>
+      </div>
+      <div class="stat">
+        <div class="value">~3M</div>
+        <div class="label">weights decoded per second (Python)</div>
+      </div>
+    </div>
+
+    <div class="cards">
+      <a class="card" href="paper.html">
+        <p class="kicker">Preprint</p>
+        <h2>The Batch: an analysis of combined ternary quantisation, pruning, sharing and entropy coding</h2>
+        <p>
+          The method, the least-squares scale theorem, the rate floor that caps this
+          pipeline near 25–30×, and why the 50–200× claim needs retraining.
+        </p>
+      </a>
+      <a class="card" href="visualize.html">
+        <p class="kicker">Interactive</p>
+        <h2>Compression, measured</h2>
+        <p>
+          Rate–distortion curves, per-layer Huffman efficiency against the entropy
+          bound, the bit budget of a real archive, and the verification checklist
+          for each run.
+        </p>
+      </a>
+      <a class="card" href="https://github.com/BoogerCheeseOnRye/QuantizationQuantizationizer">
+        <p class="kicker">Code</p>
+        <h2>Reference implementation</h2>
+        <p>
+          <code>ModelCompressor</code>, the <code>.bat</code> archive format,
+          <code>compress</code> / <code>decompress</code> / <code>verify</code> CLI
+          commands, and a test suite that pins the behaviour.
+        </p>
+      </a>
+    </div>
+
+    <h2 style="font-family: var(--serif); margin-top: 2rem;">What is exact, and what is not</h2>
+    <p style="max-width: 46rem; color: var(--ink-soft);">
+      The archive codec is lossless with respect to the codes it stores: saving,
+      reloading and decoding reproduces the same tensors bit-for-bit, and the
+      analytic error model reproduces the decoded error exactly. The
+      <em>quantisation</em> is lossy by construction — a ternary weight cannot
+      represent an arbitrary FP32 value. Both facts are measured separately on the
+      <a href="visualize.html">measurements page</a>.
+    </p>
+
+    <div class="note">
+      <strong>Reading the numbers.</strong> Fidelity is reported over the
+      <em>encoded</em> tensors only. Biases and LayerNorm parameters are stored
+      exactly; including them in a global cosine inflates it, so the dashboard shows
+      both and the paper uses the encoded-weight figure.
+    </div>
+
+    <h2 style="font-family: var(--serif); margin-top: 2rem;">Reproduce it</h2>
+<pre><code>pip install -r requirements.txt
+
+# regenerate docs/data/results.json + results.js and re-check every archive
+python scripts/make_report.py
+
+# compress, decode, and compare against the original weights
+python bat.py compress model.pt -o model.bat --threshold 0.2
+python bat.py verify model.pt --threshold 0.2
+python bat.py decompress model.bat -o restored.pt
+
+# the test suite
+pytest tests/ -q</code></pre>
+
+    <div class="note">
+      <strong>Scope.</strong> The two models here are a randomly initialised
+      526k-parameter MLP and a 74k-parameter MLP distilled from a random teacher.
+      They are weight-statistics stand-ins, not benchmark tasks: no downstream
+      accuracy (perplexity, top-1) is claimed, and none should be inferred.
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <span>The Bat · MIT licensed · <a href="https://github.com/BoogerCheeseOnRye/QuantizationQuantizationizer">source</a></span>
+    <span>Data: <a href="data/results.json">results.json</a></span>
+  </footer>
+
+  <script src="data/results.js"></script>
+  <script>
+    (function () {
+      var data = window.BAT_RESULTS;
+      if (!data) return;
+      var stamp = document.getElementById("generated");
+      if (stamp && data.generated_at) stamp.textContent = data.generated_at.slice(0, 10);
+    })();
+  </script>
+</body>
+</html>

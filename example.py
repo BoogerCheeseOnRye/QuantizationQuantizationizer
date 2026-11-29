@@ -53,7 +53,7 @@ def compress_and_measure(name, model, archive, **options):
     )
     click.echo(f"  sparsity: {report['sparsity'] * 100:.1f}%")
     click.echo(
-        f"  cosine:   {metrics['cosine_similarity']:.4f}  "
+        f"  cosine:   {metrics['cosine_similarity_encoded']:.4f} (encoded weights)  "
         f"max|err|: {metrics['max_abs_error']:.4f}"
     )
     click.echo(f"  reloaded: {archive} -> {len(reloaded)} tensors\n")

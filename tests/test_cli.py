@@ -71,7 +71,8 @@ def test_analyze_estimate_and_verify(tmp_path):
 
     verify = runner.invoke(cli, ["verify", str(model_path)])
     assert verify.exit_code == 0, verify.output
-    assert "cosine similarity" in verify.output
+    assert "cosine (encoded)" in verify.output
+    assert "cosine (all)" in verify.output
     assert "Structure preserved" in verify.output
 
 

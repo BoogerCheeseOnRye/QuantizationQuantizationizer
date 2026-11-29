@@ -3,9 +3,15 @@
 Extreme model compression: **1-bit quantization + structured pruning + weight sharing + Huffman entropy coding**.
 
 The Bat turns a PyTorch model into a self-contained `.bat` archive, reports the
-**measured** size of that archive, and can decompress it back into a usable
-state dict. It is not a size estimator: every number below comes from bytes on
-disk, and `bat verify` checks the reconstruction against the original weights.
+**measured** size of that archive, and decompresses it back into a usable state
+dict. Every number below comes from bytes on disk, and `bat verify` checks the
+reconstruction against the original weights.
+
+📄 **[Paper](docs/paper.html)** — measured rate–distortion, the least-squares
+scale theorem, and the rate floor behind the 50–200× question.
+📊 **[Measurements](docs/visualize.html)** — interactive dashboard over 30
+archives. Both pages are published from `docs/` by GitHub Actions; if the site
+404s, enable Pages under *Settings → Pages → Source: GitHub Actions*.
 
 ## What it does
 
@@ -23,18 +29,26 @@ Model (FP32 state dict)
 [Decompress]           → state dict with the original keys, shapes and dtypes
 ```
 
-Four techniques, implemented end to end:
-
 - **1-bit quantization** — ternary weights from a per-output-channel scale and a
-  relative zero cut-off. Codes are `{-1, 0, +1}`, reconstructed as
-  `code * scale`.
+  relative zero cut-off. Codes are `{-1, 0, +1}`, reconstructed as `code * scale`.
 - **Structured pruning** — output channels are grouped into blocks, scored by L2
   norm, and the lowest-saliency blocks are zeroed as units (never all of them).
 - **Weight sharing** — signed k-means (Lloyd iterations on a sample, then a
   chunked full assignment). The codebook keeps negative centroids.
-- **Entropy coding** — canonical Huffman over the code alphabet. Ternary codes
-  are heavily skewed toward `0`, so a real bitstream beats the fixed 2 bits a
-  naive ternary format needs. Code lengths are sent in the archive.
+- **Entropy coding** — canonical Huffman over the code alphabet. Ternary codes are
+  skewed toward `0` when pruning is aggressive, so a real bitstream beats a fixed
+  2-bit ternary format; code lengths are shipped inside the archive.
+
+### What is verified, and what is lossy
+
+The codec is **lossless with respect to the codes it stores**: re-encoding is
+deterministic, save → load → decode is bitwise identical to the in-memory decode,
+keys/shapes/dtypes survive, verbatim tensors are exact, and the analytic error
+`Σ(w − s·q)²` matches the decoded error exactly. The *quantization* is lossy by
+construction; its fidelity is reported as cosine similarity and RMSE over the
+encoded tensors. `ModelCompressor.verify()` returns both
+`cosine_similarity` (all tensors) and `cosine_similarity_encoded` (the honest one
+— exactly stored LayerNorm/bias parameters otherwise inflate it).
 
 ## Installation
 
@@ -60,38 +74,28 @@ docker build -t bat-compressor .
 docker run --rm bat-compressor --help
 ```
 
-### Docker Compose
-
-```bash
-# Place your model in ./models/model.pt
-docker compose up
-# Output: ./output/compressed.bat + ./output/compressed_report.json
-```
-
 ## Quick start
-
-### Command line
 
 ```bash
 # Compress to a measured archive
-python bat.py compress model.pt --threshold 0.1 --output model.bat
+python bat.py compress model.pt --threshold 0.2 --output model.bat
 
 # Rebuild a state dict from the archive
 python bat.py decompress model.bat --output restored.pt
 
 # Per-layer measured sizes
-python bat.py analyze model.pt --threshold 0.1
+python bat.py analyze model.pt --threshold 0.2
 
 # What would my model compress to? (encodes in memory, writes nothing)
 python bat.py estimate model.pt --mode codebook --codebook-size 16
 
 # Compress -> decompress -> compare against the original weights
-python bat.py verify model.pt
+python bat.py verify model.pt --threshold 0.2
 ```
 
-`compress` writes `model.bat` plus `model_report.json` (per-layer bits,
-sparsity, ratio). Accepts an `nn.Module` pickle, a plain state dict, or a dict
-wrapping either.
+`compress` writes `model.bat` plus `model_report.json` (per-layer bits, sparsity,
+ratio). It accepts an `nn.Module` pickle, a plain state dict, or a dict wrapping
+either.
 
 ### Demo
 
@@ -107,21 +111,21 @@ python example.py
   archive:  116.6 KB
   ratio:    17.63x  (1.81 bits/weight)
   sparsity: 10.8%
-  cosine:   0.9417  max|err|: 0.0346
+  cosine:   0.9068 (encoded weights)  max|err|: 0.0346
   reloaded: test_model_ternary.bat -> 8 tensors
 
 1-bit + 50% block pruning:
   archive:  109.7 KB
   ratio:    18.74x  (1.71 bits/weight)
   sparsity: 55.3%
-  cosine:   0.7968  max|err|: 0.0625
+  cosine:   0.6458 (encoded weights)  max|err|: 0.0625
   reloaded: test_model_ternary_pruned.bat -> 8 tensors
 
 k-means weight sharing (16 entries):
   archive:  268.3 KB
   ratio:    7.66x  (4.18 bits/weight)
   sparsity: 0.0%
-  cosine:   0.9988  max|err|: 0.0040
+  cosine:   0.9980 (encoded weights)  max|err|: 0.0040
   reloaded: test_model_codebook.bat -> 8 tensors
 
 ✅ Demo complete.
@@ -130,13 +134,12 @@ k-means weight sharing (16 entries):
 ### Python API
 
 ```python
-import torch
 import torch.nn as nn
 from weight_sharing import ModelCompressor
 
 model = nn.Sequential(nn.Linear(256, 512), nn.ReLU(), nn.Linear(512, 10))
 
-compressor = ModelCompressor(mode="ternary", threshold=0.1)
+compressor = ModelCompressor(mode="ternary", threshold=0.2)
 result = compressor.compress(model)
 artifact, report = result["artifact"], result["report"]
 
@@ -149,10 +152,11 @@ state = ModelCompressor(mode=artifact["mode"]).decompress(artifact)
 model.load_state_dict(state)
 
 # Accuracy of the round trip
-print(compressor.verify(artifact, model.state_dict()))
+metrics = compressor.verify(artifact, model.state_dict())
+print(metrics["cosine_similarity_encoded"], metrics["rmse_encoded"])
 ```
 
-The lower-level pieces are usable on their own:
+Lower-level pieces are usable on their own:
 
 ```python
 from quantization import OneBitQuantizer, StructuredPruner
@@ -167,48 +171,78 @@ data, nbits = coder.encode(indices.reshape(-1).numpy())
 
 ## Measured results
 
-From `python example.py` on a randomly-initialised 526k-parameter MLP
-(`256 → 512 → 512 → 256`, FP32 = 2.01 MB):
+Generated by `python scripts/make_report.py` (30 archives, two models, every
+archive decoded and checked). Fidelity is over encoded weights.
 
-| Configuration | Archive | Ratio | Bits/weight | Sparsity | Cosine |
+**MLP, default initialisation** — 526,080 parameters, 2.01 MB FP32:
+
+| Configuration | Archive | Ratio | Bits/weight | Cosine | RMSE |
 |---|---|---|---|---|---|
-| 1-bit (threshold 0.1) | 116.6 KB | 17.63x | 1.81 | 10.8% | 0.9417 |
-| 1-bit + 50% block pruning | 109.7 KB | 18.74x | 1.71 | 55.3% | 0.7968 |
-| Codebook, 16 entries | 268.3 KB | 7.66x | 4.18 | — | 0.9988 |
+| ternary, τ = 0 | 83,065 B | **25.33×** | 1.26 | 0.8663 | 0.01425 |
+| ternary, τ = 0.1 | 119,353 B | 17.63× | 1.81 | 0.9068 | 0.01229 |
+| ternary, τ = 0.2 | 123,001 B | 17.11× | 1.87 | 0.9328 | 0.01132 |
+| ternary, τ = 0.3 | 126,393 B | 16.65× | 1.92 | 0.9426 | 0.01160 |
+| ternary, τ = 0.1, prune 75% | 97,785 B | 21.52× | 1.49 | 0.4581 | 0.02538 |
+| codebook, K = 16 | 274,745 B | 7.66× | 4.18 | 0.9980 | 0.00178 |
+| codebook, K = 64 | 406,457 B | 5.18× | 6.18 | 0.9999 | 0.00045 |
 
-Notes on these numbers:
+**MLP, trained (distillation)** — 74,256 parameters, 297 KB FP32:
 
-- They are for random weights, which are close to the worst case for an entropy
-  coder. Trained networks have more near-zero and near-duplicate weights, so
-  `bits/weight` usually drops; measure your own model with `bat analyze`.
-- 1-D tensors (biases, LayerNorm) and tensors below 64 elements are stored raw,
-  so small models lose ratio to fixed overhead.
-- Pruning buys ratio and speed headroom at a real accuracy cost. On the demo it
-  is the difference between cosine 0.94 and 0.80.
-- Codebook mode is the high-fidelity option: 16 entries cost 4 bits/weight, but
-  reconstruct almost exactly. Its ratio is bounded by `32 / log2(K)`.
+| Configuration | Archive | Ratio | Bits/weight | Cosine | RMSE |
+|---|---|---|---|---|---|
+| ternary, τ = 0 | 18,047 B | 16.46× | 1.94 | 0.8469 | 0.02757 |
+| ternary, τ = 0.2 | 22,591 B | 13.15× | 2.43 | 0.9141 | 0.02533 |
+| codebook, K = 64 | 62,591 B | 4.75× | 6.74 | 0.9996 | 0.00156 |
 
-### Honest comparison to the original pitch
+Notes:
 
-The first version of this README claimed 50–200x and "a 14B model → ~100 MB".
-That required the quantization, pruning, sharing and entropy stages to compound,
-which they do not: quantization already forces ≥ 1 bit/weight, and the entropy
-coder can only approach the entropy of the *code* stream, not below it. This
-implementation measures **7–20x** on the demo model. Reaching ~100x needs
-roughly 0.3 bits/weight, i.e. sub-1-bit methods (mixed-precision, heavily pruned
-+ retrained sparse models, or distillation), which this repository does not
-implement.
+- Random initialisation is close to the worst case for an entropy coder; trained
+  networks have more near-zero and near-duplicate weights, so measure your own
+  model with `bat analyze`.
+- 1-D tensors and anything below 64 elements are stored raw, and container
+  overhead dominates small models (19.7% of the trained model's archive).
+- Pruning buys ratio at a large fidelity cost here; codebook mode is the
+  high-fidelity option, bounded by `32 / log2(K)`.
+
+### The 50–200× claim
+
+This repository originally claimed 50–200×. It does not deliver that, and the
+paper explains why structurally rather than as a tuning gap: coding one Huffman
+symbol per weight — zeros included — costs at least **1 bit/weight**, so the ratio
+is bounded near `32 / (1 + overhead)` ≈ 25–30×. The measured maximum is 25.33×.
+Reaching 100× needs roughly 95% sparsity under an *ideal* sparse-index code, a
+regime where the measured cosine is about 0.5 before any retraining. Getting
+there requires sparse-index coding plus recovery training, not a better entropy
+coder.
+
+## Documentation
+
+| Page | What it contains |
+|---|---|
+| [`docs/index.html`](docs/index.html) | Overview with headline measurements |
+| [`docs/paper.html`](docs/paper.html) | Preprint: method, Propositions 1–2 and Corollaries 1–2, measured tables, rate-floor analysis, references |
+| [`docs/visualize.html`](docs/visualize.html) | Interactive rate–distortion, per-layer Huffman efficiency vs entropy, bit budget, verification checks |
+| [`docs/data/results.json`](docs/data/results.json) | The measured dataset every page renders |
+
+Regenerate the dataset and every figure:
+
+```bash
+python scripts/make_report.py
+```
+
+The pages work straight from `file://` (the data is loaded as `results.js`). To
+serve them locally: `python -m http.server -d docs 3000`.
 
 ## Archive format
 
-A `.bat` file is `torch.save` of a dict (readable with `weights_only=True`):
+A `.bat` file is `torch.save` of a dict, readable with `weights_only=True`:
 
 ```python
 {
   "format": "the-bat",
   "version": 2,
   "mode": "ternary" | "codebook",
-  "config": {...},                 # options used to build it
+  "config": {...},
   "tensor_order": ["fc1.weight", ...],
   "layers": {
     "fc1.weight": {
@@ -220,7 +254,7 @@ A `.bat` file is `torch.save` of a dict (readable with `weights_only=True`):
       "code_lengths": Tensor[3],   # canonical Huffman lengths
       "data": Tensor[uint8],       # packed bitstream
       "nbits": 3212,               # exact number of valid bits
-      "zeros": 221,                # sparsity bookkeeping
+      "zeros": 221,
     },
     "fc1.bias": {"kind": "raw", "tensor": Tensor[64], ...},
   },
@@ -241,8 +275,8 @@ versions and foreign files are rejected.
 | `estimate MODEL` | Encode in memory, print the measured ratio |
 | `verify MODEL` | Compress → decompress → cosine/error metrics |
 
-Shared options: `--mode {ternary,codebook}`, `--threshold`,
-`--codebook-size`, `--block-size`, `--prune-ratio`.
+Shared options: `--mode {ternary,codebook}`, `--threshold`, `--codebook-size`,
+`--block-size`, `--prune-ratio`.
 
 ## How the pieces work
 
@@ -254,95 +288,101 @@ n      = W / scale
 code   = sign(n), zeroed where |n| < threshold * max(|n|)
 ```
 
-`threshold` is relative to the layer's largest normalized magnitude, not to 1.0,
-so it behaves the same regardless of weight scale. `dequantize` is
-`code * scale`.
+`threshold` is relative to the layer's largest normalized magnitude, so it behaves
+the same regardless of weight scale.
+
+The scale is not arbitrary: for a fixed ternary support, the least-squares optimal
+scale is `s* = (q·w)/(q·q)`. When nothing is zeroed, `q = sign(w)` and that
+expression collapses to `mean(|w|)` — the heuristic used here is exactly optimal.
+It is also possible to predict fidelity in closed form for uniformly initialised
+layers: cosine `√3/2` and RMSE `σ/2`. The measured values on the demo model are
+0.8663 and 0.01425 against predictions of 0.8660 and 0.01426. See the paper,
+Corollaries 1–2, and `analysis.py` for the code behind those checks.
 
 ### Structured pruning
 
 Output channels are grouped into blocks of `block_size`. Each block's L2 norm is
 its saliency; blocks below the `prune_ratio` quantile are zeroed as a unit. At
-least one block always survives, and the final partial block is handled. Pruned
-blocks become ternary zeros, which the Huffman coder then encodes almost for
-free.
+least one block survives, and the final partial block is handled.
 
 ### Weight sharing
 
-Signed k-means: centroids are initialised from quantiles of the weights,
-refined with Lloyd iterations on a bounded sample, then every weight is assigned
-to its nearest centroid in chunks (so memory stays bounded for large layers).
-The codebook is stored as FP32 (`16 * K` bits per layer) and the indices are
-Huffman-coded.
+Signed k-means: centroids initialized from quantiles, refined with Lloyd
+iterations on a bounded sample, then every weight assigned in chunks. The codebook
+is stored as FP32 and the indices are Huffman-coded.
 
 ### Entropy coding
 
 Canonical Huffman codes are built from symbol frequencies and stored as
 `code_lengths`, so decoding needs no extra metadata. Symbols are packed
-big-endian with an explicit `nbits`, and decoding is table-driven with a
-`2^max_length` lookup. Code lengths are capped at 16 bits; if a very skewed
-distribution would exceed that, the frequencies are square-rooted (flattened)
-and rebuilt, falling back to fixed-width codes. Kraft equality and round-trip
-behaviour are covered by tests.
+big-endian with an explicit `nbits`, and decoding is table-driven. Code lengths
+are capped at 16 bits; if a very skewed distribution would exceed that, the
+frequencies are square-rooted (flattened) and rebuilt, falling back to fixed-width
+codes. Kraft equality, the `nH ≤ L < n(H+1)` bound and round-trip behaviour are
+covered by tests.
 
 ## Testing
 
 ```bash
-pytest tests/ -v
+pytest tests/ -q          # 69 tests
 ```
 
-55 tests cover:
+Coverage includes:
 
 - ternary alphabet, per-channel scales, threshold monotonicity, degenerate
   (all-zero, tiny, more-channels-than-block) tensors
-- block pruning boundaries and the "never prune everything" guarantee
+- block pruning boundaries and the never-prune-everything guarantee
 - k-means sign preservation, error decreasing with codebook size, constant and
   empty tensors
-- Huffman round trips (skewed, single-symbol, padded, 16-symbol), Kraft
-  equality, truncation and out-of-alphabet errors
-- full archive round trip: keys, shapes, dtypes, lossless raw tensors, measured
-  sizes, save/load, both modes, pruning sparsity, rejected inputs
-- every CLI command, including the measured report size matching the file on
-  disk
+- Huffman round trips (skewed, single-symbol, padded, 16-symbol), Kraft equality,
+  truncation and out-of-alphabet errors
+- full archive round trip in both modes: keys, shapes, dtypes, lossless raw
+  tensors, measured sizes, save/load, pruning sparsity, rejected inputs
+- the analytic model: least-squares optimality, the uniform-weight closed form,
+  entropy bounds, bit budgets
+- every CLI command, including the measured report size matching the file on disk
+- docs integrity: pages, assets and the generated dataset are present and
+  internally consistent
 
 CI (`.github/workflows/ci.yml`) runs the suite on Python 3.10–3.12, lints for
 syntax errors, smoke-tests the demo/CLI, and builds the Docker image.
+`.github/workflows/pages.yml` publishes `docs/`.
 
 ## Known limitations
 
-1. **It is lossy.** Ternary quantization of untrained weights lands at cosine
-   ~0.94; pruning pushes it to ~0.80. Expect accuracy loss unless you add
-   quantization-aware training or fine-tune after compression. Nothing here
-   retrains.
-2. **Ratios are 7–20x, not 50–200x.** See the comparison above.
-3. **Decompression is Python-loop bound.** The Huffman decoder walks the symbol
-   stream one symbol at a time; expect roughly 10⁵–10⁶ weights/second. Encoding
-   is vectorised. For multi-billion-parameter models, compress per-layer in
-   separate processes.
-4. **Memory savings only, no inference speedup.** There is no ternary kernel;
-   decompress to FP32 before running the model.
-5. **Codebook ratios are shallow.** `K` entries cost `log2(K)` bits/weight, so a
-   256-entry codebook is only ~4x before entropy coding.
+1. **It is lossy.** Ternary quantization of the demo model reaches cosine 0.907
+   (τ = 0.2) and block pruning at 75% drops it to 0.458. Recovery needs
+   quantization-aware training or fine-tuning, which this repo does not do.
+2. **Ratios are 5–25×, not 50–200×.** See the rate-floor discussion above and §6
+   of the paper.
+3. **Decode is Python-bound.** ~3M weights/second measured; fine for experiments,
+   not for a runtime.
+4. **Memory savings only.** There is no ternary kernel, so decompress to FP32
+   before inference.
+5. **Container overhead.** Small models lose a fifth of their archive to PyTorch
+   serialization metadata.
 6. **No architecture awareness.** Every floating-point tensor with ≥ 2 dims and
-   ≥ 64 elements is encoded the same way; embeddings and conv weights included.
+   ≥ 64 elements is encoded the same way, embeddings and conv weights included.
 
 ## Roadmap
 
 - [x] Real archive format with measured sizes
 - [x] `decompress` / `verify` CLI and round-trip tests
 - [x] Signed k-means and canonical Huffman coding
-- [ ] Quantization-aware training (QAT) recipe
-- [ ] Run-length coding for the zero symbol
-- [ ] Vectorised decoder (numpy C loop or numba)
-- [ ] Per-layer adaptive thresholds and mixed precision
-- [ ] ONNX export and ternary inference kernels
+- [x] Paper, measured dashboard and Pages deployment
+- [ ] Sparse-index coding (entropy-code the mask, not every zero) — the change
+      that breaks the 1 bit/weight floor
+- [ ] Least-squares scales (up to 9.8% RMSE free, see paper §5.8)
+- [ ] Quantization-aware training / fine-tuning recipe
+- [ ] Vectorised decoder and ONNX export
 
 ## Citation
 
-If you use this repository, cite the underlying techniques:
-
 ```bibtex
 @misc{thebat2026,
-  title={The Bat: 1-bit quantization, structured pruning, weight sharing and entropy coding},
+  title={Measured Rate--Distortion Limits of Combined Ternary Quantisation,
+         Structured Pruning, Weight Sharing and Huffman Coding},
+  author={BoogerCheeseOnRye},
   year={2026},
   note={https://github.com/BoogerCheeseOnRye/QuantizationQuantizationizer}
 }
@@ -354,6 +394,6 @@ MIT — see [LICENSE](LICENSE).
 
 ## Contributing
 
-Contributions welcome: better saliency metrics, faster decoding, adaptive
-per-layer settings, and benchmark results on real trained models (with the
-accuracy delta reported alongside any ratio).
+Contributions welcome: sparse-index coding, faster decoding, adaptive per-layer
+settings, and benchmark results on real trained models (with the accuracy delta
+reported alongside any ratio).

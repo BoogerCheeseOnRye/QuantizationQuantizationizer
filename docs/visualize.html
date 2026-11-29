@@ -1,0 +1,522 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Measurements — The Bat</title>
+  <meta name="description" content="Measured rate–distortion, entropy-coding efficiency and verification results for The Bat compression pipeline.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <nav class="site-nav">
+    <a class="brand" href="index.html">The Bat <span>🦇</span></a>
+    <a href="paper.html">Paper</a>
+    <a href="visualize.html" aria-current="page">Measurements</a>
+    <a href="https://github.com/BoogerCheeseOnRye/QuantizationQuantizationizer">Source</a>
+  </nav>
+
+  <main class="wrap">
+    <div class="dash-head">
+      <div>
+        <p class="eyebrow">Generated from real archives</p>
+        <h1>Compression, measured</h1>
+        <p>
+          Every point is an archive written to disk, reloaded and decoded again by
+          <code>scripts/make_report.py</code>. Fidelity is computed over the tensors
+          that were actually encoded, not over the exactly-stored biases.
+        </p>
+      </div>
+      <div class="controls">
+        <div class="segmented" id="model-toggle" role="group" aria-label="Model"></div>
+      </div>
+    </div>
+
+    <p id="missing" class="note" hidden>
+      Measurement data could not be loaded. Run <code>python scripts/make_report.py</code>
+      and serve this directory over HTTP (for example <code>python -m http.server</code>).
+    </p>
+
+    <div class="stat-row" id="hero-stats"></div>
+    <p class="hint" id="model-note" style="color: var(--ink-faint); font-size: 0.82rem; margin-top: -1rem;"></p>
+
+    <section class="panel" style="margin-top: 1.5rem;">
+      <h2>Method</h2>
+      <h3>What happens to each weight tensor</h3>
+      <div class="pipeline">
+        <div class="stage">
+          <div class="n">1 · prune</div>
+          <strong>Block pruning</strong>
+          <span>Output channels grouped in blocks; lowest L2 saliency zeroed as a unit.</span>
+        </div>
+        <div class="stage arrow" aria-hidden="true">→</div>
+        <div class="stage">
+          <div class="n">2 · quantise</div>
+          <strong>Ternary codes</strong>
+          <span>One scale per output channel; values become −1, 0 or +1.</span>
+        </div>
+        <div class="stage arrow" aria-hidden="true">→</div>
+        <div class="stage">
+          <div class="n">3 · share</div>
+          <strong>K-means codebook</strong>
+          <span>Alternative to ternary: signed centroids plus indices.</span>
+        </div>
+        <div class="stage arrow" aria-hidden="true">→</div>
+        <div class="stage">
+          <div class="n">4 · encode</div>
+          <strong>Huffman</strong>
+          <span>Canonical prefix code over the symbols; lengths stored in the archive.</span>
+        </div>
+        <div class="stage arrow" aria-hidden="true">→</div>
+        <div class="stage">
+          <div class="n">5 · verify</div>
+          <strong>Decode &amp; compare</strong>
+          <span>Bit-exact save/load, structure check, analytic error check.</span>
+        </div>
+      </div>
+    </section>
+
+    <div class="grid two">
+      <section class="panel">
+        <h2>Rate–distortion</h2>
+        <h3>Compression ratio vs. fidelity</h3>
+        <div class="chart" id="chart-rd"></div>
+        <div class="legend">
+          <span><i style="background:#a8622a"></i>ternary (1-bit + pruning)</span>
+          <span><i style="background:#2f6f9f"></i>k-means codebook</span>
+          <span><i style="background:#15181d"></i>selected</span>
+        </div>
+        <p class="hint">
+          Cosine is measured over encoded weights only. Moving right trades fidelity
+          for bytes; the useful frontier here is the upper right, and it stops well
+          short of 50×.
+        </p>
+      </section>
+
+      <section class="panel">
+        <h2>Selected run</h2>
+        <h3 id="run-title">—</h3>
+        <label for="run-select" class="hint" style="display:block; margin-bottom:0.35rem;">Configuration</label>
+        <select id="run-select" style="width:100%"></select>
+        <ul class="checks" id="run-facts" style="margin-top:0.9rem;"></ul>
+        <p class="hint" id="analytic-note"></p>
+      </section>
+    </div>
+
+    <div class="grid two">
+      <section class="panel">
+        <h2>Entropy coding</h2>
+        <h3>Bits per weight vs. the entropy bound</h3>
+        <div class="chart" id="chart-huffman"></div>
+        <div class="legend">
+          <span><i style="background:#1f3a5f"></i>Huffman, achieved</span>
+          <span><i style="background:#c08a5e"></i>entropy H(X)</span>
+        </div>
+        <p class="hint">
+          Huffman is never below H(X) and is within one bit per symbol of it. When
+          zeros are rare, the three-symbol alphabet costs more than the one bit that
+          a plain binary ±1 code needs — that is why the rate rises before it falls.
+        </p>
+      </section>
+
+      <section class="panel">
+        <h2>Bit budget</h2>
+        <h3>Where the archive bytes go</h3>
+        <div class="chart" id="chart-budget"></div>
+        <div class="legend" id="budget-legend"></div>
+        <p class="hint">
+          Container overhead is PyTorch's zip serialisation plus names and shapes. It
+          dominates small models: 19.7% of the trained model's archive at τ = 0.1.
+        </p>
+      </section>
+    </div>
+
+    <div class="grid two">
+      <section class="panel">
+        <h2>Code lengths</h2>
+        <h3>Huffman code-length histogram</h3>
+        <div class="chart" id="chart-lengths"></div>
+        <p class="hint">
+          Ternary layers use three symbols, so a complete code needs lengths 1 and 2;
+          codebooks with K entries use ⌈log₂ K⌉ bits when the indices are uniform.
+        </p>
+      </section>
+
+      <section class="panel">
+        <h2>Verification</h2>
+        <h3>What was checked on the decoded archive</h3>
+        <ul class="checks" id="checks"></ul>
+        <p class="hint">
+          The codec is verified lossless with respect to the codes it stores. The
+          quantisation itself is lossy; the cosine and RMSE above quantify that, and
+          they are not part of the pass/fail checks.
+        </p>
+      </section>
+    </div>
+
+    <section class="panel" style="margin-top: 1rem;">
+      <h2>All runs</h2>
+      <h3>Click a row to inspect it above</h3>
+      <div style="overflow-x:auto;">
+        <table class="data-table" id="run-table"></table>
+      </div>
+    </section>
+
+    <section class="panel" style="margin-top: 1rem;">
+      <h2>Per-tensor fidelity</h2>
+      <h3 id="layer-title">—</h3>
+      <div style="overflow-x:auto;">
+        <table class="data-table" id="layer-table"></table>
+      </div>
+      <p class="hint">
+        <code>exact</code> means the tensor was stored verbatim (1-D or below the
+        64-element threshold) and is reproduced bit-for-bit.
+      </p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <span>The Bat · measurements regenerated by <code>scripts/make_report.py</code></span>
+    <span><a href="data/results.json">results.json</a> · <a href="paper.html">paper</a></span>
+  </footer>
+
+  <script src="data/results.js"></script>
+  <script src="charts.js"></script>
+  <script>
+    (function () {
+      "use strict";
+
+      var data = window.BAT_RESULTS;
+      var missing = document.getElementById("missing");
+      if (!data || !data.runs || !data.runs.length) {
+        if (missing) missing.hidden = false;
+        return;
+      }
+
+      var TERNARY = "#a8622a";
+      var CODEBOOK = "#2f6f9f";
+      var BUDGET = [
+        { key: "codes", label: "Huffman payload", color: "#1f3a5f" },
+        { key: "scales", label: "ternary scales", color: "#2f6f9f" },
+        { key: "codebooks", label: "codebooks", color: "#6f93b3" },
+        { key: "code_length_tables", label: "code lengths", color: "#a8bfd2" },
+        { key: "raw_tensors", label: "raw tensors", color: "#c08a2e" },
+        { key: "container", label: "container", color: "#b7b1a5" }
+      ];
+      var CHECK_LABELS = {
+        deterministic: "Re-encoding produces an identical archive",
+        structure_preserved: "Keys, shapes and dtypes preserved",
+        save_load_bit_exact: "Saved file decodes bit-for-bit identically",
+        raw_tensors_exact: "Verbatim tensors reproduced exactly",
+        analytic_error_matches: "Analytic error model matches decoded error"
+      };
+
+      var state = { model: data.models[0].id, index: 0 };
+
+      function models() { return data.models; }
+      function runsFor(model) {
+        return data.runs.filter(function (run) { return run.model === model; });
+      }
+      function currentRun() {
+        var rows = runsFor(state.model);
+        return rows[Math.max(0, Math.min(state.index, rows.length - 1))];
+      }
+      function modelInfo(id) {
+        return data.models.filter(function (m) { return m.id === id; })[0];
+      }
+      function bytes(value) {
+        if (value >= 1048576) return (value / 1048576).toFixed(2) + " MB";
+        if (value >= 1024) return (value / 1024).toFixed(1) + " KB";
+        return value + " B";
+      }
+      function pct(value) { return (value * 100).toFixed(1) + "%"; }
+      function esc(text) {
+        return String(text).replace(/[&<>"]/g, function (character) {
+          return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[character];
+        });
+      }
+      function tone(run) { return run.mode === "ternary" ? TERNARY : CODEBOOK; }
+
+      function renderModelToggle() {
+        var host = document.getElementById("model-toggle");
+        host.innerHTML = "";
+        models().forEach(function (model) {
+          var button = document.createElement("button");
+          button.type = "button";
+          button.textContent = model.label;
+          button.setAttribute("aria-pressed", String(model.id === state.model));
+          button.addEventListener("click", function () {
+            state.model = model.id;
+            state.index = 0;
+            renderAll();
+          });
+          host.appendChild(button);
+        });
+        var info = modelInfo(state.model);
+        var note = document.getElementById("model-note");
+        note.textContent =
+          info.description + " " + info.params.toLocaleString() + " parameters · " +
+          bytes(info.fp32_bytes) + " FP32.";
+      }
+
+      function renderHero() {
+        var run = currentRun();
+        var info = modelInfo(state.model);
+        var throughput = (run.weights_per_second / 1e6).toFixed(2) + "M/s";
+        var stats = [
+          { value: run.ratio.toFixed(2) + "×", label: "ratio, " + run.label },
+          { value: run.bits_per_weight.toFixed(2), label: "bits per weight (FP32 = 32)" },
+          { value: bytes(run.archive_bytes), label: "archive size on disk" },
+          { value: run.cosine.toFixed(4), label: "cosine, encoded weights" },
+          { value: throughput, label: "decode throughput" }
+        ];
+        document.getElementById("hero-stats").innerHTML = stats
+          .map(function (stat) {
+            return (
+              '<div class="stat"><div class="value">' + esc(stat.value) +
+              '</div><div class="label">' + esc(stat.label) + "</div></div>"
+            );
+          })
+          .join("");
+        document.getElementById("model-note").setAttribute(
+          "data-params", String(info.params)
+        );
+      }
+
+      function renderRunSelect() {
+        var select = document.getElementById("run-select");
+        var rows = runsFor(state.model);
+        select.innerHTML = rows
+          .map(function (run, index) {
+            return (
+              '<option value="' + index + '"' +
+              (index === state.index ? " selected" : "") + ">" +
+              esc(run.label) + "</option>"
+            );
+          })
+          .join("");
+        select.onchange = function () {
+          state.index = Number(select.value);
+          renderAll();
+        };
+        document.getElementById("run-title").textContent =
+          currentRun().label + " · " + currentRun().mode;
+      }
+
+      function renderFacts() {
+        var run = currentRun();
+        var facts = [
+          ["sparsity", pct(run.sparsity) + " of encoded weights zeroed"],
+          ["Huffman vs entropy", run.huffman.overhead_over_entropy_percent.toFixed(2) + "% over H(X)"],
+          ["encode / decode", (run.encode_seconds * 1000).toFixed(0) + " ms / " + (run.decode_seconds * 1000).toFixed(0) + " ms"],
+          ["RMSE (encoded)", run.rmse.toFixed(5)]
+        ];
+        document.getElementById("run-facts").innerHTML = facts
+          .map(function (fact) {
+            return (
+              '<li><span class="mark pass">·</span><span>' + esc(fact[0]) +
+              '</span><span class="detail">' + esc(fact[1]) + "</span></li>"
+            );
+          })
+          .join("");
+
+        var note = document.getElementById("analytic-note");
+        if (run.analytic) {
+          var gain = (1 - run.analytic.least_squares_rmse / run.rmse) * 100;
+          note.textContent =
+            "Least-squares scale check: keeping the same codes and using the optimal " +
+            "scale s* = (q·w)/(q·q) would change RMSE by " + gain.toFixed(2) +
+            "% (not implemented; see the paper, Corollary 1).";
+        } else {
+          note.textContent =
+            "Scale oracle is only defined for ternary layers; this run uses the k-means codebook.";
+        }
+      }
+
+      function renderScatter() {
+        var rows = runsFor(state.model);
+        var run = currentRun();
+        var points = rows.map(function (row) {
+          var selected = row.label === run.label;
+          return {
+            x: row.ratio,
+            y: row.cosine,
+            label: row.label + (selected ? " (selected)" : ""),
+            color: selected ? "#15181d" : tone(row),
+            radius: selected ? 7 : 5
+          };
+        });
+        window.BatCharts.scatter(document.getElementById("chart-rd"), {
+          points: points,
+          xLabel: "compression ratio (×)",
+          yLabel: "cosine similarity (encoded weights)",
+          xFormat: function (value) { return value.toFixed(0) + "×"; },
+          yFormat: function (value) { return value.toFixed(2); }
+        });
+      }
+
+      function renderHuffman() {
+        var run = currentRun();
+        var rows = run.huffman.layers.map(function (layer) {
+          return {
+            label: layer.name,
+            values: [layer.achieved_bits_per_symbol, layer.entropy_bits],
+            note: "symbols: " + layer.symbols.toLocaleString() +
+              " · alphabet: " + layer.alphabet
+          };
+        });
+        window.BatCharts.groupedBars(document.getElementById("chart-huffman"), {
+          rows: rows,
+          series: ["Huffman", "entropy H(X)"],
+          colours: ["#1f3a5f", "#c08a5e"],
+          xLabel: "bits per weight",
+          labelWidth: 132
+        });
+      }
+
+      function renderBudget() {
+        var run = currentRun();
+        var parts = BUDGET.map(function (item) {
+          return {
+            label: item.label,
+            value: run.bit_budget[item.key] || 0,
+            color: item.color
+          };
+        });
+        window.BatCharts.stacked(document.getElementById("chart-budget"), {
+          parts: parts
+        });
+        document.getElementById("budget-legend").innerHTML = parts
+          .filter(function (part) { return part.value > 0; })
+          .map(function (part) {
+            var share = (part.value / run.bit_budget.total) * 100;
+            return (
+              '<span><i style="background:' + part.color + '"></i>' +
+              esc(part.label) + " · " + share.toFixed(1) + "%</span>"
+            );
+          })
+          .join("");
+      }
+
+      function renderLengths() {
+        var run = currentRun();
+        var histogram = run.huffman.code_length_histogram || {};
+        var bins = Object.keys(histogram)
+          .map(Number)
+          .sort(function (a, b) { return a - b; })
+          .map(function (length) {
+            return { label: length + " bit" + (length === 1 ? "" : "s"), count: histogram[length] };
+          });
+        window.BatCharts.histogram(document.getElementById("chart-lengths"), {
+          bins: bins,
+          xLabel: "Huffman code length",
+          yLabel: "symbols",
+          color: tone(run)
+        });
+      }
+
+      function renderChecks() {
+        var run = currentRun();
+        var host = document.getElementById("checks");
+        host.innerHTML = Object.keys(CHECK_LABELS)
+          .map(function (key) {
+            var passed = run.checks[key];
+            var detail = "";
+            if (key === "analytic_error_matches" && run.analytic_relative_gap !== null) {
+              detail = "gap " + run.analytic_relative_gap.toExponential(1);
+            }
+            if (key === "raw_tensors_exact") {
+              var raw = run.layers.filter(function (layer) { return layer.kind === "raw"; });
+              detail = raw.length + " tensors";
+            }
+            return (
+              '<li><span class="mark ' + (passed ? "pass" : "fail") + '">' +
+              (passed ? "✓" : "✗") + "</span><span>" + esc(CHECK_LABELS[key]) +
+              '</span><span class="detail">' + esc(detail) + "</span></li>"
+            );
+          })
+          .join("");
+      }
+
+      function renderRunTable() {
+        var rows = runsFor(state.model);
+        var header =
+          "<thead><tr><th>Configuration</th><th>Archive</th><th>Ratio</th>" +
+          "<th>Bits/w</th><th>Cosine</th><th>RMSE</th><th>Huffman</th>" +
+          "<th>Sparsity</th></tr></thead>";
+        var body = rows
+          .map(function (run, index) {
+            return (
+              '<tr data-index="' + index + '"' +
+              (index === state.index ? ' class="selected"' : "") + ">" +
+              "<td>" + esc(run.label) + "</td>" +
+              "<td>" + bytes(run.archive_bytes) + "</td>" +
+              "<td>" + run.ratio.toFixed(2) + "×</td>" +
+              "<td>" + run.bits_per_weight.toFixed(2) + "</td>" +
+              "<td>" + run.cosine.toFixed(4) + "</td>" +
+              "<td>" + run.rmse.toFixed(5) + "</td>" +
+              "<td>" + run.huffman.overhead_over_entropy_percent.toFixed(1) + "%</td>" +
+              "<td>" + pct(run.sparsity) + "</td>" +
+              "</tr>"
+            );
+          })
+          .join("");
+        var table = document.getElementById("run-table");
+        table.innerHTML = header + "<tbody>" + body + "</tbody>";
+        Array.prototype.forEach.call(table.querySelectorAll("tbody tr"), function (row) {
+          row.addEventListener("click", function () {
+            state.index = Number(row.getAttribute("data-index"));
+            renderAll();
+          });
+        });
+      }
+
+      function renderLayerTable() {
+        var run = currentRun();
+        document.getElementById("layer-title").textContent =
+          run.label + " · " + run.total_params.toLocaleString() + " parameters";
+        var header =
+          "<thead><tr><th>Tensor</th><th>Kind</th><th>Params</th><th>Bits/w</th>" +
+          "<th>Sparsity</th><th>Cosine</th><th>RMSE</th><th>Exact</th></tr></thead>";
+        var body = run.layers
+          .map(function (layer) {
+            return (
+              "<tr>" +
+              "<td>" + esc(layer.name) + "</td>" +
+              "<td>" + esc(layer.kind) + "</td>" +
+              "<td>" + layer.numel.toLocaleString() + "</td>" +
+              "<td>" + (layer.kind === "raw" ? "—" : layer.bits_per_weight.toFixed(2)) + "</td>" +
+              "<td>" + (layer.kind === "ternary" ? pct(layer.sparsity) : "—") + "</td>" +
+              "<td>" + layer.cosine.toFixed(4) + "</td>" +
+              "<td>" + layer.rmse.toFixed(5) + "</td>" +
+              "<td>" + (layer.exact ? "yes" : "no") + "</td>" +
+              "</tr>"
+            );
+          })
+          .join("");
+        document.getElementById("layer-table").innerHTML =
+          header + "<tbody>" + body + "</tbody>";
+      }
+
+      function renderAll() {
+        renderModelToggle();
+        renderHero();
+        renderRunSelect();
+        renderFacts();
+        renderScatter();
+        renderHuffman();
+        renderBudget();
+        renderLengths();
+        renderChecks();
+        renderRunTable();
+        renderLayerTable();
+      }
+
+      renderAll();
+      window.addEventListener("resize", function () {
+        // SVG charts scale with CSS, so a resize only needs a redraw of nothing;
+        // kept as a no-op hook for future width-dependent layouts.
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -707,8 +707,36 @@ class ModelCompressor:
             right = torch.cat(reconstructions)
             denominator = float(left.norm() * right.norm())
             metrics["cosine_similarity"] = (
-                float((left * right).sum().item()) / denominator if denominator else 0.0
+                float((left * right).sum().item()) / denominator
+                if denominator
+                else (1.0 if torch.equal(left, right) else 0.0)
             )
+
+        # Fidelity over the tensors that were actually quantised. Exactly-stored
+        # biases and normalisation parameters have large magnitudes relative to
+        # most weight matrices, so including them inflates the headline cosine
+        # and dilutes the RMSE.
+        layers = artifact.get("layers", {})
+        encoded = [
+            name
+            for name in reference
+            if layers.get(name, {}).get("kind") not in (None, "raw")
+            and name not in shape_mismatch
+        ]
+        metrics["encoded_numel"] = 0
+        metrics["cosine_similarity_encoded"] = 1.0
+        metrics["rmse_encoded"] = 0.0
+        if encoded:
+            left = torch.cat([reference[n].float().reshape(-1) for n in encoded])
+            right = torch.cat([rebuilt[n].float().reshape(-1) for n in encoded])
+            denominator = float(left.norm() * right.norm())
+            metrics["cosine_similarity_encoded"] = (
+                float((left * right).sum().item()) / denominator
+                if denominator
+                else (1.0 if torch.equal(left, right) else 0.0)
+            )
+            metrics["rmse_encoded"] = float((left - right).pow(2).mean().sqrt())
+            metrics["encoded_numel"] = int(left.numel())
         return metrics
 
     @classmethod

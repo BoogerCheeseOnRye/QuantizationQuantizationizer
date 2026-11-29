@@ -1,0 +1,851 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Bat: measured rate–distortion limits of combined weight compression</title>
+  <meta name="description" content="A measured analysis of ternary quantisation, structured pruning, k-means weight sharing and Huffman coding, including the rate floor that caps this pipeline.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <nav class="site-nav">
+    <a class="brand" href="index.html">The Bat <span>🦇</span></a>
+    <a href="paper.html" aria-current="page">Paper</a>
+    <a href="visualize.html">Measurements</a>
+    <a href="https://github.com/BoogerCheeseOnRye/QuantizationQuantizationizer">Source</a>
+  </nav>
+
+  <article class="paper">
+    <header class="paper-header">
+      <p class="classification">Preprint · not peer reviewed</p>
+      <h1>Measured Rate–Distortion Limits of Combined Ternary Quantisation, Structured Pruning, Weight Sharing and Huffman Coding</h1>
+      <p class="authors">BoogerCheeseOnRye</p>
+      <p class="affiliation">Independent · <span class="repo">QuantizationQuantizationizer</span></p>
+      <p class="date">29 November 2026</p>
+    </header>
+
+    <section class="abstract">
+      <h2>Abstract</h2>
+      <p>
+        We describe The Bat, an open reference implementation of a four-stage weight
+        compression pipeline: block-structured pruning, ternary quantisation with one
+        scale per output channel, k-means weight sharing, and canonical Huffman coding
+        of the resulting symbols. Earlier drafts of this project reported compression
+        from arithmetic on estimates; this paper replaces those numbers with
+        measurements taken from serialised archives that are decoded again and
+        checked. Across 30 archives on two models the codec is deterministic, save and
+        load are bit-exact, keys, shapes and dtypes are preserved, verbatim tensors are
+        reproduced exactly, and an analytic error model reproduces the decoded error
+        with zero relative gap. On a 526,080-parameter MLP we measure 25.33× at cosine
+        0.866, 17.11× at 0.933, and 5.18–14.65× for k-means sharing at 0.968–0.9999.
+        We then show why the pipeline cannot reach the 50–200× range that motivated
+        the project: assigning one Huffman code to every weight, including zeros, costs
+        at least one bit per weight, so the ratio is bounded by roughly
+        <span class="math">32/(1+ρ)</span> ≈ 26× at the measured overhead
+        <span class="math">ρ</span>. Reaching 100× under an ideal sparse-index code
+        requires at least 95% sparsity, a regime in which we measure cosine 0.512
+        before any retraining.
+      </p>
+    </section>
+
+    <h2>1. Introduction</h2>
+    <p>
+      Weight compression is usually presented through aggregate ratios: a model of
+      size <span class="math"><i>N</i></span> becomes a file of size
+      <span class="math"><i>N</i>/<i>r</i></span>, with <span class="math"><i>r</i></span>
+      quoted to one or two significant figures. Such claims are easy to state and
+      hard to audit, because the ratio depends on what is counted: parameter bits or
+      file bytes, weights or the whole state dict, a measurement or an extrapolation
+      from per-layer estimates.
+    </p>
+    <p>
+      This repository began as a design sketch that combined four well-known
+      techniques — pruning, ternary quantisation, weight sharing and Huffman coding —
+      and asserted 50–200× compression with a 14B-parameter model fitting in ~100 MB.
+      The sketch contained no serialisation, no decoder and no tests; several of its
+      code paths could not run. This paper documents what happened when the pipeline
+      was implemented end to end and measured honestly. The short version is that the
+      implementation works, the codec is verifiable, and the headline claim is false
+      by a factor of two to eight.
+    </p>
+    <p>Our contributions are:</p>
+    <ol>
+      <li>
+        An auditable archive format and a five-check verification protocol that
+        separates <em>codec integrity</em> (bit-exact, testable) from
+        <em>quantisation fidelity</em> (lossy, reported as a metric).
+      </li>
+      <li>
+        A least-squares analysis of the ternary scale (Proposition 1), showing that the
+        mean-magnitude heuristic used in the implementation is exactly optimal when no
+        weights are zeroed (Corollary 1), together with closed-form error and cosine
+        predictions for uniformly initialised layers (Corollary 2) that match
+        measurement to three decimal places.
+      </li>
+      <li>
+        A measured rate–distortion survey over 30 configurations, including entropy
+        coding efficiency against the Shannon bound and a bit-level budget of the
+        archive.
+      </li>
+      <li>
+        A rate-floor argument that explains the gap to the original claim, with a
+        table of the sparsity that 50× and 100× would require under an ideal sparse
+        code.
+      </li>
+      <li>
+        Open code, generated data and a static site that renders the measurements;
+        every table in this paper can be regenerated with one command
+        (Appendix C).
+      </li>
+    </ol>
+    <p>
+      <strong>Scope.</strong> Both models studied here are synthetic: one is randomly
+      initialised, the other is distilled from a random teacher on synthetic inputs.
+      They are weight-statistics stand-ins, not benchmark tasks. We report weight-space
+      fidelity (cosine similarity and RMSE) and make no claim about downstream
+      accuracy, perplexity or top-1 error.
+    </p>
+
+    <h2>2. Background and related work</h2>
+    <p>
+      <em>Pruning.</em> Removing weights or structures reduces both storage and
+      arithmetic. Unstructured magnitude pruning with retraining was popularised by
+      Han et al. [1], and the lottery-ticket line of work [10] shows that sparse
+      subnetworks can be trained from scratch. Structured pruning removes whole
+      channels or blocks, which is friendlier to hardware but coarser: every removed
+      unit takes all of its weights with it. We use block-structured pruning by
+      output-channel saliency and never remove the last block of a layer.
+    </p>
+    <p>
+      <em>Low-bit quantisation.</em> Binary networks constrain weights to ±1 [3];
+      ternary networks use {−1, 0, +1} with a threshold and a scaling factor [4], and
+      trained ternary quantisation learns asymmetric scales [5]. Integer-only
+      inference with quantisation-aware training is standard in deployment [6], and
+      post-training methods such as GPTQ push to 3–4 bits with error compensation
+      [9]. All of these differ from our setting in one important respect: they
+      <em>retrain</em>. Our pipeline is post-hoc; it never updates weights after
+      quantisation, so the fidelity measured here is a lower bound on what the same
+      bit-width can achieve with fine-tuning.
+    </p>
+    <p>
+      <em>Weight sharing and entropy coding.</em> Deep Compression [2] combines
+      pruning, trained quantisation, k-means codebooks and Huffman coding, and reports
+      35–49× on AlexNet and VGG-16 without accuracy loss. Product quantisation [7] and
+      its neural-network variants [8] generalise codebooks to sub-vectors. The
+      structural difference that matters for our analysis is what gets entropy-coded:
+      Deep Compression stores a sparsity pattern plus codebook indices for the
+      surviving weights, whereas The Bat stores one Huffman symbol for <em>every</em>
+      weight. That choice sets the rate floor derived in Section 6.
+    </p>
+    <p>
+      <em>Entropy coding.</em> Huffman's algorithm [11] produces optimal prefix codes
+      for a known symbol distribution, with average length
+      <span class="math"><i>L</i></span> satisfying
+      <span class="math"><i>nH</i>(<i>X</i>) ≤ <i>L</i> &lt; <i>n</i>(<i>H</i>(<i>X</i>)+1)</span>
+      [13]. Lloyd's algorithm [12] gives the least-squares codebook for a fixed number
+      of centroids, which is what our weight-sharing stage uses.
+    </p>
+
+    <h2>3. Method</h2>
+    <h3>3.1 Pipeline</h3>
+    <p>
+      Let <span class="math"><i>W</i> ∈ ℝ<sup><i>m</i>×<i>n</i></sup></span> be a weight
+      matrix whose rows are output channels, and let
+      <span class="math"><i>N</i> = <i>mn</i></span>. The pipeline is: (i) optional
+      block pruning; (ii) ternary quantisation with per-channel scales, or k-means
+      weight sharing; (iii) Huffman coding of the resulting symbols; (iv) serialisation
+      with the scales, codebooks and code lengths needed to invert the process.
+      Tensors that are one-dimensional or smaller than 64 elements — biases,
+      LayerNorm parameters — are stored verbatim.
+    </p>
+
+    <h3>3.2 Ternary quantisation</h3>
+    <p>
+      For output channel <span class="math"><i>i</i></span>, the scale is the mean
+      absolute value
+    </p>
+    <div class="eq">
+      <span class="body math"><i>s<sub>i</sub></i> = (1/<i>n</i>) Σ<sub><i>j</i></sub> |<i>w<sub>ij</sub></i>|</span>
+      <span class="num">(1)</span>
+    </div>
+    <p>
+      clamped away from zero. Writing
+      <span class="math"><i>n<sub>ij</sub></i> = <i>w<sub>ij</sub></i>/<i>s<sub>i</sub></i></span>
+      for the normalised weight and
+      <span class="math">τ ∈ [0,1)</span> for the zero cut-off, the codes are
+    </p>
+    <div class="eq">
+      <span class="body math"><i>q<sub>ij</sub></i> = sign(<i>w<sub>ij</sub></i>) · <b>1</b>[ |<i>n<sub>ij</sub></i>| ≥ τ · max<sub><i>kl</i></sub> |<i>n<sub>kl</sub></i>| ]</span>
+      <span class="num">(2)</span>
+    </div>
+    <p>
+      and the reconstruction is
+      <span class="math">ŵ<sub><i>ij</i></sub> = <i>s<sub>i</sub> q<sub>ij</sub></i></span>.
+      The cut-off is relative to the largest normalised magnitude in the layer, so it
+      is scale-free. Note that it is <em>global</em> to the layer rather than
+      per-channel: a channel whose weights are all small can lose none of them, while
+      a channel with one large weight can lose most.
+    </p>
+
+    <div class="theorem">
+      <p>
+        <span class="label">Proposition 1 (least-squares scale).</span>
+        Fix the codes <span class="math"><i>q</i></span>. The reconstruction error
+        <span class="math"><i>J</i>(<i>s</i>) = Σ<sub><i>ij</i></sub> (<i>w<sub>ij</sub></i> − <i>s<sub>i</sub> q<sub>ij</sub></i>)<sup>2</sup></span>
+        is minimised per channel by
+      </p>
+      <div class="eq">
+        <span class="body math"><i>s<sub>i</sub></i><sup>*</sup> = (Σ<sub><i>j</i></sub> <i>q<sub>ij</sub> w<sub>ij</sub></i>) / (Σ<sub><i>j</i></sub> <i>q<sub>ij</sub></i><sup>2</sup>)</span>
+        <span class="num">(3)</span>
+      </div>
+      <p>
+        whenever the denominator is positive; the minimum value is
+        <span class="math"><i>J<sub>i</sub></i>(<i>s<sub>i</sub></i><sup>*</sup>) = Σ<sub><i>j</i></sub> <i>w<sub>ij</sub></i><sup>2</sup> − (Σ<sub><i>j</i></sub> <i>q<sub>ij</sub> w<sub>ij</sub></i>)<sup>2</sup> / Σ<sub><i>j</i></sub> <i>q<sub>ij</sub></i><sup>2</sup></span>.
+      </p>
+    </div>
+
+    <div class="theorem">
+      <p>
+        <span class="label">Corollary 1.</span>
+        If <span class="math">τ = 0</span> and no weight is exactly zero, then
+        <span class="math"><i>q<sub>ij</sub></i> = sign(<i>w<sub>ij</sub></i>)</span>,
+        so <span class="math">Σ<sub><i>j</i></sub> <i>q<sub>ij</sub> w<sub>ij</sub></i> = Σ<sub><i>j</i></sub> |<i>w<sub>ij</sub></i>|</span>
+        and <span class="math">Σ<sub><i>j</i></sub> <i>q<sub>ij</sub></i><sup>2</sup> = <i>n</i></span>.
+        The mean-magnitude scale (1) is therefore exactly the least-squares optimum.
+        With <span class="math">τ &gt; 0</span> or after block pruning the support is a
+        strict subset and the two differ; Table 5 measures the gap.
+      </p>
+    </div>
+
+    <div class="theorem">
+      <p>
+        <span class="label">Corollary 2 (closed-form fidelity at τ = 0).</span>
+        Under the conditions of Corollary 1, the per-element mean squared error is
+        <span class="math">E[<i>w</i><sup>2</sup>] − E[|<i>w</i>|]<sup>2</sup></span>
+        and the per-channel cosine similarity is
+        <span class="math">E[|<i>w</i>|] / √E[<i>w</i><sup>2</sup>]</span>. For weights
+        drawn uniformly from <span class="math">[−<i>a</i>,<i>a</i>]</span> this gives
+        RMSE <span class="math">= <i>a</i>/(2√3) = σ/2</span> and cosine
+        <span class="math">√3/2 ≈ 0.8660</span>.
+      </p>
+    </div>
+
+    <h3>3.3 Structured pruning</h3>
+    <p>
+      Output channels are partitioned into blocks of
+      <span class="math"><i>b</i> = 8</span>. The saliency of block
+      <span class="math"><i>B</i></span> is its Frobenius norm
+      <span class="math">‖<i>W<sub>B</sub></i>‖<sub>2</sub></span>; blocks below the
+      <span class="math">(1−<i>ρ</i>)</span> quantile are set to zero as a unit, where
+      <span class="math"><i>ρ</i></span> is the prune ratio. At least one block
+      survives, and a trailing partial block is treated as a block. Pruning error is
+      additive in block energy: the squared error contributed is
+      <span class="math">Σ<sub><i>B</i> pruned</sub> ‖<i>W<sub>B</sub></i>‖<sub>2</sub><sup>2</sup></span>.
+      Because pruned channels become ternary zeros, they are cheap for the entropy
+      coder, but they are expensive for fidelity — Table 1 shows the trade.
+    </p>
+
+    <h3>3.4 Weight sharing</h3>
+    <p>
+      As an alternative to ternary codes, each layer can be described by a codebook
+      <span class="math"><i>C</i> = {<i>c</i><sub>1</sub>,…,<i>c<sub>K</sub></i>}</span>
+      and indices. Centroids are initialised at quantiles of the weight distribution,
+      refined by Lloyd iterations on a bounded sample (at most 65,536 weights), and
+      every weight is then assigned to its nearest centroid in chunks so that memory
+      stays bounded. Centroids are signed, so negative weights are representable; an
+      early implementation clustered magnitudes instead and lost the sign entirely.
+      For a uniform index distribution the rate is <span class="math">⌈log<sub>2</sub> <i>K</i>⌉</span>
+      bits per weight before entropy coding, and Huffman can only do better when the
+      indices are skewed.
+    </p>
+
+    <h3>3.5 Entropy coding</h3>
+    <p>
+      The symbol stream is coded with a canonical Huffman code built from observed
+      frequencies. Only the code <em>lengths</em> are stored (one byte per alphabet
+      symbol), so decoding needs no tree. Symbols are packed big-endian with an exact
+      bit count, and decoding uses a lookup table indexed by the next
+      <span class="math">ℓ<sub>max</sub></span> bits. Code lengths are capped at 16;
+      if a distribution is so skewed that the tree would exceed the cap, the
+      frequencies are square-rooted — which flattens the distribution — and the code is
+      rebuilt, with a fixed-width code as a final fallback. For a symbol stream of
+      length <span class="math"><i>n</i></span> the achieved length obeys
+    </p>
+    <div class="eq">
+      <span class="body math"><i>n H</i>(<i>X</i>) ≤ <i>L</i> &lt; <i>n</i> (<i>H</i>(<i>X</i>) + 1)</span>
+      <span class="num">(4)</span>
+    </div>
+    <p>
+      For a ternary alphabet with zero probability
+      <span class="math"><i>p</i><sub>0</sub></span> and symmetric non-zero
+      probabilities <span class="math">(1−<i>p</i><sub>0</sub>)/2</span>, the entropy is
+    </p>
+    <div class="eq">
+      <span class="body math"><i>H</i>(<i>p</i><sub>0</sub>) = <i>h</i>(<i>p</i><sub>0</sub>) + (1 − <i>p</i><sub>0</sub>)</span>
+      <span class="num">(5)</span>
+    </div>
+    <p>
+      where <span class="math"><i>h</i></span> is the binary entropy function in bits.
+      Equation (5) already shows the tension at the heart of ternary compression:
+      <span class="math"><i>H</i>(0) = 1</span> exactly, rises to a maximum near
+      <span class="math"><i>p</i><sub>0</sub> ≈ 0.2</span>, and only falls below one
+      bit once <span class="math"><i>p</i><sub>0</sub></span> is large. Adding a zero
+      symbol to a binary ±1 code <em>costs</em> rate before it saves any.
+    </p>
+
+    <h3>3.6 Archive format and rate model</h3>
+    <p>
+      An archive is a versioned dictionary containing, per tensor, either a verbatim
+      tensor or an encoded layer with its codes, scales (or codebook), Huffman code
+      lengths and bit count. For a model with encoded layers
+      <span class="math">ℒ</span>, code lengths
+      <span class="math"><i>L<sub>l</sub></i></span>, <span class="math"><i>C<sub>l</sub></i></span>
+      channels, alphabets of size <span class="math"><i>A<sub>l</sub></i></span>,
+      codebook sizes <span class="math"><i>K<sub>l</sub></i></span> and
+      <span class="math"><i>R</i><sub>raw</sub></span> bits of verbatim tensors, the
+      archive rate is
+    </p>
+    <div class="eq">
+      <span class="body math"><i>R</i> = ( Σ<sub><i>l</i>∈ℒ</sub> <i>L<sub>l</sub></i> + 32 Σ<sub><i>l</i></sub> <i>C<sub>l</sub></i> + 8 Σ<sub><i>l</i></sub> |<i>A<sub>l</sub></i>| + 32 Σ<sub><i>l</i></sub> <i>K<sub>l</sub></i> + <i>R</i><sub>raw</sub> + <i>R</i><sub>container</sub> ) / <i>N</i></span>
+      <span class="num">(6)</span>
+    </div>
+    <p>
+      bits per parameter, where <span class="math"><i>R</i><sub>container</sub></span>
+      is serialisation overhead (PyTorch's zip container, tensor names, shapes,
+      metadata) and <span class="math"><i>N</i></span> counts every parameter in the
+      state dict, including the verbatim ones. <span class="math">32/<i>R</i></span> is
+      the compression ratio. Section 5.7 measures every term.
+    </p>
+
+    <h3>3.7 Verification protocol</h3>
+    <p>
+      Five checks are run on every archive:
+    </p>
+    <ol>
+      <li>
+        <em>Determinism.</em> Compressing the same weights twice produces archives of
+        identical size that decode to identical tensors. This rules out hidden
+        nondeterminism in k-means sampling or Huffman tie-breaking.
+      </li>
+      <li>
+        <em>Structure.</em> The decoded state dict has the same keys, shapes and dtypes
+        as the original.
+      </li>
+      <li>
+        <em>Save/load bit-exactness.</em> The archive is written to a real file,
+        reloaded with <code>weights_only=True</code>, and decoded; the result must be
+        bitwise identical to the in-memory decode. This checks the serialisation, not
+        just the coder.
+      </li>
+      <li>
+        <em>Verbatim tensors.</em> Tensors stored raw must be reproduced exactly.
+      </li>
+      <li>
+        <em>Analytic error.</em> For ternary layers, the squared error predicted from
+        the codes and scales, <span class="math">Σ(<i>w</i> − <i>sq</i>)<sup>2</sup></span>,
+        is compared with the error measured after decoding. Any mismatch would mean
+        the bitstream, the scale handling or the dtype conversion is wrong.
+      </li>
+    </ol>
+    <p>
+      Checks 1–4 test the codec and are pass/fail. Check 5 tests the implementation
+      against the theory. Quantisation fidelity is <em>not</em> a pass/fail property:
+      it is the lossy part, and it is reported as a metric.
+    </p>
+
+    <h2>4. Implementation and cost</h2>
+    <p>
+      The implementation is ~1,500 lines of Python and PyTorch: a quantiser and
+      pruner, a k-means codebook generator, a canonical Huffman coder, the archive
+      model, and a Click CLI with <code>compress</code>, <code>decompress</code>,
+      <code>analyze</code>, <code>estimate</code> and <code>verify</code>. Encoding is
+      vectorised: the bitstream is assembled by iterating over code lengths rather than
+      symbols, and each layer's symbols are packed with NumPy. Decoding uses a
+      <span class="math">2<sup>ℓ<sub>max</sub></sup></span> lookup table but walks the
+      symbol stream in Python, which is the throughput bottleneck. On the
+      526,080-parameter model encoding takes 17–207 ms and decoding 160–253 ms
+      (2.1–3.3 million weights per second) on one CPU core; the k-means configurations
+      are the slowest to encode because assignment is chunked over 526k weights.
+    </p>
+    <p>
+      The test suite (<code>pytest tests/</code>) covers the ternary alphabet,
+      per-channel scales, threshold monotonicity, degenerate tensors (all-zero, tiny,
+      fewer channels than a prune block), block-pruning boundaries and the
+      never-prune-everything guarantee, k-means sign preservation and error
+      monotonicity, Huffman round trips (skewed, single-symbol, padded, 16-symbol),
+      Kraft equality, truncation and out-of-alphabet errors, full archive round trips
+      in both modes, measured report sizes, and every CLI command.
+    </p>
+
+    <h2>5. Experiments</h2>
+    <h3>5.1 Setup</h3>
+    <p>
+      Two models are used. <em>M<sub>rand</sub></em> is a 256-512-512-256 MLP with
+      LayerNorm, default PyTorch initialisation, 526,080 parameters (2,104,320 bytes
+      FP32). Its weights are close to uniform, which is close to worst case for an
+      entropy coder: the ternary symbol distribution is only mildly skewed.
+      <em>M<sub>train</sub></em> is a 16-256-256-16 MLP trained for 600 Adam steps to
+      imitate a random teacher on 256 synthetic inputs, 74,256 parameters (297,024
+      bytes); its weights have the heavier tails and near-duplicates typical of trained
+      networks. All measurements are on CPU with PyTorch 2.15.0 and NumPy 2.5.5.
+    </p>
+    <p>
+      Metrics are computed over <em>encoded</em> tensors only. Including exactly-stored
+      biases and LayerNorm parameters inflates cosine similarity, because those
+      parameters have much larger magnitudes than the weight matrices they accompany
+      (LayerNorm weights are ≈1 while the random MLP's linear weights are ≈0.06), and
+      it dilutes RMSE. The dashboard reports both; the tables below use the encoded
+      figure. Fifteen configurations are run per model: seven thresholds, three prune
+      ratios and five codebook sizes.
+    </p>
+
+    <h3>5.2 Main results</h3>
+    <table>
+      <caption>
+        <strong>Table 1.</strong> M<sub>rand</sub>, 526,080 parameters, 2,104,320 bytes
+        FP32. Fidelity is over encoded weights; sparsity is the fraction of encoded
+        weights that are exactly zero.
+      </caption>
+      <thead>
+        <tr><th>Configuration</th><th>Archive</th><th>Ratio</th><th>Bits/weight</th><th>Cosine</th><th>RMSE</th><th>Sparsity</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>ternary, τ = 0</td><td>83,065 B</td><td>25.33×</td><td>1.26</td><td>0.8663</td><td>0.01425</td><td>0.0%</td></tr>
+        <tr><td>ternary, τ = 0.05</td><td>117,561 B</td><td>17.90×</td><td>1.79</td><td>0.8885</td><td>0.01315</td><td>5.5%</td></tr>
+        <tr><td>ternary, τ = 0.1</td><td>119,353 B</td><td>17.63×</td><td>1.81</td><td>0.9068</td><td>0.01229</td><td>10.8%</td></tr>
+        <tr class="highlight"><td>ternary, τ = 0.2</td><td>123,001 B</td><td>17.11×</td><td>1.87</td><td>0.9328</td><td>0.01132</td><td>21.7%</td></tr>
+        <tr><td>ternary, τ = 0.3</td><td>126,393 B</td><td>16.65×</td><td>1.92</td><td>0.9426</td><td>0.01160</td><td>32.6%</td></tr>
+        <tr><td>ternary, τ = 0.5</td><td>113,017 B</td><td>18.62×</td><td>1.72</td><td>0.9012</td><td>0.01533</td><td>54.3%</td></tr>
+        <tr><td>ternary, τ = 0.7</td><td>98,617 B</td><td>21.34×</td><td>1.50</td><td>0.7369</td><td>0.02133</td><td>76.3%</td></tr>
+        <tr><td>ternary, τ = 0.1, prune 25%</td><td>126,585 B</td><td>16.62×</td><td>1.92</td><td>0.7880</td><td>0.01769</td><td>33.0%</td></tr>
+        <tr><td>ternary, τ = 0.1, prune 50%</td><td>112,313 B</td><td>18.74×</td><td>1.71</td><td>0.6458</td><td>0.02185</td><td>55.3%</td></tr>
+        <tr><td>ternary, τ = 0.1, prune 75%</td><td>97,785 B</td><td>21.52×</td><td>1.49</td><td>0.4581</td><td>0.02538</td><td>77.6%</td></tr>
+        <tr><td>codebook, K = 4</td><td>143,673 B</td><td>14.65×</td><td>2.18</td><td>0.9682</td><td>0.00714</td><td>—</td></tr>
+        <tr><td>codebook, K = 8</td><td>209,209 B</td><td>10.06×</td><td>3.18</td><td>0.9921</td><td>0.00357</td><td>—</td></tr>
+        <tr><td>codebook, K = 16</td><td>274,745 B</td><td>7.66×</td><td>4.18</td><td>0.9980</td><td>0.00178</td><td>—</td></tr>
+        <tr><td>codebook, K = 32</td><td>340,473 B</td><td>6.18×</td><td>5.18</td><td>0.9995</td><td>0.00089</td><td>—</td></tr>
+        <tr><td>codebook, K = 64</td><td>406,457 B</td><td>5.18×</td><td>6.18</td><td>0.9999</td><td>0.00045</td><td>—</td></tr>
+      </tbody>
+    </table>
+
+    <table>
+      <caption>
+        <strong>Table 2.</strong> M<sub>train</sub>, 74,256 parameters, 297,024 bytes
+        FP32. Container overhead is a much larger share here (Section 5.7).
+      </caption>
+      <thead>
+        <tr><th>Configuration</th><th>Archive</th><th>Ratio</th><th>Bits/weight</th><th>Cosine</th><th>RMSE</th><th>Sparsity</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>ternary, τ = 0</td><td>18,047 B</td><td>16.46×</td><td>1.94</td><td>0.8469</td><td>0.02757</td><td>0.0%</td></tr>
+        <tr><td>ternary, τ = 0.1</td><td>23,487 B</td><td>12.65×</td><td>2.53</td><td>0.9106</td><td>0.02295</td><td>25.6%</td></tr>
+        <tr class="highlight"><td>ternary, τ = 0.2</td><td>22,591 B</td><td>13.15×</td><td>2.43</td><td>0.9141</td><td>0.02533</td><td>50.6%</td></tr>
+        <tr><td>ternary, τ = 0.5</td><td>18,367 B</td><td>16.17×</td><td>1.98</td><td>0.5123</td><td>0.04640</td><td>96.3%</td></tr>
+        <tr><td>ternary, τ = 0.7</td><td>18,175 B</td><td>16.34×</td><td>1.96</td><td>0.1841</td><td>0.05129</td><td>99.8%</td></tr>
+        <tr><td>ternary, τ = 0.1, prune 75%</td><td>19,903 B</td><td>14.92×</td><td>2.14</td><td>0.4754</td><td>0.04579</td><td>80.0%</td></tr>
+        <tr><td>codebook, K = 4</td><td>25,279 B</td><td>11.75×</td><td>2.72</td><td>0.9570</td><td>0.01504</td><td>—</td></tr>
+        <tr><td>codebook, K = 16</td><td>43,391 B</td><td>6.85×</td><td>4.67</td><td>0.9963</td><td>0.00445</td><td>—</td></tr>
+        <tr><td>codebook, K = 64</td><td>62,591 B</td><td>4.75×</td><td>6.74</td><td>0.9996</td><td>0.00156</td><td>—</td></tr>
+      </tbody>
+    </table>
+
+    <figure>
+      <div class="chart" id="figure-rd" style="background:#fff; border:1px solid var(--line); border-radius:10px; padding:0.5rem;"></div>
+      <figcaption>
+        <strong>Figure 1.</strong> Rate–distortion for M<sub>rand</sub>, one point per
+        configuration. The upper-right frontier belongs to k-means sharing; no
+        configuration exceeds 25.33×, and the ones that approach it are at
+        cosine ≤ 0.87.
+      </figcaption>
+    </figure>
+
+    <h3>5.3 The zero cut-off is not monotone in rate</h3>
+    <p>
+      Table 1 shows the rate rising from 1.26 to 1.92 bits/weight as τ goes from 0 to
+      0.3, then falling back to 1.50 at τ = 0.7. This is Equation (5) in action. At
+      τ = 0 the alphabet is effectively binary, the Huffman code assigns exactly one
+      bit to every weight, and the payload is 524,288 bits for 524,288 weights — 1.000
+      bit/weight to the bit. Introducing a third symbol with probability 0.108 raises
+      the entropy to 1.386 bits, and Huffman needs 1.552 bits/weight after its own
+      12% overhead. Only when the zero symbol dominates (τ ≥ 0.5) does the three-symbol
+      code beat the binary baseline.
+    </p>
+    <p>
+      Fidelity behaves differently: it <em>improves</em> initially. Cosine rises from
+      0.866 at τ = 0 to 0.943 at τ = 0.3 on M<sub>rand</sub>. Zeroing the smallest
+      normalised weights removes the elements whose ternary representation is worst —
+      a weight of 0.02·s<sub>i</sub> would otherwise be reconstructed as a full
+      s<sub>i</sub>. The optimum of the trade-off on this model is τ ∈ [0.2, 0.3]:
+      17.11× at cosine 0.9328, or 16.65× at 0.9426.
+    </p>
+
+    <h3>5.4 Pruning is a poor trade in this regime</h3>
+    <p>
+      Block pruning at a fixed τ = 0.1 increases the ratio from 17.63× to 21.52× as
+      the prune ratio goes to 75%, but cosine falls from 0.907 to 0.458. Block pruning
+      removes entire output channels, so the surviving channels cannot compensate for
+      the removed directions; this is a much more aggressive distortion than
+      thresholding individual weights. The ratio gain comes mostly from the sparsity:
+      pruned blocks are free for the entropy coder. Without retraining, the fidelity
+      cost is not recoverable, which is why the default prune ratio is 0.
+    </p>
+
+    <h3>5.5 Weight sharing is the fidelity option</h3>
+    <p>
+      k-means codebooks are the only configuration that combines a meaningful ratio
+      with near-lossless fidelity: K = 16 gives 7.66× at cosine 0.9980, and K = 64
+      gives 5.18× at 0.9999 on M<sub>rand</sub>; on M<sub>train</sub>, 6.85× at 0.9963
+      and 4.75× at 0.9996. The rate is close to the predicted
+      ⌈log₂K⌉ bits/weight plus overhead: K = 16 costs 4.18 bits/weight total, of which
+      4.00 are payload. The Huffman coder barely helps here because codebook indices
+      are close to uniform — its measured overhead over entropy is 0.00% for K = 16
+      and 0.01% for K = 64.
+    </p>
+
+    <h3>5.6 Entropy coding efficiency</h3>
+    <table>
+      <caption>
+        <strong>Table 3.</strong> Huffman efficiency on M<sub>rand</sub>, with the
+        analytic ternary entropy from Equation (5) and the measured overhead of the
+        code over <span class="math">H(X)</span>. Achieved rate is
+        <span class="math">H(X)·(1 + overhead)</span> by construction; archive-level
+        bits/weight including scales and container are in Table 1.
+      </caption>
+      <thead>
+        <tr><th>Configuration</th><th>p<sub>0</sub></th><th>H(X) bits</th><th>Huffman overhead</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>ternary, τ = 0</td><td>0.0%</td><td>1.000</td><td>0.00%</td></tr>
+        <tr><td>ternary, τ = 0.05</td><td>5.5%</td><td>1.252</td><td>21.93%</td></tr>
+        <tr><td>ternary, τ = 0.1</td><td>10.8%</td><td>1.386</td><td>11.99%</td></tr>
+        <tr><td>ternary, τ = 0.2</td><td>21.7%</td><td>1.538</td><td>4.57%</td></tr>
+        <tr><td>ternary, τ = 0.3</td><td>32.6%</td><td>1.585</td><td>4.83%</td></tr>
+        <tr><td>ternary, τ = 0.5</td><td>54.3%</td><td>1.452</td><td>0.40%</td></tr>
+        <tr><td>ternary, τ = 0.7</td><td>76.3%</td><td>1.027</td><td>20.46%</td></tr>
+        <tr><td>ternary, τ = 0.1, prune 50%</td><td>55.3%</td><td>1.439</td><td>0.57%</td></tr>
+        <tr><td>codebook, K = 16</td><td>—</td><td>4.000</td><td>0.00%</td></tr>
+        <tr><td>codebook, K = 64</td><td>—</td><td>6.000</td><td>0.01%</td></tr>
+        <tr><td>ternary, τ = 0.5 (M<sub>train</sub>)</td><td>96.3%</td><td>0.265</td><td>330.13%</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The overhead is largest exactly where the entropy is smallest in absolute terms:
+      when almost every weight is zero, the rare non-zero symbol still needs at least
+      one bit, so the <em>relative</em> overhead explodes (330% on M<sub>train</sub>
+      at τ = 0.5, where the entropy is 0.265 bits) even though the absolute rate stays
+      near 2 bits/weight. This is the first hint of the floor analysed in Section 6.
+    </p>
+
+    <h3>5.7 Where the bytes go</h3>
+    <table>
+      <caption><strong>Table 4.</strong> Bit budget of the archive at τ = 0.1, as a share of the measured file size.</caption>
+      <thead>
+        <tr><th>Component</th><th>M<sub>rand</sub></th><th>M<sub>train</sub></th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Huffman payload</td><td>85.3%</td><td>62.3%</td></tr>
+        <tr><td>Ternary scales</td><td>4.3%</td><td>9.0%</td></tr>
+        <tr><td>Code-length tables</td><td>&lt;0.1%</td><td>&lt;0.1%</td></tr>
+        <tr><td>Verbatim tensors</td><td>6.0%</td><td>9.0%</td></tr>
+        <tr><td>Container / metadata</td><td>4.4%</td><td>19.7%</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The payload dominates on the larger model,       as intended. On the smaller one,
+      serialisation overhead is nearly a fifth of the file: 74,256-parameter models do
+      not amortise names, shapes and zip headers. Any ratio quoted for a small model
+      should therefore be read together with its container share.
+    </p>
+
+    <h3>5.8 How far the scale is from optimal</h3>
+    <table>
+      <caption>
+        <strong>Table 5.</strong> Per-layer maximum improvement in RMSE from replacing
+        the stored mean-magnitude scale with the least-squares optimum (3) for the same
+        codes. At τ = 0 the two coincide, as Corollary 1 predicts.
+      </caption>
+      <thead>
+        <tr><th>Configuration</th><th>Max RMSE reduction</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>M<sub>rand</sub>, τ = 0</td><td>0.00%</td></tr>
+        <tr><td>M<sub>rand</sub>, τ = 0.1</td><td>2.37%</td></tr>
+        <tr><td>M<sub>rand</sub>, τ = 0.1, prune 50%</td><td>0.36%</td></tr>
+        <tr><td>M<sub>train</sub>, τ = 0.1</td><td>9.81%</td></tr>
+      </tbody>
+    </table>
+    <p>
+      With no zeroed weights the heuristic is exactly optimal; with pruning or a
+      threshold the support shrinks and the mean magnitude underestimates the optimal
+      scale, costing up to 9.8% RMSE on the trained model. This is free fidelity that
+      the current codec does not collect: the optimal scale could be computed and
+      stored at no rate cost, which is why it is listed as future work rather than as
+      a property of the measurements above.
+    </p>
+
+    <h3>5.9 Verification and agreement with theory</h3>
+    <table>
+      <caption><strong>Table 6.</strong> Verification results across all 30 archives (2 models × 15 configurations).</caption>
+      <thead>
+        <tr><th>Check</th><th>Result</th><th>Detail</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Deterministic re-encoding</td><td>30/30</td><td>identical archive size and decoded tensors</td></tr>
+        <tr><td>Structure preserved</td><td>30/30</td><td>keys, shapes, dtypes</td></tr>
+        <tr><td>Save → load → decode</td><td>30/30</td><td>bitwise identical to in-memory decode</td></tr>
+        <tr><td>Verbatim tensors</td><td>30/30</td><td>bitwise equal</td></tr>
+        <tr><td>Analytic error model</td><td>30/30</td><td>maximum relative gap 0 (ternary layers)</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The analytic checks are more than bookkeeping. For M<sub>rand</sub> at τ = 0, the
+      weights are uniform on [−a<sub>i</sub>, a<sub>i</sub>] with
+      a<sub>i</sub> = 1/√fan-in. Corollary 2 predicts a per-channel cosine of
+      √3/2 = 0.86603 and an aggregate RMSE of
+      √(Σ<sub>l</sub> n<sub>l</sub> a<sub>l</sub><sup>2</sup>/12 / Σ<sub>l</sub> n<sub>l</sub>)
+      = 0.014264. The measurements are <strong>0.8663</strong> and
+      <strong>0.01425</strong>. The theory predicts both to four significant figures.
+      Discrepancies appear only where the model departs from the assumptions: the
+      trained model's weights are not uniform, and the least-squares gap in Section 5.8
+      appears exactly when the support is no longer the full sign pattern.
+    </p>
+
+    <h2>6. The rate floor: why 50–200× is not reachable here</h2>
+    <p>
+      The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
+      measurements top out at 25.33× (1.26 bits/weight), and the reason is structural
+      rather than a matter of tuning.
+    </p>
+    <p>
+      <em>Every weight is a symbol.</em> In ternary mode the archive contains one
+      Huffman code per weight, and codebooks contain one index per weight. A prefix
+      code assigns at least one bit to every symbol, so the payload rate satisfies
+    </p>
+    <div class="eq">
+      <span class="body math"><i>R</i><sub>payload</sub> ≥ 1 bit/weight</span>
+      <span class="num">(7)</span>
+    </div>
+    <p>
+      and with scales, verbatim tensors and container, the measured total is
+      1.26 bits/weight. This is visible to the bit at τ = 0: 524,288 payload bits for
+      524,288 encoded weights. The bound <span class="math">32/<i>R</i></span> with
+      <span class="math"><i>R</i> ≥ 1 + <i>ρ</i></span> gives at most ~32× at zero
+      overhead and ~26× at the measured <span class="math"><i>ρ</i> ≈ 0.26</span>.
+      Equation (5) cannot rescue this: entropy below one bit requires the zero symbol
+      to dominate, but Huffman still charges at least one bit for each zero until the
+      zeros are collapsed into runs.
+    </p>
+    <p>
+      <em>What an ideal sparse code would need.</em> Suppose instead that the
+      sparsity pattern is coded at its entropy <span class="math"><i>h</i>(<i>p</i><sub>0</sub>)</span>
+      and only retained weights carry a sign bit — the structural choice made by
+      Deep Compression [2] and by sparse-index formats generally. Then the rate floor
+      is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
+    </p>
+    <table>
+      <caption><strong>Table 7.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <thead>
+        <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>0.0%</td><td>0.000</td><td>1.000</td><td>32.0×</td><td>0.8663 (τ = 0)</td></tr>
+        <tr><td>10.8%</td><td>0.494</td><td>1.386</td><td>23.1×</td><td>0.9068 (τ = 0.1)</td></tr>
+        <tr><td>32.6%</td><td>0.911</td><td>1.585</td><td>20.2×</td><td>0.9426 (τ = 0.3)</td></tr>
+        <tr><td>54.3%</td><td>0.995</td><td>1.452</td><td>22.0×</td><td>0.9012 (τ = 0.5)</td></tr>
+        <tr><td>76.3%</td><td>0.790</td><td>1.027</td><td>31.2×</td><td>0.7369 (τ = 0.7)</td></tr>
+        <tr><td>96.3%</td><td>0.228</td><td>0.265</td><td>120.6×</td><td>0.5123 (M<sub>train</sub>, τ = 0.5)</td></tr>
+        <tr><td>99.8%</td><td>0.021</td><td>0.023</td><td>1402.6×</td><td>0.1841 (M<sub>train</sub>, τ = 0.7)</td></tr>
+      </tbody>
+    </table>
+    <p>
+      50× requires at least 91% sparsity even with an ideal pattern code; 100× requires
+      at least 95%. In the measured regime where sparsity reaches 96.3%, cosine is
+      0.512 and RMSE is 0.046 — the model has lost roughly half its signal. The
+      original claim is therefore not wrong about arithmetic; it is wrong about what
+      the arithmetic leaves behind. Recovering a usable model at that sparsity requires
+      retraining, quantisation-aware training [6] or distillation [14], which changes
+      the problem from compression to joint compression-and-recovery.
+    </p>
+    <p>
+      This also explains the published numbers that inspired the project. Deep
+      Compression reports 35–49× on AlexNet and VGG-16 [2] by combining pruning,
+      trained quantisation, codebooks and Huffman coding <em>with retraining</em>, and
+      by entropy-coding a sparsity pattern rather than every weight. The gap between
+      our 25.33× and their 35–49× is consistent with those two differences, not with a
+      different entropy coder.
+    </p>
+
+    <h2>7. Limitations and threats to validity</h2>
+    <ul>
+      <li>
+        <strong>Synthetic models.</strong> Both models are stand-ins. A trained
+        ResNet or transformer has different weight statistics, and the absolute
+        numbers will differ; the rate-floor argument is structural and does not depend
+        on the model.
+      </li>
+      <li>
+        <strong>Weight-space metrics only.</strong> Cosine similarity and RMSE are
+        proxies. They can be high while downstream accuracy is poor, especially for
+        pruned layers whose removal changes the computation structurally. No
+        perplexity or accuracy is claimed.
+      </li>
+      <li>
+        <strong>No retraining.</strong> Every number is post-hoc compression. This is
+        deliberately the pessimistic case, but it is not how deployed low-bit models
+        are produced.
+      </li>
+      <li>
+        <strong>Decode speed.</strong> The Huffman decoder is a Python loop over
+        symbols; ~3M weights/second is fine for an experiment and far from a runtime.
+        There is no ternary kernel, so the archive must be decompressed to FP32 before
+        inference: this is a storage technique, not an inference speedup.
+      </li>
+      <li>
+        <strong>Container overhead.</strong> Reported ratios include PyTorch's zip
+        overhead, which is honest but format-specific; a hand-rolled format would
+        recover a few percent, and small models would benefit most.
+      </li>
+      <li>
+        <strong>Hyperparameters.</strong> One global threshold per model, block size
+        8, twelve Lloyd iterations. Per-layer or per-tensor adaptive settings are not
+        explored and would shift the frontier somewhat.
+      </li>
+    </ul>
+
+    <h2>8. Conclusion</h2>
+    <p>
+      The Bat is a working, verifiable implementation of combined pruning, ternary
+      quantisation, weight sharing and Huffman coding. Its codec is lossless with
+      respect to its codes, and its analytic error model matches the decoded error
+      exactly. Its compression, however, is bounded near 25× by the decision to code
+      every weight as a symbol: the measured maximum is 25.33× at cosine 0.866, with
+      the best fidelity–rate compromise at 17.11× and cosine 0.933. The 50–200× range
+      in the project's original description would require sub-1-bit coding plus heavy
+      sparsity, and at the sparsity that such coding implies this pipeline loses about
+      half the model's signal before retraining. The useful next steps are therefore
+      not more quantisation tuning but sparse-index coding, learned or least-squares
+      scales, and a recovery stage.
+    </p>
+
+    <h2>Appendix A. Proof of Proposition 1</h2>
+    <p>
+      Fix the codes and consider one channel. Write
+      <span class="math">φ(<i>s</i>) = Σ<sub><i>j</i></sub> (<i>w<sub>j</sub></i> − <i>s q<sub>j</sub></i>)<sup>2</sup></span>.
+      Expanding,
+      <span class="math">φ(<i>s</i>) = Σ<sub><i>j</i></sub> <i>w<sub>j</sub></i><sup>2</sup> − 2<i>s</i> Σ<sub><i>j</i></sub> <i>q<sub>j</sub> w<sub>j</sub></i> + <i>s</i><sup>2</sup> Σ<sub><i>j</i></sub> <i>q<sub>j</sub></i><sup>2</sup></span>.
+      This is a convex quadratic in <span class="math"><i>s</i></span> because
+      <span class="math">Σ<sub><i>j</i></sub> <i>q<sub>j</sub></i><sup>2</sup> &gt; 0</span>
+      whenever at least one code is non-zero. Setting the derivative
+      <span class="math">φ′(<i>s</i>) = 2(<i>s</i> Σ<sub><i>j</i></sub> <i>q<sub>j</sub></i><sup>2</sup> − Σ<sub><i>j</i></sub> <i>q<sub>j</sub> w<sub>j</sub></i>)</span>
+      to zero gives (3). Substituting back yields the stated minimum:
+      <span class="math">φ(<i>s</i><sup>*</sup>) = Σ<sub><i>j</i></sub> <i>w<sub>j</sub></i><sup>2</sup> − (Σ<sub><i>j</i></sub> <i>q<sub>j</sub> w<sub>j</sub></i>)<sup>2</sup>/Σ<sub><i>j</i></sub> <i>q<sub>j</sub></i><sup>2</sup></span>.
+      ∎
+    </p>
+    <p>
+      <em>Corollary 1.</em> With
+      <span class="math"><i>q<sub>j</sub></i> = sign(<i>w<sub>j</sub></i>)</span>,
+      <span class="math">Σ<sub><i>j</i></sub> <i>q<sub>j</sub> w<sub>j</sub></i> = Σ<sub><i>j</i></sub> |<i>w<sub>j</sub></i>|</span>
+      and <span class="math">Σ<sub><i>j</i></sub> <i>q<sub>j</sub></i><sup>2</sup> = <i>n</i></span>,
+      so (3) equals (1). ∎
+    </p>
+    <p>
+      <em>Corollary 2.</em> Under the same conditions, the minimum is
+      <span class="math">Σ<sub><i>j</i></sub> <i>w<sub>j</sub></i><sup>2</sup> − (Σ<sub><i>j</i></sub> |<i>w<sub>j</sub></i>|)<sup>2</sup>/<i>n</i></span>,
+      which after dividing by <span class="math"><i>n</i></span> is
+      <span class="math">E[<i>w</i><sup>2</sup>] − E[|<i>w</i>|]<sup>2</sup></span>.
+      For <span class="math"><i>w</i> ~ U[−<i>a</i>,<i>a</i>]</span>,
+      <span class="math">E[<i>w</i><sup>2</sup>] = <i>a</i><sup>2</sup>/3</span> and
+      <span class="math">E[|<i>w</i>|] = <i>a</i>/2</span>, so the MSE is
+      <span class="math"><i>a</i><sup>2</sup>/12</span> and the RMSE is
+      <span class="math"><i>a</i>/(2√3)</span>. The reconstruction
+      <span class="math">ŵ = <i>s</i> sign(<i>w</i>)</span> has
+      <span class="math">‖ŵ‖<sup>2</sup> = <i>n a</i><sup>2</sup>/4</span>, and
+      <span class="math">⟨<i>w</i>,ŵ⟩ = <i>n a</i><sup>2</sup>/4</span>, giving cosine
+      <span class="math">(<i>n a</i><sup>2</sup>/4)/(√<i>n</i> <i>a</i>/2 · √<i>n</i> <i>a</i>/√3) = √3/2</span>.
+      ∎
+    </p>
+
+    <h2>Appendix B. Rate accounting</h2>
+    <p>
+      Equation (6) is evaluated directly from the archive. The payload is counted in
+      whole bytes (so it includes the final byte's padding, at most seven bits per
+      layer); scales and codebooks are 32 bits per entry; code-length tables are 8 bits
+      per alphabet symbol; verbatim tensors are counted at their stored element size;
+      and the container term is the residual between the measured file size and those
+      components. The report's <code>compressed_bytes</code> is the file size returned
+      by the write, and a test asserts that it equals the file on disk rather than an
+      in-memory estimate (which differs by a few dozen bytes because the zip container
+      records the file name).
+    </p>
+
+    <h2>Appendix C. Reproduction</h2>
+<pre><code>pip install -r requirements.txt      # torch, numpy, click
+pip install pytest
+
+python scripts/make_report.py        # 30 archives, writes docs/data/results.*
+pytest tests/ -q                     # unit + archive + docs-integrity tests
+python example.py                    # the demo printed in the README
+
+python bat.py compress model.pt -o model.bat --threshold 0.2
+python bat.py verify model.pt --threshold 0.2
+python bat.py decompress model.bat -o restored.pt</code></pre>
+    <p>
+      The paper's tables are the contents of <code>docs/data/results.json</code>; if a
+      number here disagrees with that file, the file is correct.
+    </p>
+
+    <h2>References</h2>
+    <div class="references">
+      <ol>
+        <li>S. Han, J. Pool, J. Tran, W. J. Dally. <span class="venue">Learning both Weights and Connections for Efficient Neural Networks. NeurIPS 2015. arXiv:1506.02626.</span></li>
+        <li>S. Han, H. Mao, W. J. Dally. <span class="venue">Deep Compression: Compressing Deep Neural Networks with Pruning, Trained Quantization and Huffman Coding. ICLR 2016. arXiv:1510.00149.</span></li>
+        <li>M. Courbariaux, I. Hubara, D. Soudry, R. El-Yaniv, Y. Bengio. <span class="venue">Binarized Neural Networks. NeurIPS 2016. arXiv:1602.02830.</span></li>
+        <li>F. Li, B. Zhang, B. Liu. <span class="venue">Ternary Weight Networks. arXiv:1605.04711, 2016.</span></li>
+        <li>C. Zhu, S. Han, H. Mao, W. J. Dally. <span class="venue">Trained Ternary Quantization. ICLR 2017. arXiv:1612.01064.</span></li>
+        <li>B. Jacob, S. Kligys, B. Chen, M. Zhu, M. Tang, A. Howard, H. Adam, D. Kalenichenko. <span class="venue">Quantization and Training of Neural Networks for Efficient Integer-Arithmetic-Only Inference. CVPR 2018. arXiv:1712.05877.</span></li>
+        <li>H. Jégou, M. Douze, C. Schmid. <span class="venue">Product Quantization for Nearest Neighbor Search. IEEE TPAMI, 2011.</span></li>
+        <li>P. Stock, A. Joulin, R. Gribonval, B. Graham, H. Jégou. <span class="venue">And the Bit Goes Down: Revisiting the Quantization of Neural Networks. ICLR 2020. arXiv:1907.05686.</span></li>
+        <li>E. Frantar, S. Ashkboos, T. Hoefler, D. Alistarh. <span class="venue">GPTQ: Accurate Post-Training Quantization for Generative Pre-trained Transformers. ICLR 2023. arXiv:2210.17323.</span></li>
+        <li>J. Frankle, M. Carbin. <span class="venue">The Lottery Ticket Hypothesis: Finding Sparse, Trainable Neural Networks. ICLR 2019. arXiv:1803.03635.</span></li>
+        <li>D. A. Huffman. <span class="venue">A Method for the Construction of Minimum-Redundancy Codes. Proceedings of the IRE, 40(9), 1952.</span></li>
+        <li>S. P. Lloyd. <span class="venue">Least Squares Quantization in PCM. IEEE Transactions on Information Theory, 28(2), 1982.</span></li>
+        <li>C. E. Shannon. <span class="venue">A Mathematical Theory of Communication. Bell System Technical Journal, 27, 1948.</span></li>
+        <li>G. Hinton, O. Vinyals, J. Dean. <span class="venue">Distilling the Knowledge in a Neural Network. arXiv:1503.02531, 2015.</span></li>
+      </ol>
+    </div>
+
+    <footer class="paper-footer">
+      <span>The Bat · <a href="https://github.com/BoogerCheeseOnRye/QuantizationQuantizationizer">source</a> · <a href="visualize.html">measurements</a></span>
+      <span>Generated data: <a href="data/results.json">results.json</a></span>
+    </footer>
+  </article>
+
+  <script src="data/results.js"></script>
+  <script src="charts.js"></script>
+  <script>
+    (function () {
+      var data = window.BAT_RESULTS;
+      var host = document.getElementById("figure-rd");
+      if (!data || !host || !window.BatCharts) return;
+      var model = data.models[0];
+      var points = data.runs
+        .filter(function (run) { return run.model === model.id; })
+        .map(function (run) {
+          return {
+            x: run.ratio,
+            y: run.cosine,
+            label: run.label,
+            color: run.mode === "ternary" ? "#a8622a" : "#2f6f9f"
+          };
+        });
+      window.BatCharts.scatter(host, {
+        points: points,
+        xLabel: "compression ratio (×)",
+        yLabel: "cosine similarity (encoded weights)",
+        xFormat: function (value) { return value.toFixed(0) + "×"; },
+        yFormat: function (value) { return value.toFixed(2); }
+      });
+    })();
+  </script>
+</body>
+</html>

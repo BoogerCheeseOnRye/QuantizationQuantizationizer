@@ -235,8 +235,9 @@ def verify(model_path, mode, threshold, codebook_size, block_size, prune_ratio):
     click.echo(f"   tensors:          {metrics['tensors']}")
     click.echo(f"   missing tensors:  {len(metrics['missing'])}")
     click.echo(f"   shape mismatches: {len(metrics['shape_mismatch'])}")
-    click.echo(f"   cosine similarity: {metrics['cosine_similarity']:.4f}")
-    click.echo(f"   mean |error|:     {metrics['mean_abs_error']:.6f}")
+    click.echo(f"   cosine (encoded): {metrics['cosine_similarity_encoded']:.4f}")
+    click.echo(f"   cosine (all):     {metrics['cosine_similarity']:.4f}")
+    click.echo(f"   rmse (encoded):   {metrics['rmse_encoded']:.6f}")
     click.echo(f"   max |error|:      {metrics['max_abs_error']:.6f}")
 
     if metrics["missing"] or metrics["shape_mismatch"]:
