@@ -44,7 +44,12 @@
         <span class="math">32/(1+ρ)</span> ≈ 26× at the measured overhead
         <span class="math">ρ</span>. Reaching 100× under an ideal sparse-index code
         requires at least 95% sparsity, a regime in which we measure cosine 0.512
-        before any retraining.
+        before any retraining. A closing section places the result against 2025–2026
+        work and probes two of its claims on the artifact: compression order turns out
+        to be nearly irrelevant here, because structured pruning and per-channel
+        scaling act on the same groups, while the individual-weight editing that
+        recent work relies on is largely unrepresentable at this codebook
+        resolution.
       </p>
     </section>
 
@@ -96,6 +101,11 @@
         Open code, generated data and a static site that renders the measurements;
         every table in this paper can be regenerated with one command
         (Appendix C).
+      </li>
+      <li>
+        Two probes of 2026 claims run against the artifact rather than merely cited:
+        compression order (Section 7.2) and individual weight editing under the codec
+        (Section 7.3), with measured representability and rewrite cost.
       </li>
     </ol>
     <p>
@@ -675,7 +685,156 @@
       different entropy coder.
     </p>
 
-    <h2>7. Limitations and threats to validity</h2>
+    <h2>7. Relation to 2025–2026 work</h2>
+    <p>
+      This paper was first written in November 2025 and revised in November 2026. In
+      between, pruning at extreme sparsity improved substantially, and a line of work
+      appeared that edits individual weights to change model behaviour. This section
+      separates what those results change here from what they do not, and reports two
+      probes of the claims that are testable on this artifact. Both are reproducible
+      with <code>python scripts/literature_probe.py</code>; Tables 8 and 9 are the
+      contents of <code>docs/data/literature.json</code>.
+    </p>
+
+    <h3>7.1 Extreme-sparsity pruning</h3>
+    <p>
+      ELSA [15] reaches 90% unstructured sparsity with high fidelity and remains
+      stable at 95%; ETAPS [16] improves on it at every sparsity from 50% to 90%,
+      with up to 42% lower perplexity. Recovery does the complementary job: SEFT [17]
+      evolves the sparsity pattern while fine-tuning, and RestoreLCC [18] compensates
+      at the activation level. Pruning laws [19] turn degradation into a predictable
+      curve and locate thresholds beyond which recovery is infeasible. BEST [20]
+      pushes to 99%, reporting WikiText-2 perplexity of 13.48 at 95% and 19.67 at 99%
+      on LLaMA-2-7B against 5.47 dense, with 6.21× memory savings at 95%.
+    </p>
+    <p>
+      Two consequences. First, these are <em>trained</em> methods: they spend
+      optimizer state, calibration data or a sparse delta, where every number in
+      this paper is post-hoc. Second, the sparsity that a 100× archive needs (≥95%,
+      Section 6) is exactly the regime where the strongest published method reports
+      about 2.5× dense perplexity at 95% and 3.6× at 99% — better than any baseline,
+      and still not lossless. The negative result is therefore narrowed rather than
+      overturned: it holds for compression applied after training, which is the
+      setting here, and it does not claim that sparse models trained at 90% are bad.
+      The arithmetic also holds: 90% parameter sparsity is a 10× ratio by parameter
+      count, and the same paper reports 6.21× <em>memory</em> savings at 95%, because
+      positions and values still have to be stored. Parameter sparsity and archive
+      ratio are different quantities, and the second is what this paper measures.
+    </p>
+
+    <h3>7.2 Compression order</h3>
+    <p>
+      Kim et al. [21] propose the Progressive Intensity Hypothesis: when methods are
+      combined, the weaker perturbation should be applied first, with theoretical and
+      empirical support on dense models. This pipeline prunes before quantising, so
+      we tested the other order at matched pruning and threshold, with the same scale
+      rule and the same coder (Table 8).
+    </p>
+    <table>
+      <caption>
+        <strong>Table 8.</strong> Compression order at matched pruning and threshold.
+        Fidelity is cosine to the dense tensor, averaged over encoded layers and
+        weighted by parameter count. Bits/weight is the Huffman payload per weight,
+        listed as prune-first / quantise-first.
+      </caption>
+      <thead>
+        <tr><th>Model</th><th>Prune</th><th>τ</th><th>Prune-first cosine</th><th>Quantise-first cosine</th><th>Δ cosine</th><th>Bits/weight</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>M<sub>rand</sub></td><td>50%</td><td>0.1</td><td>0.6454</td><td>0.6456</td><td>+0.0002</td><td>1.45 / 1.45</td></tr>
+        <tr><td>M<sub>rand</sub></td><td>50%</td><td>0.3</td><td>0.6710</td><td>0.6710</td><td>0.0000</td><td>1.34 / 1.34</td></tr>
+        <tr><td>M<sub>rand</sub></td><td>75%</td><td>0.1</td><td>0.4577</td><td>0.4583</td><td>+0.0006</td><td>1.22 / 1.22</td></tr>
+        <tr><td>M<sub>rand</sub></td><td>75%</td><td>0.3</td><td>0.4760</td><td>0.4761</td><td>+0.0001</td><td>1.17 / 1.17</td></tr>
+        <tr><td>M<sub>train</sub></td><td>50%</td><td>0.1</td><td>0.6517</td><td>0.6532</td><td>+0.0015</td><td>1.38 / 1.37</td></tr>
+        <tr class="highlight"><td>M<sub>train</sub></td><td>50%</td><td>0.3</td><td>0.6015</td><td>0.5872</td><td>−0.0143</td><td>1.15 / 1.14</td></tr>
+        <tr><td>M<sub>train</sub></td><td>75%</td><td>0.1</td><td>0.4753</td><td>0.4764</td><td>+0.0011</td><td>1.20 / 1.20</td></tr>
+        <tr><td>M<sub>train</sub></td><td>75%</td><td>0.3</td><td>0.4394</td><td>0.4288</td><td>−0.0106</td><td>1.08 / 1.07</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The two orders are nearly indistinguishable. The reason is structural: block
+      pruning removes whole output channels, which is the same partition the
+      quantiser uses for its scale, so pruning a channel cannot dilute the scale of a
+      channel that survives. The orders differ only through the layer-global cut
+      <span class="math">τ · max|<i>w</i>|</span>, which falls when pruning removes
+      the largest channel. That is visible on the trained model at
+      <span class="math">τ = 0.3</span>, where prune-first is better by 0.0143
+      cosine — the opposite direction to the hypothesis — because the lower cut keeps
+      more weights nonzero. On the random model the gap never exceeds 0.0006. We read
+      this as a scope condition rather than a contradiction: the hypothesis concerns
+      perturbations whose structure is independent of the quantiser's groups. When
+      the structures are aligned, the order is close to a no-op.
+    </p>
+
+    <h3>7.3 Editing individual weights</h3>
+    <p>
+      Weight-space programming [22] lets a frontier model read another network's
+      weights and write a task update into them without gradient descent, matching
+      in-context learning and LoRA on several tasks. Steer2Edit [23] turns steering
+      vectors into training-free rank-1 edits of individual attention heads and MLP
+      neurons, and reinforcement-learning agents have been trained to make additive
+      and multiplicative weight updates [24]. These methods share an assumption: a
+      weight is a number that can be moved to any nearby value.
+    </p>
+    <p>
+      A coded archive does not satisfy that assumption, and the failure is
+      measurable. In a ternary archive a weight is a symbol plus a channel scale, so
+      an edit is representable only if it crosses a rounding boundary. Table 9 edits
+      100 random weights in the largest layer and re-encodes it.
+    </p>
+    <table>
+      <caption>
+        <strong>Table 9.</strong> Edit representability in M<sub>rand</sub>, largest
+        layer (262,144 weights, median channel scale 0.0221; codebook median centroid
+        gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
+        value changed; <em>residual</em> is the mean |stored − intended| after the
+        edit, as a fraction of the edit size δ. A codebook can change code by
+        accident, so at small δ it reports 100% stored while the residual stays at
+        100% of δ: the edit is lost in noise either way.
+      </caption>
+      <thead>
+        <tr><th>δ</th><th>Ternary stored</th><th>Ternary residual/δ</th><th>K = 16 stored</th><th>K = 16 residual/δ</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>1e−4</td><td>0%</td><td>1.00</td><td>100%</td><td>1.00</td></tr>
+        <tr><td>1e−3</td><td>0%</td><td>1.00</td><td>100%</td><td>1.00</td></tr>
+        <tr class="highlight"><td>1e−2</td><td>10%</td><td>1.02</td><td>100%</td><td>0.20</td></tr>
+        <tr><td>5e−2</td><td>51%</td><td>0.59</td><td>100%</td><td>0.34</td></tr>
+        <tr><td>1e−1</td><td>51%</td><td>0.80</td><td>100%</td><td>0.59</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Three results. (i) Small edits are not stored at all: with a median channel
+      scale of 0.0221, edits of 1e−4 and 1e−3 leave every stored value unchanged, and
+      the whole edit becomes residual error. (ii) Edits that survive are snapped: at
+      δ = 5e−2, 51% of positions change and the residual is 0.59δ. A 16-entry
+      codebook is finer — every edit changes a code — but still quantises the value
+      to about 20% of δ. (iii) The rewrite is not local: Huffman codes are per layer
+      and not seekable, so storing any number of edits in a layer costs a full
+      re-encode of that layer — 50,902 bytes and about 100 ms here, 41% of the whole
+      archive. The trained model behaves the same way (0%, 0%, 24%, 66%, 66% of edits
+      stored; 13,005 bytes and about 22 ms per rewrite).
+    </p>
+    <p>
+      Neither behaviour is a bug in the codec; both follow from the design. But they
+      put post-hoc weight editing and sub-bit archives in tension, and the editing
+      literature does not discuss the tension, because it assumes dense storage. A
+      system that wants both needs either a delta sidecar, with edits stored
+      separately and replayed on load, or a code with random access. Neither is
+      implemented here; it is the sharpest open problem this paper leaves.
+    </p>
+
+    <h3>7.4 Provenance</h3>
+    <p>
+      This repository belongs to the same line of work as SecMesh. A separate
+      clean-room refactor, SecMesh-PQSI [25], takes
+      <code>BoogerCheeseOnRye/SecMesh@aff7dc6</code> as its starting point and
+      rebuilds it on Tsotchke's stack including Eshkol. It cites SecMesh, not this
+      paper, and its claims are cryptographic and formal; nothing here should be read
+      as validating them, or they this.
+    </p>
+
+    <h2>8. Limitations and threats to validity</h2>
     <ul>
       <li>
         <strong>Synthetic models.</strong> Both models are stand-ins. A trained
@@ -712,7 +871,7 @@
       </li>
     </ul>
 
-    <h2>8. Conclusion</h2>
+    <h2>9. Conclusion</h2>
     <p>
       The Bat is a working, verifiable implementation of combined pruning, ternary
       quantisation, weight sharing and Huffman coding. Its codec is lossless with
@@ -811,6 +970,17 @@ python bat.py decompress model.bat -o restored.pt</code></pre>
         <li>S. P. Lloyd. <span class="venue">Least Squares Quantization in PCM. IEEE Transactions on Information Theory, 28(2), 1982.</span></li>
         <li>C. E. Shannon. <span class="venue">A Mathematical Theory of Communication. Bell System Technical Journal, 27, 1948.</span></li>
         <li>G. Hinton, O. Vinyals, J. Dean. <span class="venue">Distilling the Knowledge in a Neural Network. arXiv:1503.02531, 2015.</span></li>
+        <li>K. Lee, H. Jang, D. Lee, D. Alistarh, N. Lee. <span class="venue">The Unseen Frontier: Pushing the Limits of LLM Sparsity with Surrogate-Free ADMM. ICLR 2026. arXiv:2510.01650.</span></li>
+        <li>J. L. Randrianantenaina, H. Nguyen, N. Ullah, J. Zhang, N. Gupta, I. S. Dhillon, R. Babbar. <span class="venue">Prune Gradually, Adapt Sparsely: Efficient Pruning of Large Language Models at Extreme Sparsity. arXiv:2610.41968, 2026.</span></li>
+        <li>Q. Xiao, A. Ansell, B. Wu, L. Yin, M. Pechenizkiy, S. Liu, D. C. Mocanu. <span class="venue">Leave it to the Specialist: Repair Sparse LLMs with Sparse Fine-Tuning via Sparsity Evolution. arXiv:2505.24037, 2025.</span></li>
+        <li>Z. Feng, H. Zhou, Z. Zhu, T. Li. <span class="venue">Restoring Pruned Large Language Models via Lost Component Compensation. arXiv:2510.21834, 2025.</span></li>
+        <li>A. Sengupta, S. Chaudhary, T. Chakraborty. <span class="venue">Pruning Laws for Large Language Models. EMNLP 2026.</span></li>
+        <li>H. Jang, K. Lee, D. Lee, N. Lee. <span class="venue">Hidden in Plain Sight: The Overlooked Significance of Canonical Elements for Extreme LLM Sparsity. EMNLP 2026. arXiv:2609.06557.</span></li>
+        <li>M. Kim, J. Choi, H. Yang, J. Kim, J. Song, U. Kang. <span class="venue">Prune-then-Quantize or Quantize-then-Prune? Understanding the Impact of Compression Order in Joint Model Compression. ICLR 2026. arXiv:2603.18426.</span></li>
+        <li>K. Skianis, A. Likas. <span class="venue">Weight-Space Programming Writes In-Context Learning and Matches Fine-Tuning in Language Models. arXiv:2611.26841, 2026.</span></li>
+        <li>C.-E. Sun, G. Yan, Z. Wang, T.-W. Weng. <span class="venue">Steer2Edit: From Activation Steering to Component-Level Editing. NeurIPS 2026. arXiv:2602.09870.</span></li>
+        <li>S. Malik. <span class="venue">Reinforcement Learning for Neural Model Editing. arXiv:2606.13461, 2026.</span></li>
+        <li>A. S. Donahue. <span class="venue">SecMesh-PQSI: Formal Algebraic and Information-Theoretic Foundations and Cryptographic Defense Engine for Post-Quantum and Post-Super-Intelligence Meshes. v3.0.1, 2026. github.com/0thernes/secmesh-pqsi.</span></li>
       </ol>
     </div>
 

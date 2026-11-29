@@ -215,6 +215,27 @@ regime where the measured cosine is about 0.5 before any retraining. Getting
 there requires sparse-index coding plus recovery training, not a better entropy
 coder.
 
+### Where this stands against 2025–2026 work
+
+The paper is revised against the 2025–2026 literature (paper section 7). The short
+version:
+
+- **Extreme-sparsity pruning improved a lot.** ELSA, ETAPS, SEFT, RestoreLCC and BEST
+  reach 90–99% sparsity with recovery training. They narrow this paper's claim rather
+  than refute it: the numbers here are post-hoc, and at the ≥95% sparsity a 100×
+  archive needs, the strongest published method still reports about 2.5× dense
+  perplexity (Table 8's source paper reports 13.48 vs 5.47).
+- **Compression order is nearly irrelevant in this pipeline.** Both orders tested at
+  matched settings: |Δcos| ≤ 0.0006 on the random model, because block pruning removes
+  whole output channels — the same groups the per-channel scale uses (Table 8).
+- **Individual weight editing is not representable here.** In a ternary archive, edits
+  below the channel scale (0.0221 on the random model) are stored as nothing, and any
+  surviving edit costs a full layer re-encode: 50.9 kB and ~100 ms for one layer of a
+  123 kB archive (Table 9).
+
+Measured by `python scripts/literature_probe.py`, which writes
+[`docs/data/literature.json`](docs/data/literature.json).
+
 ## Documentation
 
 | Page | What it contains |
@@ -223,6 +244,7 @@ coder.
 | [`docs/paper.html`](docs/paper.html) | Preprint: method, Propositions 1–2 and Corollaries 1–2, measured tables, rate-floor analysis, references |
 | [`docs/visualize.html`](docs/visualize.html) | Interactive rate–distortion, per-layer Huffman efficiency vs entropy, bit budget, verification checks |
 | [`docs/data/results.json`](docs/data/results.json) | The measured dataset every page renders |
+| [`docs/data/literature.json`](docs/data/literature.json) | The 2025–2026 cross-check probes (compression order, edit representability) |
 
 Regenerate the dataset and every figure:
 
