@@ -280,6 +280,16 @@ and keeps only the open items.
   not the arithmetic, and rounding the output to int8 instead of Q16 changes 32 more by
   itself. It is not faster: 514.8 ms against 19.3 ms for fp32 BLAS over 10,000 images.
 
+- **A conv net** — §5.48, Table 47. The frontier meets a geometry it was not tuned for: 8 and 16
+  channels of 3×3, 52,138 parameters, 98.12% after three epochs. Codebook 16 keeps 97.77% at
+  6.59× (−0.35 points) and K = 8 keeps 97.43% at 8.67×; post-training ternary 0.2 keeps 73.20%
+  (−24.92) at 15.17× where the MLP kept 74.88% at 19.74×. The trained ternary arm is the best in
+  the paper — −1.21 points at 14.69× — and the sparse headline does not follow: trained 0.95
+  reaches 90.19% at 17.37× (−7.93), and the post-training full stack is 38.51× at 11.00%, a file.
+  The mechanism is per-tensor overhead: under K = 16 conv1's 72 weights cost 12.889 bits each
+  against fc1's 3.901, because a 16-entry fp32 codebook is 7.1 bits/weight at 72 weights before
+  the first index, which is why §5.28's shared codebook matters here.
+
 - **The prefix-code tax** — §5.47, Table 46. Section 6 charges every weight one bit because it is a
   Huffman symbol; reading the symbol streams back out of the archives prices how much of that is
   the code. At τ = 0.1 the payload is 1.5529 bits/weight for symbols whose entropy is 1.3866, and

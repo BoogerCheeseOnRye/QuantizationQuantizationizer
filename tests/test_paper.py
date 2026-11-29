@@ -788,3 +788,34 @@ def test_the_entropy_section_quotes_its_probe():
     assert check["codes_identical"]
     assert abs(check["header_delta_bytes"]) <= 64
     assert check["format_packed_bytes"] < check["huffman_packed_bytes"]
+
+
+def test_the_conv_section_quotes_its_runs():
+    """5.48 claims the frontier transfers to 4-D kernels and the sparse headline does not."""
+    import json
+
+    payload = json.loads((PAPER.parent / "data" / "conv_task.json").read_text(encoding="utf-8"))
+    rows = {row["setting"]: row for row in payload["rows"]}
+    assert payload["baseline_accuracy"] > 97.0
+    assert payload["conv_share_percent"] < 5.0, "the section says the archive is mostly linear"
+
+    codebook = rows["codebook 16"]
+    assert codebook["delta_points"] > -1.0, "5.48 says the codebook transfers"
+    trained = rows["ternary, trained through the quantiser"]
+    assert trained["accuracy"] - rows["ternary 0.2"]["accuracy"] > 15.0, (
+        "the section's point is that the trained arm is the one that works"
+    )
+    assert rows["sparse 0.95"]["accuracy"] < 20.0, "post-training sparse is a file here"
+    assert rows["sparse 0.95, trained through the quantiser"]["accuracy"] < 93.0, (
+        "5.48 says the 51.94× MLP result does not transfer"
+    )
+
+    layers = payload["per_layer_codebook"]
+    assert layers["conv1.weight"]["bits_per_weight"] > 3 * layers["fc1.weight"]["bits_per_weight"]
+
+    html = PAPER.read_text(encoding="utf-8")
+    section = html.split("5.48 A conv net")[1].split("<h2>")[0]
+    assert f"{codebook['accuracy']:.2f}%" in section
+    assert f"−{abs(trained['delta_points']):.2f}" in section
+    assert f"{layers['conv1.weight']['bits_per_weight']:.3f}" in section
+    assert "Table 47" in section

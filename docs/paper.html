@@ -3137,6 +3137,78 @@
       archive is still 14,222 B. Scales, shapes and framing are then the entire file, and the
       symbol coder has run out of anything to code.
     </p>
+    <h3>5.48 A conv net: the frontier transfers, the overhead does not</h3>
+    <p>
+      Every real-task number before this one comes from linear layers — the 784→128→10 MLP of
+      §5.31, §5.37 and §5.38, and the char transformers of §5.33 and §5.35. A convolution is the
+      one geometry the codec has never been charged for: its weights are 4-D kernels, and a 3×3
+      kernel over 8 input channels holds 72 weights per output channel, so the per-channel scale
+      and the per-tensor codebook are amortised over a tenth of the weights a 784×64 matrix gives
+      them. This section trains the smallest honest MNIST CNN — 8 and 16 channels of 3×3, a
+      64-unit hidden layer, 52,138 parameters — and puts it through the same settings.
+    </p>
+    <table>
+      <caption><strong>Table 47.</strong> The conv net, 98.12% after three epochs, charged the
+      paper's settings. Archive sizes are the zip container, as in §5.31, so the two tables can be
+      read side by side. Cosine is over the whole state dict.</caption>
+      <thead>
+        <tr><th>Setting</th><th>Archive</th><th>Ratio</th><th>Accuracy</th><th>Δ points</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>uncompressed</td><td>208,552 B</td><td>1.00×</td><td>98.12%</td><td>—</td></tr>
+        <tr><td>codebook 16</td><td>31,667 B</td><td>6.59×</td><td>97.77%</td><td>−0.35</td></tr>
+        <tr><td>codebook 8</td><td>24,051 B</td><td>8.67×</td><td>97.43%</td><td>−0.69</td></tr>
+        <tr><td>ternary τ = 0.1</td><td>15,667 B</td><td>13.31×</td><td>77.37%</td><td>−20.75</td></tr>
+        <tr><td>ternary τ = 0.2</td><td>13,747 B</td><td>15.17×</td><td>73.20%</td><td>−24.92</td></tr>
+        <tr><td>ternary τ = 0.3</td><td>13,299 B</td><td>15.68×</td><td>35.54%</td><td>−62.58</td></tr>
+        <tr><td>sparse 0.9</td><td>16,231 B</td><td>12.85×</td><td>15.95%</td><td>−82.17</td></tr>
+        <tr><td>sparse 0.95</td><td>12,647 B</td><td>16.49×</td><td>10.99%</td><td>−87.13</td></tr>
+        <tr><td>sparse 0.95, full stack</td><td>5,416 B</td><td>38.51×</td><td>11.00%</td><td>−87.12</td></tr>
+        <tr><td>ternary, trained through the quantiser</td><td>14,195 B</td><td>14.69×</td><td>96.91%</td><td><strong>−1.21</strong></td></tr>
+        <tr><td>codebook 16, trained through the quantiser</td><td>31,667 B</td><td>6.59×</td><td>97.67%</td><td>−0.45</td></tr>
+        <tr><td>sparse 0.95, trained through the quantiser</td><td>12,007 B</td><td>17.37×</td><td>90.19%</td><td>−7.93</td></tr>
+      </tbody>
+    </table>
+    <p>
+      <strong>The frontier transfers.</strong> Codebook 16 holds 97.77% at 6.59× (−0.35 points,
+      against −0.21 at 7.47× on the MLP) and K = 8 holds 97.43% at 8.67×. The ratios are lower than
+      the MLP's for a reason the per-layer report names: half the parameters, and a codec whose
+      side channels are paid per tensor. Both numbers move in the same direction as the MLP's, which
+      is the point — the format is not tuned to a two-dimensional weight.
+    </p>
+    <p>
+      <strong>Post-training ternary is worse here, and training is better.</strong> At τ = 0.2 the
+      conv net keeps 73.20% (−24.92) at 15.17×, where the MLP kept 74.88% at 19.74× — about the
+      same damage for fewer bytes, because the archive is smaller. The trained arm is where this
+      model beats the MLP: −1.21 points at 14.69×, against −2.03 at 19.62×, the best trained-ternary
+      result in the paper. The inversion §5.33 reported for the transformer — training that is
+      <em>worse</em> than rounding — does not appear at either size here; on this geometry the
+      quantiser in the loop is the only arm that works at all.
+    </p>
+    <p>
+      <strong>Sparse does not transfer, and that is the useful negative.</strong> Trained at 95%
+      sparsity the conv net keeps 90.19% at 17.37×, seven points below the 93.20% the MLP kept at
+      51.94×, and the post-training full stack reaches 38.51× by deleting the model (11.00%). So
+      the 51.94× headline is what it says it is: one 101k-parameter MLP with a trained mask. A model
+      with half the parameters and a quarter of the redundancy lands at 17.37× for 7.93 points, which
+      is a different bargain, not the same one at a different size.
+    </p>
+    <p>
+      <strong>Why kernels are expensive.</strong> Under K = 16 the codec charges conv1's 72 weights
+      12.889 bits each (2.48×) and fc1's 50,176 weights 3.901 (8.20×); conv2's 1,152 sit at 4.549.
+      The mechanism is arithmetic: a 16-entry fp32 codebook is 512 bits before the first index, which
+      is 7.1 bits/weight spread over 72 weights and 0.01 over 50,176, and the per-channel scale adds
+      0.44 bits/weight at 72 weights per channel. The conv layers hold only 2.39% of this model's
+      parameters, so the archive is still mostly linear — but the kernels are priced honestly here,
+      and the price is why §5.28's shared codebook, which saves table bytes, matters more on a conv
+      net than on any model this paper has measured.
+    </p>
+    <p>
+      One seed, three epochs, one architecture: this section is a transfer test, not a survey. What
+      it establishes is narrower than a new frontier and broader than a single number — the same
+      settings rank the same way on a geometry the codec was not tuned for, the trained arms carry
+      the paper's claim onto it, and the sparse headline does not follow them.
+    </p>
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -3184,7 +3256,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 47.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 48.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -3272,11 +3344,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 48).
+      rule and the same coder (Table 49).
     </p>
     <table>
       <caption>
-        <strong>Table 48.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 49.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -3323,12 +3395,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 49 edits
+      an edit is representable only if it crosses a rounding boundary. Table 50 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 49.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 50.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

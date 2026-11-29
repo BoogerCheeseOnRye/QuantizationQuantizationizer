@@ -1,0 +1,134 @@
+{
+  "task": "MNIST conv net: 8 and 16 channels of 3x3, 64-unit hidden layer",
+  "parameters": 52138,
+  "conv_parameters": 1248,
+  "conv_share_percent": 2.39,
+  "fp32_bytes": 208552,
+  "epochs": 3,
+  "seed": 0,
+  "baseline_accuracy": 98.12,
+  "per_layer_codebook": {
+    "conv1.weight": {
+      "kind": "codebook",
+      "numel": 72,
+      "bits_per_weight": 12.889,
+      "ratio": 2.48
+    },
+    "conv2.weight": {
+      "kind": "codebook",
+      "numel": 1152,
+      "bits_per_weight": 4.549,
+      "ratio": 7.04
+    },
+    "fc1.weight": {
+      "kind": "codebook",
+      "numel": 50176,
+      "bits_per_weight": 3.901,
+      "ratio": 8.2
+    },
+    "fc2.weight": {
+      "kind": "codebook",
+      "numel": 640,
+      "bits_per_weight": 4.975,
+      "ratio": 6.43
+    }
+  },
+  "rows": [
+    {
+      "setting": "uncompressed",
+      "archive_bytes": 208552,
+      "ratio": 1.0,
+      "accuracy": 98.12,
+      "delta_points": 0.0,
+      "cosine": 1.0
+    },
+    {
+      "setting": "codebook 16",
+      "archive_bytes": 31667,
+      "ratio": 6.59,
+      "accuracy": 97.77,
+      "delta_points": -0.35,
+      "cosine": 0.98894
+    },
+    {
+      "setting": "codebook 8",
+      "archive_bytes": 24051,
+      "ratio": 8.67,
+      "accuracy": 97.43,
+      "delta_points": -0.69,
+      "cosine": 0.97452
+    },
+    {
+      "setting": "ternary 0.1",
+      "archive_bytes": 15667,
+      "ratio": 13.31,
+      "accuracy": 77.37,
+      "delta_points": -20.75,
+      "cosine": 0.84871
+    },
+    {
+      "setting": "ternary 0.2",
+      "archive_bytes": 13747,
+      "ratio": 15.17,
+      "accuracy": 73.2,
+      "delta_points": -24.92,
+      "cosine": 0.7095
+    },
+    {
+      "setting": "ternary 0.3",
+      "archive_bytes": 13299,
+      "ratio": 15.68,
+      "accuracy": 35.54,
+      "delta_points": -62.58,
+      "cosine": 0.58083
+    },
+    {
+      "setting": "sparse 0.9",
+      "archive_bytes": 16231,
+      "ratio": 12.85,
+      "accuracy": 15.95,
+      "delta_points": -82.17,
+      "cosine": 0.75265
+    },
+    {
+      "setting": "sparse 0.95",
+      "archive_bytes": 12647,
+      "ratio": 16.49,
+      "accuracy": 10.99,
+      "delta_points": -87.13,
+      "cosine": 0.63671
+    },
+    {
+      "setting": "sparse 0.95, full stack",
+      "archive_bytes": 5416,
+      "ratio": 38.51,
+      "accuracy": 11.0,
+      "delta_points": -87.12,
+      "cosine": 0.63671
+    },
+    {
+      "setting": "ternary, trained through the quantiser",
+      "archive_bytes": 14195,
+      "ratio": 14.69,
+      "accuracy": 96.91,
+      "delta_points": -1.21,
+      "cosine": null
+    },
+    {
+      "setting": "codebook 16, trained through the quantiser",
+      "archive_bytes": 31667,
+      "ratio": 6.59,
+      "accuracy": 97.67,
+      "delta_points": -0.45,
+      "cosine": null
+    },
+    {
+      "setting": "sparse 0.95, trained through the quantiser",
+      "archive_bytes": 12007,
+      "ratio": 17.37,
+      "accuracy": 90.19,
+      "delta_points": -7.93,
+      "cosine": null
+    }
+  ]
+}

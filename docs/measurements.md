@@ -344,6 +344,36 @@ themselves, Q16 logits none. numpy's int32 matmul takes 514.8 ms for 10,000 imag
 Measured by `python scripts/int_infer.py`, which writes
 [`docs/data/int_infer.json`](docs/data/int_infer.json).
 
+## A conv net (§5.48)
+
+MNIST conv net (8 and 16 channels of 3×3, 64-unit hidden layer), 52,138 parameters, 98.12%
+after three epochs, zip container as in §5.31. The conv layers hold 2.39% of the parameters.
+
+| Setting | Archive | Ratio | Accuracy | Δ points |
+|---|---|---|---|---|
+| uncompressed | 208,552 | 1.00× | 98.12% | — |
+| codebook 16 | 31,667 | 6.59× | 97.77% | −0.35 |
+| codebook 8 | 24,051 | 8.67× | 97.43% | −0.69 |
+| ternary τ = 0.1 | 15,667 | 13.31× | 77.37% | −20.75 |
+| ternary τ = 0.2 | 13,747 | 15.17× | 73.20% | −24.92 |
+| ternary τ = 0.3 | 13,299 | 15.68× | 35.54% | −62.58 |
+| sparse 0.9 | 16,231 | 12.85× | 15.95% | −82.17 |
+| sparse 0.95 | 12,647 | 16.49× | 10.99% | −87.13 |
+| sparse 0.95, full stack | 5,416 | 38.51× | 11.00% | −87.12 |
+| ternary, trained through the quantiser | 14,195 | 14.69× | 96.91% | −1.21 |
+| codebook 16, trained through the quantiser | 31,667 | 6.59× | 97.67% | −0.45 |
+| sparse 0.95, trained through the quantiser | 12,007 | 17.37× | 90.19% | −7.93 |
+
+The codebook frontier transfers (−0.35 points, against −0.21 on the MLP), trained ternary does
+better here than on the MLP (−1.21 against −2.03), and the 51.94× sparse result does not follow
+the model down in size: trained 0.95 keeps 90.19% at 17.37×. Under K = 16 the per-layer report
+prices conv1 at 12.889 bits/weight and fc1 at 3.901 — a 16-entry fp32 codebook is 7.1 bits/weight
+at 72 weights before the first index, plus 0.44 bits/weight for the per-channel scale.
+
+Measured by `python scripts/conv_task.py`, which writes
+[`docs/data/conv_task.json`](docs/data/conv_task.json). One seed, three epochs, one
+architecture.
+
 ## Prefix vs arithmetic coding (§5.47)
 
 The 526k-parameter MLP's symbol streams, read back out of the archives and coded four ways.
