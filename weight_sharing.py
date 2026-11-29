@@ -302,10 +302,15 @@ class HuffmanCoder:
         # real length so the padding is ignored on decode.
         return np.packbits(bits), total_bits
 
-    def decode(self, data, nbits: int, count: int) -> np.ndarray:
-        """Decode ``count`` symbols from ``data`` (exactly ``nbits`` valid bits)."""
+    def decode(self, data, nbits: int, count: int, bit_offset: int = 0) -> np.ndarray:
+        """Decode ``count`` symbols from ``data`` (exactly ``nbits`` valid bits).
+
+        ``bit_offset`` starts decoding at that bit, which is how a symbol checkpoint
+        recorded by :meth:`encode_checkpointed` is used: the prefix is never touched.
+        """
         count = int(count)
         nbits = int(nbits)
+        bit_offset = int(bit_offset)
         if count == 0:
             return np.zeros(0, dtype=np.int64)
         if self.max_length == 0:
@@ -314,14 +319,34 @@ class HuffmanCoder:
         bits = np.unpackbits(_to_numpy(data).astype(np.uint8).reshape(-1))
         if nbits > bits.size:
             raise ValueError(f"need {nbits} bits but only {bits.size} are available")
+        if not 0 <= bit_offset <= nbits:
+            raise ValueError(f"bit offset {bit_offset} outside the {nbits}-bit stream")
 
+        stream = bits[bit_offset:nbits]
+        available = stream.size
+
+        # Only build windows for the bits these symbols can occupy. Without this a
+        # 1,024-symbol seek into a 4M-weight layer still builds a window per remaining
+        # bit, which is where the whole saving goes.
+        limit = min(available, max(self.max_length * count, 1))
+        while True:
+            out, complete = self._decode_windows(stream, limit, count, bit_offset)
+            if complete or limit >= available:
+                break
+            limit = min(available, max(2 * limit, limit + 1024))
+        if len(out) < count:
+            raise ValueError(f"bitstream exhausted after {len(out)} of {count} symbols")
+        return np.array(out, dtype=np.int64)
+
+    def _decode_windows(self, stream, limit: int, count: int, base_offset: int):
+        """Decode from the first ``limit`` bits of ``stream``; say whether it finished."""
         max_length = self.max_length
         padded = np.concatenate(
-            [bits[:nbits], np.zeros(max_length, dtype=np.uint8)]
+            [stream[: limit + max_length], np.zeros(max_length, dtype=np.uint8)]
         )
-        windows = np.zeros(nbits, dtype=np.uint16)
+        windows = np.zeros(limit, dtype=np.uint16)
         for offset in range(max_length):
-            windows = (windows << 1) | padded[offset : offset + nbits].astype(np.uint16)
+            windows = (windows << 1) | padded[offset : offset + limit].astype(np.uint16)
 
         # A single packed table (symbol << 5 | length) plus Python lists is about
         # 4x faster than two numpy lookups per symbol: numpy scalar indexing costs
@@ -334,20 +359,42 @@ class HuffmanCoder:
         index = 0
         chunk = self._CHUNK
         base = 0
-        while index < count and base < nbits:
+        while index < count and base < limit:
             block = windows[base : base + chunk].tolist()
             end = base + len(block)
             while position < end and index < count:
                 entry = table[block[position - base]]
                 if entry < 0:
-                    raise ValueError(f"invalid code at bit offset {position}")
+                    raise ValueError(
+                        f"invalid code at bit offset {base_offset + position}"
+                    )
                 append(entry >> 5)
                 position += entry & 31
                 index += 1
             base += chunk
-        if index < count:
-            raise ValueError(f"bitstream exhausted after {index} of {count} symbols")
-        return np.array(out, dtype=np.int64)
+        return out, index >= count
+
+    def encode_checkpointed(self, symbols, every: int = 4096):
+        """Encode, plus ``(symbol_index, bit_offset)`` seek points every ``every`` symbols.
+
+        Huffman codes are not self-synchronising, so a decoder cannot find a symbol
+        boundary on its own. Recording one every few thousand symbols costs a few bytes
+        and turns a whole-layer decode into a seek plus a short decode.
+        """
+        data, nbits = self.encode(symbols)
+        return data, nbits, self.checkpoints_for(symbols, every)
+
+    def checkpoints_for(self, symbols, every: int = 4096):
+        """Seek points for an already-coded symbol stream (no re-encoding)."""
+        symbols = _to_numpy(symbols).astype(np.int64).reshape(-1)
+        if every <= 0 or symbols.size == 0:
+            return []
+        lengths = self.lengths[symbols].astype(np.int64)
+        offsets = np.cumsum(lengths) - lengths
+        return [
+            (int(index), int(offsets[index]))
+            for index in range(0, symbols.size, int(every))
+        ]
 
     _CHUNK = 1 << 18
 
@@ -657,6 +704,7 @@ class ModelCompressor:
         auto_objective: str = "sse",
         min_weight_numel: int = 64,
         dtype_aware: bool = True,
+        checkpoint_every: int = 0,
     ):
         if mode not in self.MODES:
             raise ValueError(f"mode must be one of {self.MODES}, got {mode!r}")
@@ -690,6 +738,7 @@ class ModelCompressor:
         self.auto_objective = str(auto_objective)
         self.min_weight_numel = int(min_weight_numel)
         self.dtype_aware = bool(dtype_aware)
+        self.checkpoint_every = int(checkpoint_every)
 
         self.quantizer = OneBitQuantizer(self.threshold)
         self.pruner = StructuredPruner(self.block_size)
@@ -832,6 +881,14 @@ class ModelCompressor:
                     thresholds[name] = chosen
                 else:
                     layer = self._encode_weight(name, tensor)
+                if self.checkpoint_every and layer.get("kind") in ("ternary", "codebook"):
+                    coder = HuffmanCoder(_to_numpy(layer["code_lengths"]))
+                    symbols = coder.decode(
+                        _to_numpy(layer["data"]), int(layer["nbits"]), int(layer["numel"])
+                    )
+                    points = coder.checkpoints_for(symbols, self.checkpoint_every)
+                    if points:
+                        layer["checkpoints"] = torch.tensor(points, dtype=torch.int32)
                 layers[name] = layer
                 numel = int(layer["numel"])
                 encoded_weights += numel
@@ -962,6 +1019,64 @@ class ModelCompressor:
             ):
                 best, best_bits, best_error, chosen = candidate, bits, error, tau
         return best, chosen
+
+    def decompress_slice(
+        self,
+        artifact: Dict[str, object],
+        name: str,
+        start: int = 0,
+        stop: int | None = None,
+    ) -> torch.Tensor:
+        """Decode only ``[start, stop)`` of one tensor's flattened weights.
+
+        With ``checkpoint_every`` set at compress time this seeks to the nearest
+        recorded symbol boundary and decodes from there, so the cost is proportional to
+        the slice plus one checkpoint interval rather than to the whole layer. Slicing
+        is over the flattened tensor in the codec's own order, which for a 2-D weight is
+        row-major.
+        """
+        layer = artifact["layers"][name]
+        shape = tuple(int(d) for d in layer["shape"])
+        count = int(torch.as_tensor(shape).prod().item())
+        stop = count if stop is None else int(stop)
+        start = int(start)
+        if not 0 <= start <= stop <= count:
+            raise ValueError(f"slice [{start}, {stop}) outside tensor of {count} weights")
+
+        kind = layer["kind"]
+        if kind == "raw":
+            flat = torch.as_tensor(layer["tensor"]).reshape(-1)
+            return flat[start:stop].clone()
+        if kind == "sparse":
+            raise ValueError("sparse layers index positions, not a dense symbol stream")
+
+        coder = HuffmanCoder(_to_numpy(layer["code_lengths"]))
+        symbol0, bit0 = 0, 0
+        checkpoints = layer.get("checkpoints")
+        if checkpoints is not None:
+            points = np.asarray(checkpoints).reshape(-1, 2)
+            index = int(np.searchsorted(points[:, 0], start, side="right"))
+            if index > 0:
+                symbol0, bit0 = int(points[index - 1, 0]), int(points[index - 1, 1])
+
+        symbols = coder.decode(
+            _to_numpy(layer["data"]),
+            int(layer["nbits"]),
+            stop - symbol0,
+            bit_offset=bit0,
+        )
+        picked = symbols[start - symbol0 :].astype(np.int64)
+
+        if kind == "ternary":
+            scale = torch.as_tensor(layer["scale"], dtype=torch.float32).reshape(-1)
+            channels = int(scale.numel())
+            row = max(count // channels, 1)
+            positions = torch.arange(start, stop, dtype=torch.int64) // row
+            return (torch.from_numpy(picked).to(torch.float32) - 1) * scale[positions]
+        if kind == "codebook":
+            codebook = torch.as_tensor(layer["codebook"], dtype=torch.float32).reshape(-1)
+            return codebook[torch.from_numpy(picked)]
+        raise ValueError(f"unknown layer kind {kind!r}")
 
     @staticmethod
     def replace_scales(artifact: Dict, scales: Dict[str, torch.Tensor]) -> Dict:

@@ -53,6 +53,19 @@ the one real network tested) and a recovery stage that trains the decompressed m
 the fidelity at 50× trained back rather than assumed. The rate floor is derived in
 §6 of the paper; the roadmap below tracks what is done and what is not.
 
+### What about a Weissman score?
+
+**11.96** for the shipped ternary setting at τ = 0.2, against gzip as the reference —
+more than the 5.2 that made Pied Piper famous, and the number says almost nothing about
+this codec. gzip cannot compress float32 mantissas (ratio 1.085), so the ratio term
+carries the score, and the metric is defined for *lossless* compression while this
+pipeline is lossy by construction. The same archive scores 17.58 or 38.17 depending on
+which time field and which log the convention uses. A sparse setting that deletes 95% of
+the weights scores 87. Reported because it was asked for, not as a result — the metric
+that matters here is downstream error at a given size (paper §5.20, Table 17).
+
+`python scripts/weissman.py` reproduces it.
+
 ## What it does
 
 ```
@@ -365,8 +378,13 @@ The paper named three next steps. All three are implemented and measured by
   it *lowers* cosine by 0.6–2.0%; pointed at cosine instead it buys ≤0.01% and costs up
   to 8.6% RMSE on the random MLP. The global threshold is already near the per-tensor
   optimum, and the search costs 45–80× the encode time (paper §5.16).
-- [ ] **Random access.** Huffman codes are per layer and not seekable. The patch
-  sidecar avoids rewrites, but the decoder still reads whole layers.
+- [x] **Random access.** Huffman codes are not self-synchronising, so reading one
+  slice meant decoding the whole tensor. `checkpoint_every=N` now records
+  `(symbol index, bit offset)` pairs, and `decompress_slice(artifact, name, start,
+  stop)` seeks to the nearest one: on a 4.19M-weight layer, **0.05% overhead buys a
+  0.6 ms slice instead of a 455 ms full decode (756×)**. Off by default, so every
+  archive measured earlier is bit-identical. Sparse layers refuse to slice, since
+  they store positions rather than a dense stream (paper §5.19).
 - [x] **Real trained weights.** `scripts/real_model.py` runs the codec over two
   checkpoints of a 405k-parameter trained GNN (225 tensors) from
   [mandala-gnn](https://github.com/BoogerCheeseOnRye/mandala-gnn). It reaches only
@@ -525,7 +543,7 @@ covered by tests.
 ## Testing
 
 ```bash
-pytest tests/ -q          # 149 tests
+pytest tests/ -q          # 156 tests
 ```
 
 Coverage includes:
@@ -558,6 +576,9 @@ Coverage includes:
 - decoding: the fast path matches a reference decoder on four stream lengths, gives the
   same symbols for five block sizes, caches its packed table, and still raises on
   truncated streams and unassigned codes
+- random access: seeked slices equal the full decode for ternary, codebook and raw
+  layers, checkpoints land on symbol boundaries, the index stays under 1% of the tensor,
+  and out-of-range or sparse-layer slices raise
 - docs integrity: pages, assets and the generated dataset are present and
   internally consistent; paper tables are numbered in reading order and every row
   has a cell for every column

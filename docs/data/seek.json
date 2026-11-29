@@ -1,0 +1,48 @@
+{
+  "tensor": "2048x2048 float32, ternary tau=0.2",
+  "weights": 4194304,
+  "slice_weights": 1024,
+  "method": "median of 12 random offsets, best of 1 run each; slices asserted equal to the full decode",
+  "rows": [
+    {
+      "checkpoint_every": 0,
+      "checkpoints": 0,
+      "overhead_bytes": 0,
+      "overhead_pct": 0.0,
+      "archive_bytes": 690785,
+      "seek_ms": 455.4,
+      "full_ms": 455.4,
+      "speedup": 1.0
+    },
+    {
+      "checkpoint_every": 1024,
+      "checkpoints": 4096,
+      "overhead_bytes": 33020,
+      "overhead_pct": 0.197,
+      "archive_bytes": 723805,
+      "seek_ms": 0.56,
+      "full_ms": 455.4,
+      "speedup": 812.7
+    },
+    {
+      "checkpoint_every": 4096,
+      "checkpoints": 1024,
+      "overhead_bytes": 8444,
+      "overhead_pct": 0.05,
+      "archive_bytes": 699229,
+      "seek_ms": 0.6,
+      "full_ms": 455.4,
+      "speedup": 756.1
+    },
+    {
+      "checkpoint_every": 16384,
+      "checkpoints": 256,
+      "overhead_bytes": 2300,
+      "overhead_pct": 0.014,
+      "archive_bytes": 693085,
+      "seek_ms": 1.21,
+      "full_ms": 455.4,
+      "speedup": 375.8
+    }
+  ]
+}
