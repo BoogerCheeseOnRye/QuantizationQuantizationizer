@@ -259,31 +259,53 @@ Time from process start to the first prediction, best of three, one thread:
 
 The smaller archive is slower to load, because decoding is Python.
 
-## A Norn-sized online learner (§5.41)
+## A Norn-sized online learner (§5.41–5.44)
 
-MNIST, online perceptron, fixed synapse budget, three epochs, one seed. Dense reference:
+MNIST, online perceptron, fixed synapse budget, three epochs. Dense reference:
 87.30% at 31,360 B fp32.
+
+This table is one support (support 0); the spread over three is in the next.
 
 | Synapses | Accuracy | Raw B | Coded B | bits/synapse | µs/sample |
 |---|---|---|---|---|---|
-| 1,000 | 65.65% | 3,000 | 1,809 | 5.49 | 12.9 |
-| 5,000 | 85.94% | 15,000 | 9,241 | 5.26 | 27.3 |
-| 20,000 | 88.10% | 60,000 | 37,092 | 5.21 | 80.0 |
+| 5,000 | 86.22% | 15,000 | 9,210 | 5.21 | 37.6 |
+| 20,000 | 87.82% | 60,000 | 37,217 | 5.26 | 125.8 |
 
-Atrophy and migration: 85.94% with, 83.43% without.
-Untrained strengths with the same support: 7.00 bits/synapse.
+### Support spread (§5.43)
 
-## Sorting the support (§5.42)
+| Synapses | Support 0 | Support 1 | Support 2 | Mean | Spread |
+|---|---|---|---|---|---|
+| 5,000 | 86.22% | 85.02% | 86.76% | 86.00% | 1.74 |
+| 20,000 | 87.82% | 87.05% | 85.00% | 86.62% | 2.82 |
 
-Same trained models as §5.41; only the index layout changes.
+### Migration, paired (§5.43)
+
+| Support | With | Without | Δ |
+|---|---|---|---|
+| 0 | 87.25% | 87.33% | -0.08 |
+| 1 | 88.00% | 88.41% | -0.41 |
+| 2 | 85.53% | 85.46% | +0.07 |
+| 3 | 86.72% | 87.21% | -0.49 |
+| **mean** | | | **-0.23** |
+
+### Sorted support (§5.42)
 
 | Synapses | index unsorted | index sorted Δ | Coded B | Sorted B | Gain |
 |---|---|---|---|---|---|
-| 1,000 | 8.97 | 4.44 | 1,809 | 1,242 | 1.46× |
-| 5,000 | 9.52 | 2.41 | 9,241 | 4,797 | 1.93× |
-| 20,000 | 9.63 | 1.39 | 37,092 | 16,498 | 2.25× |
+| 5,000 | 9.52 | 2.41 | 9,210 | 4,766 | 1.93× |
+| 20,000 | 9.63 | 1.39 | 37,217 | 16,623 | 2.24× |
 
-Sorted deltas turn the address stream into the cheap half of the archive.
+### Where the payload goes (§5.44)
+
+| Component | Bits | Share |
+|---|---|---|
+| positions | 21,627 | 30.5% |
+| values | 40,656 | 57.4% |
+| tables | 4,096 | 5.8% |
+| scales | 4,416 | 6.2% |
+
+§5.41's 85.94% / 83.43% migration comparison was two draws from a distribution with a
+1.7-point spread; §5.43 replaces it with the paired test above.
 
 ### Where this stands against 2025–2026 work
 

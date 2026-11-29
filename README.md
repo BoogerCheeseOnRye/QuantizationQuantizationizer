@@ -2,10 +2,9 @@
 
 Extreme model compression: **1-bit quantization + structured pruning + weight sharing + Huffman entropy coding**.
 
-The Bat turns a PyTorch model into a self-contained `.thebat` archive, reports the
-**measured** size of that archive, and decompresses it back into a usable state
-dict. Every number below comes from bytes on disk, and `bat verify` checks the
-reconstruction against the original weights.
+The Bat turns a PyTorch model into a self-contained `.thebat` archive, reports the **measured**
+size of that archive, and decompresses it back into a usable state dict. Every number below comes
+from bytes on disk, and `bat verify` checks the reconstruction against the original weights.
 
 **The short version, in plain English.** The Bat writes a trained PyTorch model to disk as small
 as it can, reads it back, and measures what the smaller file costs in accuracy:
@@ -20,12 +19,11 @@ as it can, reads it back, and measures what the smaller file costs in accuracy:
 | A transformer, 1.8M params | codebook 16 | 7.52× | **+0.015 bits/char** (+1.0% perplexity) |
 
 On a transformer only the codebook survives (§5.33); fine-tuning rescues the mask, not the level.
-
 The ratio was never the hard part; whether the quantiser was allowed to shape the weights during
 training was. Every number is reproduced by a script under `scripts/`.
 
 📄 **[Paper](docs/paper.html)** — *Four-Stage Weight Compression, Measured End to End* (v3):
-40 measured tables, the least-squares scale theorem, the rate floor behind the 50–200×
+46 measured tables, the least-squares scale theorem, the rate floor behind the 50–200×
 question, and real-task checks on an MLP and two transformers.
 📐 **[Companion paper](docs/fidelity.html)** — *What Compression Fidelity Metrics Hide* (v1):
 why output drift is scale-dominated and gameable, and what to report instead.
@@ -120,7 +118,8 @@ Full CLI, format and library reference: [docs/mechanics.md](docs/mechanics.md).
 | Three bits: codebook vs int3 | 9.98× vs 9.04× | **codebook smaller (−0.49 pts)**, int3 better (−0.14 pts) | paper §5.38, Table 36 |
 | Fine-tuning a transformer from dense | 15.88× (sparse) | mask: **5.36 bits/char**; level: 5.25, worse than rounding (4.38) | paper §5.39, Table 37 |
 | 1996 coordinate triples vs the mask | 13.35× vs 42.84× | the triples cost **3.2× the bytes** at the same 95% sparsity | paper §5.40, Table 38 |
-| A Norn-sized online learner | 4,797 B coded | **85.94%** at 5,000 synapses; sorting the support cuts the archive 1.93× (9.52 → 2.41 bits) | paper §5.41–5.42, Tables 39–40 |
+| A Norn-sized online learner | 4,766 B coded | **86.22%** at 5,000 synapses; sorting the support cuts the archive 1.93× | paper §5.41–5.42, Tables 39–40 |
+| Migration, paired | -0.23 points | four supports, same data order: **a null result**; §5.41's 2.51 points withdrawn | paper §5.43, Table 42 |
 
 The full survey — two models, 30 archives, the comparison against int8/int4/int2/low-rank, and
 the 2025–2026 literature cross-checks — is in [docs/measurements.md](docs/measurements.md).
@@ -206,21 +205,21 @@ and the sections they produced — is in [docs/history.md](docs/history.md).
 | A trained mask | sparse 0.95 goes from 16.7% accuracy to **93.20%**, and to **51.94×** with the lossless stack — the 50× point at 2.90 points |
 | A transformer | 242k and 1.8M char models: codebook 16 keeps 6.59× at +0.099 bits/char and 7.52× at +0.015 — the penalty shrinks with size. Ternary, sparse and both trained variants stay unusable |
 | What a kernel would have to beat | 2-bit packing is 16× smaller and 1.17× slower than fp32 BLAS; fp16 is 67× slower; the speedup needs an ISA, not a format |
-| Three seeds | every §5.31 claim survives; post-training ternary costs 5.6–21.2 points, so 21.2 was the worst draw; the trained row reproduces at 51.88× |
+| Three seeds | every §5.31 claim survives; post-training ternary costs 5.6–21.2 points, so 21.2 was the worst draw |
 | The industry comparison | at 4 bits, plain int4 beats the codebook on size and accuracy; a stock INT8 kernel is 3.49× faster than fp32 |
 | Three bits | codebook wins bytes, int3 wins accuracy; a 3-bit file reaches a stock INT8 kernel after a 2.5 ms unpack — 2.67× smaller at rest, 3.6× faster in use |
 | Fine-tuning from dense | the mask learns (6.53 → 5.36 bits/char, beating scratch); the level does not — ternary fine-tuned is worse than rounded |
-| 1996 layouts | triples cost 3.2× the bytes of the blocked mask at 95%, and the 30× smaller archive loads *slower*, because decoding is Python |
-| Norn-sized learner | 5,000 online synapses reach 85.94% for 4,797 B; migration is worth 2.51 points |
-| Sorted support | the index bill was layout, not information: 9.52 bits unsorted, 2.41 sorted, archive 1.93× smaller |
+| 1996 layouts | triples cost 3.2× the bytes of the blocked mask, and the 30× smaller archive loads *slower* — decoding is Python |
+| Norn-sized learner | 5,000 online synapses reach 86.22% (85.02–86.76% over supports) for 4,766 B |
+| The index bill | unsorted addresses cost 9.52 bits, sorted 2.41 (archive 1.93× smaller); the paper's own coder already sorts, at 4.26 bits a position |
 | Any-Rate coded bit-plane | the half-bit step lands above the chord, and still loses to Huffman + ternary at 1.5 bits |
 
 ### Still open
 
-1. **A fused kernel.** §5.34 measures the gap: packed weights are 16× smaller and 1.17× slower,
-   because this CPU has no instruction that multiplies packed ternary. It needs CUDA or AVX-512.
-2. **Per-channel scales for the ternary arm.** §5.39's unexplained result — the level uses one scale
-   per tensor. Cheap to test, and it is the last place the format could still win on accuracy.
+1. **A fused kernel.** §5.34 measures the gap: packed weights are 16× smaller and 1.17× slower.
+   Needs CUDA or AVX-512, not another Python script.
+2. **Per-channel scales for the ternary arm** — §5.39's unexplained result, and the last place the
+   format could still win on accuracy.
 
 ## Documentation
 

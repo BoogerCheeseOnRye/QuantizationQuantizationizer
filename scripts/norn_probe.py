@@ -161,6 +161,8 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--epochs", type=int, default=4)
     parser.add_argument("--budgets", type=int, nargs="+", default=[1000, 5000, 20000])
+    parser.add_argument("--seeds", type=int, default=1,
+                        help="repeat every budget with this many supports and report the spread")
     parser.add_argument("--ablate", type=int, default=5000,
                         help="also train this budget with atrophy/migration switched off")
     args = parser.parse_args()
@@ -189,38 +191,60 @@ def main() -> int:
 
     budgets: List[Dict[str, float]] = []
     for synapses in args.budgets:
-        model = Norn(784, 10, synapses, seed=synapses, migrate=True)
-        snapshots = []
-        started = time.perf_counter()
-        for epoch in range(args.epochs):
-            order = rng.permutation(len(x_train))
-            for start in range(0, len(order), 256):
-                idx = order[start:start + 256]
-                model.learn(x_train[idx], y_train[idx])
-            moved = model.atrophy_and_migrate(x_train, y_train)
-            codes = quantise(model.weight)
-            coded = coded_bytes(codes)
-            acc = accuracy(model, x_test, y_test)
-            snapshots.append({"epoch": epoch + 1, "accuracy": round(acc, 4),
-                              "migrated": int(moved), **coded})
-        seconds = time.perf_counter() - started
-        final = snapshot = snapshots[-1]
-        per_sample_us = seconds / (args.epochs * len(x_train)) * 1e6
+        runs = []
+        for run in range(args.seeds):
+            model = Norn(784, 10, synapses, seed=synapses + 7919 * run, migrate=True)
+            snapshots = []
+            started = time.perf_counter()
+            for epoch in range(args.epochs):
+                order = rng.permutation(len(x_train))
+                for start in range(0, len(order), 256):
+                    idx = order[start:start + 256]
+                    model.learn(x_train[idx], y_train[idx])
+                moved = model.atrophy_and_migrate(x_train, y_train)
+                codes = quantise(model.weight)
+                coded = coded_bytes(codes)
+                acc = accuracy(model, x_test, y_test)
+                snapshots.append({"epoch": epoch + 1, "accuracy": round(acc, 4),
+                                  "migrated": int(moved), **coded})
+            seconds = time.perf_counter() - started
+            final = snapshots[-1]
+            per_sample_us = seconds / (args.epochs * len(x_train)) * 1e6
+            print(f"  {synapses:>6,} synapses, seed {run}: {final['accuracy']:.4f} "
+                  f"({final['bits_per_synapse']:.2f} bits/synapse, {per_sample_us:.1f} us/sample)")
+            runs.append({"seed": run, "accuracy": final["accuracy"],
+                         "per_sample_us": round(per_sample_us, 1),
+                         "archive_bytes": int(synapses * 3),
+                         "huffman_bytes": final["huffman_bytes"],
+                         "bits_per_synapse": final["bits_per_synapse"],
+                         "coded_bytes": int(final["huffman_bytes"]
+                                            + index_bytes(model.index, 784)["index_huffman_bytes"]),
+                         "coded_bytes_sorted": int(final["huffman_bytes"]
+                                                   + index_bytes(model.index, 784)
+                                                   ["index_delta_huffman_bytes"]),
+                         "index": index_bytes(model.index, 784),
+                         "snapshots": snapshots})
+        accuracies = [r["accuracy"] for r in runs]
+        snapshot = runs[0]
         print(f"  {synapses:>6,} synapses: {snapshot['accuracy']:.4f} "
-              f"({snapshot['bits_per_synapse']:.2f} bits/synapse, {per_sample_us:.1f} us/sample)")
+              f"({snapshot['bits_per_synapse']:.2f} bits/synapse, "
+              f"{snapshot['per_sample_us']:.1f} us/sample)"
+              + (f"  spread {min(accuracies):.4f}..{max(accuracies):.4f}" if len(runs) > 1 else ""))
+        first = runs[0]
         budgets.append({
             "synapses": synapses,
-            "accuracy": snapshot["accuracy"],
-            "per_sample_us": round(per_sample_us, 1),
-            "archive_bytes": int(synapses * 3),          # int8 strength + 16-bit index
-            "huffman_bytes": final["huffman_bytes"],
-            "bits_per_synapse": final["bits_per_synapse"],
-            "coded_bytes": int(final["huffman_bytes"] + index_bytes(model.index, 784)
-                               ["index_huffman_bytes"]),
-            "coded_bytes_sorted": int(final["huffman_bytes"] + index_bytes(model.index, 784)
-                                      ["index_delta_huffman_bytes"]),
-            "index": index_bytes(model.index, 784),
-            "snapshots": snapshots,
+            "accuracy": first["accuracy"],
+            "per_sample_us": first["per_sample_us"],
+            "archive_bytes": first["archive_bytes"],     # int8 strength + 16-bit index
+            "huffman_bytes": first["huffman_bytes"],
+            "bits_per_synapse": first["bits_per_synapse"],
+            "coded_bytes": first["coded_bytes"],
+            "coded_bytes_sorted": first["coded_bytes_sorted"],
+            "index": first["index"],
+            "snapshots": first["snapshots"],
+            "accuracies": accuracies,
+            "seed_spread": round(max(accuracies) - min(accuracies), 4),
+            "runs": runs,
         })
 
     # Does Grand's atrophy/migration earn its keep? Same budget, no rebirth.

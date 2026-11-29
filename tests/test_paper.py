@@ -597,7 +597,11 @@ def test_the_norn_section_quotes_the_probe():
     assert budgets[20000]["accuracy"] > dense["accuracy"], (
         "5.41 says 20,000 synapses passes the dense perceptron; if not, rewrite it"
     )
-    assert norn["accuracy"] > payload["ablation"]["accuracy"], "migration must help, or 5.41 is wrong"
+    # 5.41's migration claim was withdrawn in 5.43; the paired probe is the surviving evidence.
+    migration = json.loads((PAPER.parent / "data" / "norn_migration.json").read_text(encoding="utf-8"))
+    assert abs(migration["mean_delta"]) < 0.01, (
+        "5.43 reports migration as a null result; if it becomes positive, rewrite both sections"
+    )
     assert norn["bits_per_synapse"] < payload["untrained_control"]["bits_per_synapse"], (
         "5.41 says trained strengths code smaller than untrained ones"
     )
@@ -627,7 +631,45 @@ def test_the_sorted_support_correction_holds():
     # 5.41 must point forward to the correction rather than still claiming incompressibility.
     section41 = html.split("5.41 A Norn-sized learner")[1].split("5.42 Sorting the support")[0]
     assert "cannot be compressed at all" not in section41
-    assert "§5.42 corrects it" in section41
+    assert "§5.42 shows" in section41
     section42 = html.split("5.42 Sorting the support")[1].split("<h2>")[0]
     norn = [row for row in payload["budgets"] if row["synapses"] == 5000][0]
     assert f"{norn['coded_bytes_sorted']:,}" in section42
+
+
+def test_the_seed_and_migration_sections_quote_their_probes():
+    """5.43 withdraws two of 5.41's claims; 5.44 reads the accounting out of the artifact."""
+    import json
+
+    def load(name):
+        return json.loads((PAPER.parent / "data" / name).read_text(encoding="utf-8"))
+
+    norn = load("norn.json")
+    budgets = {row["synapses"]: row for row in norn["budgets"]}
+    for row in budgets.values():
+        assert len(row["accuracies"]) == 3
+        spread = max(row["accuracies"]) - min(row["accuracies"])
+        assert abs(spread - row["seed_spread"]) < 1e-6
+    # The means, not the best draws, are what 5.43 reports.
+    for row in budgets.values():
+        assert sum(row["accuracies"]) / 3 < norn["dense"]["accuracy"], (
+            "5.43 says every mean sits below dense; if a mean passes it, rewrite the section"
+        )
+
+    migration = load("norn_migration.json")
+    assert migration["wins"] < len(migration["pairs"]), "a null result survives only if it stays null"
+    deltas = [row["delta"] for row in migration["pairs"]]
+    assert abs(sum(deltas) / len(deltas) - migration["mean_delta"]) < 1e-4
+
+    split = load("sparse_split.json")
+    assert split["bits"]["positions"] < split["bits"]["values"], (
+        "5.44 says values are the larger half of the payload"
+    )
+    assert split["bits_per_position_sorted"] < split["bits_per_position_unsorted_bound"]
+
+    html = PAPER.read_text(encoding="utf-8")
+    section = html.split("5.43 Three seeds")[1].split("5.44 What the sparse archive")[0]
+    assert f"{migration['mean_delta'] * 100:+.2f}" in section
+    assert f"{budgets[5000]['seed_spread'] * 100:.2f}" in section
+    accounting = html.split("5.44 What the sparse archive")[1].split("<h2>")[0]
+    assert f"{split['bits']['positions']:,}" in accounting

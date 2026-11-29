@@ -245,37 +245,25 @@ and keeps only the open items.
 
 - **A Norn-sized learner** — §5.41, Table 39. The 1996 brain rebuilt at second hand: 5,000
   (input, class, strength) triples, an online perceptron update, and Grand's atrophy-and-migration
-  cycle every epoch. On MNIST it reaches 85.94% (coded 9,241 B) against
-  87.30% for a dense perceptron at 31,360 B; 20,000 synapses pass the
-  dense model at 88.10%. Migration is worth 2.51 points
-  (83.43% without it). The bytes split unevenly: trained strengths code to
-  5.26 bits, *below* the 7.00 of an untrained net, while the indices cost
-  9.52 — two thirds of the archive is the wiring, which *looked* incompressible.
-
+  cycle every epoch. On MNIST one support reaches 86.22% (coded 9,210 B)
+  against 87.30% for a dense perceptron at 31,360 B. The claim that
+  migration added 2.51 points did not survive §5.43 and is withdrawn there.
 - **Sorting the support** — §5.42, Table 40. The wiring claim was a layout artefact. Sorting each
-  class's support by input address and Huffman-coding the gaps takes the address from 9.52 to
-  2.41 bits per synapse at 5,000 and to
-  1.39 at 20,000, cutting the archive from 9,241 to
-  4,797 B (1.93×) and from 37,092 to
-  16,498 B (2.25×). §5.41's paragraph is corrected in
-  place; the surviving claim is directional (a learned support still costs more than a dense weight
-  at 0.75 bits) and the Norn now reaches 85.94% in half the bytes of this paper's 97.15% MLP.
-- **A stock INT8 kernel is 3.49× faster than fp32 BLAS** on this CPU (1.012 ms vs 3.533 ms,
-  256×1024 by 1024×768, one thread, best of 25). So §5.34's conclusion gets split: no instruction
-  multiplies a ternary symbol here, but compression is not inherently a storage-only result — an
-  eight-bit format gets 3.5× for free.
-- [x] **A coded bit-plane** — Any-Rate's half-bit construction, measured rather than cited
-  (§5.32, after [Lee et al. 2026](https://arxiv.org/abs/2611.34402)). Snapping the low plane
-  of each 8-weight block to an extended Hamming codeword lands **above the chord** between
-  integer rates (0.96426 at 2.539 bits against an interpolated 0.95288), so the mechanism
-  works; but at 1.539 bits it gives cosine 0.81340 while this codec's ternary gives 0.90682
-  for 1.592 bits, so entropy coding already buys more than the constraint does. Measured, not
-  adopted; `scripts/bitplane_probe.py`.
-
-### Still open (and measured, not guessed)
-
-1. **A ternary kernel.** Everything here decompresses to FP32 before inference, so the archive
-   is a storage format, not an inference speedup.
-2. **A transformer.** Every accuracy number in both papers comes from a 101k-parameter MLP on
-   MNIST. Paper §7 also records the result that argues against the whole approach — Model
-   Carving, where topology learned during training beats post-hoc compression.
+  class's support by input address and Huffman-coding the gaps takes the address from
+  9.52 to 2.41 bits per synapse at 5,000 and to
+  1.39 at 20,000, cutting the archive from 9,210 to
+  4,766 B (1.93×) and from 37,217 to
+  16,623 B (2.24×). §5.41's paragraph is corrected in place.
+- **Three seeds and a paired ablation** — §5.43, Tables 41–42. The Norn over three supports:
+  5,000 synapses 85.02–86.76% (spread
+  1.74), 20,000 85.00–87.82%
+  (spread 2.82); both means sit below the dense perceptron, so §5.41's claim that
+  20,000 passed dense was one lucky support. Migration, paired on support and data order over four
+  supports, is -0.23 points with 1 of 4 positive — a null
+  result, and the 2.51 points are withdrawn.
+- **What the sparse archive already does right** — §5.44, Table 43. The paper's own coder already
+  sorts and delta-codes positions. Reading the artifact's payload back: positions are
+  30.6% of it at 4.26 bits each against an unsorted
+  order-0 bound of 16.54 (3.9×),
+  values 57.4%, tables and scales
+  12.0%.

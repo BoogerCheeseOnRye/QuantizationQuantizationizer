@@ -1,0 +1,34 @@
+{
+  "task": "MNIST digit MLP, sparse 0.95, accounting read back out of the artifact",
+  "nnz": 5082,
+  "layers": [
+    {
+      "nnz": 5018,
+      "positions_bits": 21322,
+      "value_bits": 40144,
+      "table_bits": 2048,
+      "scale_bits": 4096,
+      "bits_per_position": 4.249
+    },
+    {
+      "nnz": 64,
+      "positions_bits": 305,
+      "value_bits": 512,
+      "table_bits": 2048,
+      "scale_bits": 320,
+      "bits_per_position": 4.766
+    }
+  ],
+  "bits": {
+    "positions": 21627,
+    "values": 40656,
+    "tables": 4096,
+    "scales": 4416,
+    "total": 70795
+  },
+  "share_of_positions": 0.3055,
+  "bits_per_position_sorted": 4.256,
+  "bits_per_position_unsorted_bound": 16.535,
+  "archive_bytes_zip": 13445,
+  "archive_bytes_deflate": 9448
+}

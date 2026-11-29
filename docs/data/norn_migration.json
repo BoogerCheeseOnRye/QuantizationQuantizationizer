@@ -1,0 +1,35 @@
+{
+  "task": "MNIST, 5,000-synapse Norn, migration on vs off, paired on support and data order",
+  "synapses": 5000,
+  "epochs": 3,
+  "pairs": [
+    {
+      "seed": 0,
+      "with_migration": 0.8725,
+      "without": 0.8733,
+      "delta": -0.0008
+    },
+    {
+      "seed": 1,
+      "with_migration": 0.88,
+      "without": 0.8841,
+      "delta": -0.0041
+    },
+    {
+      "seed": 2,
+      "with_migration": 0.8553,
+      "without": 0.8546,
+      "delta": 0.0007
+    },
+    {
+      "seed": 3,
+      "with_migration": 0.8672,
+      "without": 0.8721,
+      "delta": -0.0049
+    }
+  ],
+  "mean_delta": -0.0023,
+  "min_delta": -0.0049,
+  "max_delta": 0.0007,
+  "wins": 1
+}
