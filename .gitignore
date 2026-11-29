@@ -18,3 +18,8 @@ decompressed.pt
 
 # Screenshots captured during review
 artifacts/
+
+# Local runner output (scripts/local.sh)
+logs/
+.pip-cache/
+tmp/

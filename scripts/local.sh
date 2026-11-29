@@ -1,0 +1,242 @@
+#!/usr/bin/env bash
+# One entry point for running The Bat on a small machine.
+#
+# The published numbers were measured on two CPU threads (§5.36: two threads reproduces them
+# exactly, four thrash), the tests and probes need PyTorch, and a CPU-only torch install is
+# about 1.1 GB — more than a 32 GB eMMC wants to give. So this script pins the threads, keeps
+# every byte it downloads on a disk you choose, and runs one job at a time, logging each.
+#
+#   ./scripts/local.sh setup              venv + CPU torch + pytest/flake8   (once, ~10 min)
+#   ./scripts/local.sh test               the 227-test suite and flake8      (~4 min)
+#   ./scripts/local.sh conv               the conv-net frontier, §5.48       (~2 min/seed)
+#   ./scripts/local.sh entropy            prefix tax vs rANS, §5.47          (~1 min)
+#   ./scripts/local.sh all                test, then conv at seeds 0 1 2, then entropy
+#   ./scripts/local.sh shell              a shell with the venv active
+#
+# Options, in any position:
+#   --home DIR      where .venv, logs, pip cache and build temp live (default: this repo;
+#                   point it at an SD card: --home /run/media/$USER/CARD/bat)
+#   --threads N     torch threads (default 2, the protocol the paper was measured under; a
+#                   4 GB machine can pass 4, but the results stop matching the paper)
+#   --seeds "0 1 2" seeds for the conv job (default "0")
+#   --epochs N      epochs for the conv job (default 3, as in §5.48)
+#   --torch auto|system|pip   auto uses a system PyTorch if one imports, else pip's CPU wheel
+#   --force         rebuild the venv even if it looks ready
+#   --dry-run       print the commands instead of running them
+#
+# Android/Termux: PyTorch has no pip wheel there. Install it from the Termux repository
+# (pkg install python python-pip python-torch), then run
+# `./scripts/local.sh setup --torch system`.
+set -euo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+JOB="${1:-test}"
+[ "$#" -gt 0 ] && shift
+
+HOME_DIR="$REPO"
+THREADS=2
+SEEDS="0"
+EPOCHS=3
+TORCH_MODE="auto"
+FORCE=0
+DRY_RUN=0
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --home) HOME_DIR="${2:?--home needs a directory}"; shift 2 ;;
+    --threads) THREADS="${2:?--threads needs a number}"; shift 2 ;;
+    --seeds) SEEDS="${2:?--seeds needs a list}"; shift 2 ;;
+    --epochs) EPOCHS="${2:?--epochs needs a number}"; shift 2 ;;
+    --torch) TORCH_MODE="${2:?--torch needs auto, system or pip}"; shift 2 ;;
+    --force) FORCE=1; shift ;;
+    --dry-run) DRY_RUN=1; shift ;;
+    -h|--help) JOB="help"; shift ;;
+    *) echo "unknown option: $1 (try --help)" >&2; exit 2 ;;
+  esac
+done
+
+VENV="$HOME_DIR/.venv"
+PYTHON="$VENV/bin/python"
+LOGDIR="$HOME_DIR/logs"
+export PIP_CACHE_DIR="$HOME_DIR/.pip-cache"
+export TMPDIR="$HOME_DIR/tmp"
+export OMP_NUM_THREADS="$THREADS"
+export MKL_NUM_THREADS="$THREADS"
+export MALLOC_ARENA_MAX=2
+export PYTHONUNBUFFERED=1
+
+say() { printf '%s\n' "$*"; }
+
+usage() {
+  cat <<'EOF'
+./scripts/local.sh <job> [options]
+
+jobs
+  setup      create .venv, install CPU-only torch, pytest and flake8   (once, ~10 min)
+  test       run the 233-test suite and flake8                          (~4 min)
+  conv       train and charge the conv net (paper §5.48)                (~2 min/seed)
+  entropy    measure the prefix tax against rANS (paper §5.47)          (~1 min)
+  all        test, then conv at seeds 0 1 2, then entropy
+  shell      open a shell with the venv active
+
+options
+  --home DIR      put .venv, logs, pip cache and build temp on another disk
+                  (e.g. an SD card: --home /run/media/$USER/CARD/bat)
+  --threads N     torch threads (default 2, the protocol the paper was measured under)
+  --seeds "0 1 2" seeds for the conv job (default "0")
+  --epochs N      epochs for the conv job (default 3, as in §5.48)
+  --torch MODE    auto (default), system, or pip
+  --force         rebuild the venv even if it looks ready
+  --dry-run       print the commands instead of running them
+
+Android/Termux has no PyTorch wheel on PyPI: pkg install python python-pip python-torch,
+then ./scripts/local.sh setup --torch system
+EOF
+  exit 0
+}
+
+preflight() {
+  local cores mem_kb mem_gib free_gib cpu
+  cores="$(nproc 2>/dev/null || echo '?')"
+  mem_kb="$(awk '/MemTotal/ {print $2}' /proc/meminfo 2>/dev/null || echo 0)"
+  mem_gib="$((mem_kb / 1024 / 1024))"
+  cpu="$(awk -F': ' '/model name/ {print $2; exit}' /proc/cpuinfo 2>/dev/null || uname -m)"
+  mkdir -p "$HOME_DIR" "$LOGDIR" "$TMPDIR"
+  free_gib="$(df -Pk "$HOME_DIR" | awk 'NR==2 {printf "%d", $4 / 1024 / 1024}')"
+  say "repo     $REPO"
+  say "disk     $HOME_DIR — ${free_gib} GiB free"
+  say "cpu      ${cores} x ${cpu} (using ${THREADS} threads)"
+  say "memory   ${mem_gib} GiB total"
+  if [ "$free_gib" -lt 3 ]; then
+    say "warning: a CPU torch install needs about 1.5 GiB with the pip cache; point --home at a"
+    say "         bigger disk, or delete \$HOME_DIR/.pip-cache after setup."
+  fi
+}
+
+system_torch() { python3 -c 'import torch' >/dev/null 2>&1; }
+
+run() {
+  local name="$1" cwd="$2"
+  shift 2
+  local log="$LOGDIR/${name}-$(date +%Y%m%d-%H%M%S).log"
+  local start=$SECONDS
+  say ""
+  say "-> $name: $*"
+  if [ "$DRY_RUN" = 1 ]; then
+    say "   (dry run, not executed)"
+    return 0
+  fi
+  set +e
+  ( cd "$cwd" && "$@" ) 2>&1 | tee "$log"
+  local status="${PIPESTATUS[0]}"
+  set -e
+  say "<- $name finished in $((SECONDS - start))s, exit $status — log: $log"
+  return "$status"
+}
+
+venv_hint() {
+  if [ "$HOME_DIR" = "$REPO" ]; then
+    say "no venv yet — run: ./scripts/local.sh setup"
+  else
+    say "no venv yet — run: ./scripts/local.sh setup --home $HOME_DIR"
+  fi
+}
+
+need_venv() {
+  if [ ! -x "$PYTHON" ]; then
+    venv_hint
+    exit 2
+  fi
+}
+
+setup() {
+  if [ "$FORCE" = 0 ] && [ -x "$PYTHON" ] \
+     && "$PYTHON" -c 'import torch, numpy, click' >/dev/null 2>&1; then
+    say "venv is ready: $("$PYTHON" -V 2>&1) at $VENV"
+    "$PYTHON" -c 'import torch; print("torch", torch.__version__)'
+    return 0
+  fi
+
+  if [ "$TORCH_MODE" = "system" ] || { [ "$TORCH_MODE" = "auto" ] && system_torch; }; then
+    say "using the system PyTorch (venv with --system-site-packages)"
+    run venv "$REPO" python3 -m venv --system-site-packages "$VENV"
+  else
+    if [ "$(uname -o 2>/dev/null || true)" = "Android" ]; then
+      say "This looks like Termux, and PyTorch has no pip wheel for Android."
+      say "  pkg install python python-pip python-torch"
+      say "  ./scripts/local.sh setup --torch system"
+      return 2
+    fi
+    run venv "$REPO" python3 -m venv "$VENV"
+  fi
+
+  run pip-upgrade "$REPO" "$PYTHON" -m pip install --upgrade pip
+  if ! "$PYTHON" -c 'import torch' >/dev/null 2>&1; then
+    say ""
+    say "installing CPU-only torch — the big download, about 1 GiB"
+    run torch "$REPO" "$PYTHON" -m pip install \
+      --index-url https://download.pytorch.org/whl/cpu torch
+  fi
+  run requirements "$REPO" "$PYTHON" -m pip install -r "$REPO/requirements.txt"
+  run devtools "$REPO" "$PYTHON" -m pip install pytest flake8
+  say ""
+  say "done: $("$PYTHON" -c 'import torch; print("torch", torch.__version__)' 2>&1)"
+  say "next: ./scripts/local.sh test"
+}
+
+job_test() {
+  need_venv
+  local failed=0
+  run pytest "$REPO" "$PYTHON" -m pytest tests/ -q || failed=1
+  run flake8 "$REPO" "$PYTHON" -m flake8 tests/ scripts/ quantization.py weight_sharing.py \
+    analysis.py bat.py example.py lossy_score.py recovery.py steering.py || failed=1
+  say ""
+  if [ "$failed" = 0 ]; then say "both clean"; else say "something failed, see the logs above"; fi
+  return "$failed"
+}
+
+job_conv() {
+  need_venv
+  local seed tag
+  for seed in $SEEDS; do
+    if [ "$seed" = 0 ]; then tag=""; else tag="_s$seed"; fi
+    run "conv-seed$seed" "$REPO" "$PYTHON" scripts/conv_task.py \
+      --epochs "$EPOCHS" --seed "$seed" --tag "$tag" || return 1
+  done
+  say ""
+  say "wrote docs/data/conv_task*.json for seeds: $SEEDS"
+  say "the docs quote the three-seed means, so diff before committing:"
+  say "  git diff --stat docs/data/"
+}
+
+job_entropy() {
+  need_venv
+  run entropy "$REPO" "$PYTHON" scripts/entropy_probe.py
+}
+
+job_all() {
+  job_test
+  SEEDS="0 1 2"
+  job_conv
+  job_entropy
+  say ""
+  say "all jobs finished; docs/data/ has fresh JSON and the docs quote the three-seed means"
+}
+
+case "$JOB" in
+  help|-h|--help) usage ;;
+  setup) preflight; setup ;;
+  test) preflight; job_test ;;
+  conv) preflight; job_conv ;;
+  entropy) preflight; job_entropy ;;
+  all) preflight; job_all ;;
+  shell)
+    need_venv
+    say "activating $VENV (exit to leave)"
+    # shellcheck disable=SC1091
+    . "$VENV/bin/activate"
+    cd "$REPO"
+    exec "${SHELL:-bash}"
+    ;;
+  *) echo "unknown job: $JOB (try --help)" >&2; exit 2 ;;
+esac

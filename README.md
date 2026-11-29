@@ -67,8 +67,9 @@ pip install pytest            # for the test suite
 pip install .                 # optional: installs the `bat` console script
 ```
 
-CPU-only PyTorch keeps the install small:
-`pip install torch --index-url https://download.pytorch.org/whl/cpu`. Docker:
+On a small machine `./scripts/local.sh setup` does all of that in one go and `./scripts/local.sh
+test` checks it: CPU-only PyTorch, two threads (the protocol the paper was measured under),
+every download on the disk you choose (`--home`, e.g. an SD card), one job at a time. Docker:
 `docker build -t bat-compressor . && docker run --rm bat-compressor --help`.
 
 ## Quick start
@@ -260,7 +261,7 @@ from `file://`; to serve them locally, `python -m http.server -d docs 3000`.
 
 ## Testing
 
-`pytest tests/ -q` runs the 227 tests. The suite covers the codec, the CLI, all three
+`pytest tests/ -q` runs the 233 tests. The suite covers the codec, the CLI, all three
 containers, every roadmap feature and the docs themselves — pages, data and tables are
 cross-checked, so numbers cannot drift apart silently.
 
