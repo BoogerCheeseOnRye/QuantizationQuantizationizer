@@ -1383,6 +1383,50 @@
       one — and an outer pass is the cheap way to capture it without a format change.
     </p>
 
+    <h3>5.23 Banking the outer-compression result as a container</h3>
+    <p>
+      Section 5.22 measured that an outer pass over the archive saves 4% on a ternary
+      archive and 30% on a sparse one, and left the saving on the table rather than change
+      any published size. This section banks it as a third container,
+      <code>deflate</code>: the packed stream of Section 5.15, compressed with zlib -9,
+      behind its own magic bytes. <code>load</code> sniffs the magic, so all three
+      containers read through the same call, and the default stays <code>zip</code> so
+      every number published earlier in this paper remains exactly what it was.
+    </p>
+    <table>
+      <caption>
+        <strong>Table 20.</strong> Archive size in all three containers. Every row was
+        written to disk, loaded back and decompressed to tensors that compare equal to the
+        in-memory decode. Ratios are against the float32 state dict.
+      </caption>
+      <thead>
+        <tr><th>Model</th><th>Setting</th><th>zip</th><th>packed</th><th>deflate</th><th>vs packed</th><th>ratio (zip)</th><th>ratio (deflate)</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>mlp-526k</td><td>ternary 0.2</td><td>123,065</td><td>118,233</td><td>113,389</td><td>-4.10%</td><td>17.10×</td><td>18.56×</td></tr>
+        <tr><td>mlp-526k</td><td>codebook 16</td><td>274,809</td><td>270,093</td><td>268,177</td><td>-0.71%</td><td>7.66×</td><td>7.85×</td></tr>
+        <tr class="highlight"><td>mlp-526k</td><td>sparse 0.95</td><td>64,112</td><td>58,733</td><td>46,900</td><td>-20.15%</td><td>32.82×</td><td>44.87×</td></tr>
+        <tr><td>gnn-ar-patches</td><td>ternary 0.2</td><td>124,668</td><td>101,806</td><td>100,729</td><td>-1.06%</td><td>11.95×</td><td>14.79×</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The container buys 20.15% on the sparse archive (32.82× → 44.87×), 4.10% on ternary
+      (17.10× → 18.56×), 0.71% on codebook sharing and 1.06% on the GNN checkpoint. The
+      spread is the same diagnosis as Section 5.22: what compresses is what the entropy
+      coder never saw — the sparse value stream and the float32 side channels — and a
+      codebook archive that is already dominated by Huffman-coded indices has almost
+      nothing left for deflate to find.
+    </p>
+    <p>
+      Two properties matter more than the percentages. The compressed container is
+      deterministic (a test asserts two writes are byte-identical), and patch digests are
+      unaffected because they hash <code>pack_artifact</code> rather than whatever the
+      container wrote. The remaining upside is still in the format rather than the
+      container: coding the sparse values and the side channels directly would beat a
+      generic deflate pass on both size and decode time, and that is the next change
+      rather than this one.
+    </p>
+
     <h2>6. The rate floor: why 50–200× is not reachable here</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -1416,7 +1460,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 20.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 21.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -1491,11 +1535,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 21).
+      rule and the same coder (Table 22).
     </p>
     <table>
       <caption>
-        <strong>Table 21.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 22.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -1542,12 +1586,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 22 edits
+      an edit is representable only if it crosses a rounding boundary. Table 23 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 22.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 23.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

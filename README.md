@@ -185,6 +185,9 @@ python bat.py patch model.thebat edits.json -o model.patched.thebat
 
 # Packed container: one header plus raw tensor bytes (45% smaller on many-tensor models)
 python bat.py compress model.pt -o model.thebat --container packed
+
+# Deflated container: packed, then zlib -9 (another 4% on ternary, 20% on sparse)
+python bat.py compress model.pt -o model.thebat --container deflate
 ```
 
 `compress` writes `model.thebat` plus `model_report.json` (per-layer bits, sparsity,
@@ -411,6 +414,11 @@ The paper named three next steps. All three are implemented and measured by
   it *lowers* cosine by 0.6–2.0%; pointed at cosine instead it buys ≤0.01% and costs up
   to 8.6% RMSE on the random MLP. The global threshold is already near the per-tensor
   optimum, and the search costs 45–80× the encode time (paper §5.16).
+- [x] **Deflated container.** Section 5.22's outer-pass finding is now a container:
+  `--container deflate` is the packed stream compressed with zlib -9, verified to load
+  and decode identically. **−20.15% on the sparse archive (32.82× → 44.87×)**, −4.10% on
+  ternary (17.10× → 18.56×), −0.71% on codebook, −1.06% on the GNN. Deterministic, and
+  patch digests are unaffected because they hash the packed stream (paper §5.23).
 - [x] **Outer compression and media containers.** Asked whether gzip on top helps, and
   whether an archive can live in an image: xz over the archive saves **6.9%** (ternary),
   **4.2%** (packed ternary), **0.7–1.7%** (codebook) and **28–32%** (sparse). PNG is only
@@ -452,9 +460,10 @@ The paper named three next steps. All three are implemented and measured by
 ### Still open (and measured, not guessed)
 
 1. **Entropy-code the uncoded fields.** Sparse `values` (44% compressible), `scale`
-   vectors and passthrough tensors (18–31%). Ceiling is the xz column in §5.22 — about
-   7% of a ternary archive, 30% of a sparse one. Not done because it changes every
-   published byte count; an outer pass captures the same bytes today.
+   vectors and passthrough tensors (18–31%). The `deflate` container now banks most of
+   this (20% on sparse, 4% on ternary, §5.23), but coding the fields directly would beat
+   a generic deflate pass on both size and decode time, and would change the packed
+   numbers rather than sit beside them.
 2. **An order-1 or LZ stage over the coded stream**, worth the remaining ~2.4% that LZ
    finds on data Huffman already coded.
 3. **A ternary kernel.** Everything here decompresses to FP32 before inference, so the
@@ -534,7 +543,8 @@ versions and foreign files are rejected.
 Shared options: `--mode {ternary,codebook,sparse}`, `--threshold` (a number, or `auto`
 for the per-layer search of paper §5.16), `--codebook-size`, `--block-size`,
 `--prune-ratio`, `--sparsity` (sparse mode), `--scale {mean,ls}` (ternary scale rule),
-`--container {zip,packed}` (archive serialisation).
+`--container {zip,packed,deflate}` (archive serialisation; `load` sniffs the magic, so
+all three read through the same call).
 
 ## How the pieces work
 
@@ -600,7 +610,7 @@ covered by tests.
 ## Testing
 
 ```bash
-pytest tests/ -q          # 163 tests
+pytest tests/ -q          # 168 tests
 ```
 
 Coverage includes:
@@ -639,6 +649,9 @@ Coverage includes:
 - lossy score: code packing keeps every bit, quantiser error falls monotonically with
   width, constant tensors survive, the distortion lookup is a step over measured points,
   and the score reduces to gain × speed
+- deflate container: round-trips equal to the packed artifact, is never larger than
+  packed for any mode, saves and loads by magic-byte sniffing, is byte-deterministic, and
+  rejects tampered or truncated streams
 - docs integrity: pages, assets and the generated dataset are present and
   internally consistent; paper tables are numbered in reading order and every row
   has a cell for every column

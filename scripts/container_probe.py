@@ -1,24 +1,14 @@
-"""The same archives in both containers.
+"""Archive size in all three containers, with the round trip checked.
 
-A ``.thebat`` file can be written two ways. ``zip`` is ``torch.save``: portable and
-inspectable, but every tensor object carries roughly 290 bytes of framing. ``packed``
-writes one zlib-compressed JSON header followed by the raw tensor bytes, so the
-framing is paid once.
-
-Both containers hold the identical payload, so this is a pure container comparison:
-whatever the packed stream saves is overhead, not coding. It prints the archive size
-each way and checks that both decode to the same weights.
-
-    python scripts/container_probe.py
     python scripts/container_probe.py --mandala ../mandala-gnn
 
-Without ``--mandala`` it measures the two MLPs this repository builds; with it, the
-MandalaNet checkpoints are added, which is where the framing dominates.
+Writes docs/data/containers.json.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -28,104 +18,92 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from weight_sharing import ModelCompressor, pack_artifact, unpack_artifact  # noqa: E402
+from weight_sharing import ModelCompressor  # noqa: E402
+from make_report import build_models  # noqa: E402
 
-SETTINGS = (
-    ("ternary", {"threshold": 0.2}),
-    ("codebook", {"codebook_size": 16}),
-    ("sparse", {"sparsity": 0.95}),
-)
-
-
-def mlp_models():
-    from make_report import build_models
-
-    return [(entry["id"], entry["model"]) for entry in build_models()]
+CONTAINERS = ("zip", "packed", "deflate")
+SETTINGS = [
+    {"mode": "ternary", "threshold": 0.2},
+    {"mode": "codebook", "codebook_size": 16},
+    {"mode": "sparse", "sparsity": 0.95},
+]
 
 
-def gnn_models(mandala: Path):
-    if not (mandala / "runs").is_dir():
-        return []
-    models = []
-    for run in ("main-chart", "synth-gnn"):
-        payload = torch.load(mandala / "runs" / run / "model.pt",
-                             map_location="cpu", weights_only=False)
-        state = {k: v.float() for k, v in payload["state_dict"].items()}
-        models.append((f"mandalanet-{run}", state))
-    return models
-
-
-def state_of(model):
-    if isinstance(model, dict):
-        return {k: v for k, v in model.items()}
-    return {k: v.detach().clone() for k, v in model.state_dict().items()}
-
-
-def measure(model_id, model, mandala_weighted: bool):
-    state = state_of(model)
-    params = sum(t.numel() for t in state.values())
-    fp32 = 4 * params
+def measure(label: str, state, settings) -> list:
+    fp32_bytes = 4 * sum(int(t.numel()) for t in state.values())
     rows = []
-    for mode, kwargs in SETTINGS if not mandala_weighted else SETTINGS[:1]:
-        compressor = ModelCompressor(mode=mode, **kwargs)
+    for setting in settings:
+        compressor = ModelCompressor(**setting)
         artifact = compressor.compress(state)["artifact"]
-        zip_bytes = ModelCompressor.artifact_bytes(artifact, "zip")
-        packed_bytes = ModelCompressor.artifact_bytes(artifact, "packed")
-
         reference = compressor.decompress(artifact)
-        repacked = compressor.decompress(unpack_artifact(pack_artifact(artifact)))
-        identical = all(torch.equal(reference[name], repacked[name]) for name in reference)
-
-        rows.append({
-            "setting": mode if mode != "ternary" else f"ternary tau={kwargs['threshold']:g}",
-            "zip_bytes": zip_bytes,
-            "packed_bytes": packed_bytes,
-            "saving_pct": round(100 * (zip_bytes - packed_bytes) / zip_bytes, 1),
-            "ratio_zip": round(fp32 / zip_bytes, 2),
-            "ratio_packed": round(fp32 / packed_bytes, 2),
-            "identical_decode": bool(identical),
-        })
-    return {
-        "id": model_id,
-        "tensors": len(state),
-        "params": params,
-        "fp32_bytes": fp32,
-        "rows": rows,
-    }
+        sizes = {}
+        for container in CONTAINERS:
+            tmp = ROOT / "artifacts" / "_container.tmp"
+            written = compressor.save(artifact, tmp, container=container)
+            loaded = ModelCompressor.load(tmp)
+            rebuilt = compressor.decompress(loaded)
+            assert all(torch.equal(rebuilt[k], reference[k]) for k in reference), (
+                label, setting, container
+            )
+            if container != "zip":  # a zip records the file name, so its size is path-dependent
+                assert written == ModelCompressor.artifact_bytes(artifact, container)
+            # record the canonical size, so these match the numbers published elsewhere
+            sizes[container] = ModelCompressor.artifact_bytes(artifact, container)
+            tmp.unlink()
+        rows.append(
+            {
+                "model": label,
+                "setting": f"{setting['mode']} "
+                + str(setting.get("threshold") or setting.get("codebook_size") or setting.get("sparsity")),
+                "fp32_bytes": fp32_bytes,
+                **sizes,
+                "ratio_zip": round(fp32_bytes / sizes["zip"], 2),
+                "ratio_deflate": round(fp32_bytes / sizes["deflate"], 2),
+                "deflate_pct": round(100 * (sizes["deflate"] - sizes["packed"]) / sizes["packed"], 2),
+            }
+        )
+    return rows
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--mandala", type=Path, default=None)
-    parser.add_argument("--out", type=Path, default=ROOT / "docs" / "data" / "container.json")
+    parser.add_argument("--mandala", type=Path, default=ROOT.parent / "mandala-gnn")
+    parser.add_argument("--out", type=Path, default=ROOT / "docs" / "data" / "containers.json")
     args = parser.parse_args()
 
-    models = [(model_id, model, False) for model_id, model in mlp_models()]
-    if args.mandala:
-        models += [(model_id, model, True) for model_id, model in gnn_models(args.mandala)]
+    entry = build_models()[0]
+    state = {k: v.detach().clone().float() for k, v in entry["model"].state_dict().items()}
+    rows = measure("mlp-526k", state, SETTINGS)
 
-    entries = [measure(model_id, model, weighted) for model_id, model, weighted in models]
-    for entry in entries:
-        for row in entry["rows"]:
-            print(f"{entry['id']:<22} {row['setting']:<16} "
-                  f"zip {row['zip_bytes']:>8,} B  packed {row['packed_bytes']:>8,} B  "
-                  f"-{row['saving_pct']:>4.1f}%  {row['ratio_zip']:>5.2f}x -> "
-                  f"{row['ratio_packed']:>5.2f}x")
+    source = {}
+    run_dirs = sorted(p for p in (args.mandala / "runs").iterdir() if (p / "model.pt").exists()) \
+        if (args.mandala / "runs").is_dir() else []
+    if run_dirs:
+        run = run_dirs[0]
+        payload = torch.load(run / "model.pt", map_location="cpu", weights_only=False)
+        gnn_state = {k: t.detach().float() for k, t in payload["state_dict"].items()}
+        rows += measure(f"gnn-{run.name}", gnn_state, [SETTINGS[0]])
+        source = {
+            "repo": "BoogerCheeseOnRye/mandala-gnn",
+            "commit": subprocess.run(
+                ["git", "-C", str(args.mandala), "rev-parse", "HEAD"],
+                capture_output=True, text=True, check=True,
+            ).stdout.strip(),
+        }
 
-    data = {
-        "note": "same artifact, two serialisations; payload is identical by construction",
-        "containers": {
-            "zip": "torch.save: per-tensor framing (~290 bytes per tensor object)",
-            "packed": "zlib-compressed JSON header plus contiguous raw tensor bytes",
-        },
-        "models": entries,
-    }
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(data, indent=2) + "\n")
-    args.out.with_suffix(".js").write_text(
-        "window.BAT_CONTAINER = " + json.dumps(data) + ";\n"
-    )
-    print(f"wrote {args.out.relative_to(ROOT)} and {args.out.with_suffix('.js').relative_to(ROOT)}")
+    out = args.out
+    out.parent.mkdir(parents=True, exist_ok=True)
+    payload = {"source": source, "torch": torch.__version__, "rows": rows}
+    out.write_text(json.dumps(payload, indent=2) + "\n")
+    out.with_suffix(".js").write_text("window.BAT_CONTAINERS = " + json.dumps(payload) + ";\n")
+
+    print(f"{'model':14s} {'setting':14s} {'zip':>9s} {'packed':>9s} {'deflate':>9s}  {'vs packed':>9s}")
+    for row in rows:
+        print(
+            f"{row['model']:14s} {row['setting']:14s} {row['zip']:>9,} {row['packed']:>9,} "
+            f"{row['deflate']:>9,}  {row['deflate_pct']:>+8.2f}%"
+        )
+    print(f"wrote {out}")
 
 
 if __name__ == "__main__":

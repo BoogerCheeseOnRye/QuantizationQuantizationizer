@@ -1,0 +1,53 @@
+{
+  "source": {
+    "repo": "BoogerCheeseOnRye/mandala-gnn",
+    "commit": "12a2efb457f162e26e8c11536b6edb64bb842adf"
+  },
+  "torch": "2.15.0+cpu",
+  "rows": [
+    {
+      "model": "mlp-526k",
+      "setting": "ternary 0.2",
+      "fp32_bytes": 2104320,
+      "zip": 123065,
+      "packed": 118233,
+      "deflate": 113389,
+      "ratio_zip": 17.1,
+      "ratio_deflate": 18.56,
+      "deflate_pct": -4.1
+    },
+    {
+      "model": "mlp-526k",
+      "setting": "codebook 16",
+      "fp32_bytes": 2104320,
+      "zip": 274809,
+      "packed": 270093,
+      "deflate": 268177,
+      "ratio_zip": 7.66,
+      "ratio_deflate": 7.85,
+      "deflate_pct": -0.71
+    },
+    {
+      "model": "mlp-526k",
+      "setting": "sparse 0.95",
+      "fp32_bytes": 2104320,
+      "zip": 64112,
+      "packed": 58733,
+      "deflate": 46900,
+      "ratio_zip": 32.82,
+      "ratio_deflate": 44.87,
+      "deflate_pct": -20.15
+    },
+    {
+      "model": "gnn-ar-patches",
+      "setting": "ternary 0.2",
+      "fp32_bytes": 1490052,
+      "zip": 124668,
+      "packed": 101806,
+      "deflate": 100729,
+      "ratio_zip": 11.95,
+      "ratio_deflate": 14.79,
+      "deflate_pct": -1.06
+    }
+  ]
+}

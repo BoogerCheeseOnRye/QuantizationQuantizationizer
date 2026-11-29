@@ -55,7 +55,8 @@ def _to_numpy(value) -> np.ndarray:
 # JSON header followed by the raw tensor bytes, so the framing is paid once.
 PACKED_MAGIC = b"THEBAT-PACKED\x00"
 PACKED_VERSION = 1
-CONTAINERS = ("zip", "packed")
+DEFLATE_MAGIC = b"THEBAT-DEFLATE\x00"
+CONTAINERS = ("zip", "packed", "deflate")
 _TUPLE_KEY = "__tuple__"
 _TENSOR_KEY = "__tensor__"
 _NUMPY_NATIVE = {
@@ -127,6 +128,25 @@ def _unpack_node(node, payload):
     if isinstance(node, list):
         return [_unpack_node(item, payload) for item in node]
     return node
+
+
+def pack_deflated(artifact: Dict) -> bytes:
+    """Packed stream, then zlib -9 over the whole thing.
+
+    The entropy coder only prices the symbols it is given: the per-channel scales,
+    passthrough tensors and the sparse value stream are stored as raw bytes, and an
+    order-0 code cannot see repeated byte patterns in its own output. A deflate pass
+    over the packed stream recovers 4% of a ternary archive and up to 30% of a sparse
+    one (paper section 5.22), which is why this container exists.
+    """
+    return DEFLATE_MAGIC + zlib.compress(pack_artifact(artifact), 9)
+
+
+def unpack_deflated(data: bytes) -> Dict:
+    """Rebuild an archive written by :func:`pack_deflated`."""
+    if not data.startswith(DEFLATE_MAGIC):
+        raise ValueError("not a deflated .thebat container")
+    return unpack_artifact(zlib.decompress(data[len(DEFLATE_MAGIC):]))
 
 
 def unpack_artifact(data: bytes) -> Dict:
@@ -776,6 +796,8 @@ class ModelCompressor:
         """
         if container == "packed":
             return len(pack_artifact(artifact))
+        if container == "deflate":
+            return len(pack_deflated(artifact))
         if container != "zip":
             raise ValueError(f"container must be one of {CONTAINERS}, got {container!r}")
         return len(_torch_save_bytes(artifact))
@@ -1223,8 +1245,8 @@ class ModelCompressor:
     def save(cls, artifact: Dict[str, object], path,
              container: str = "zip") -> int:
         """Write the archive and return its exact size in bytes."""
-        if container == "packed":
-            data = pack_artifact(artifact)
+        if container in ("packed", "deflate"):
+            data = pack_deflated(artifact) if container == "deflate" else pack_artifact(artifact)
             with open(path, "wb") as handle:
                 handle.write(data)
             return len(data)
@@ -1237,8 +1259,11 @@ class ModelCompressor:
     def load(cls, path) -> Dict[str, object]:
         """Read either container; the magic bytes decide which."""
         with open(path, "rb") as handle:
-            head = handle.read(len(PACKED_MAGIC))
-        if head == PACKED_MAGIC:
+            head = handle.read(len(DEFLATE_MAGIC))
+        if head == DEFLATE_MAGIC:
+            with open(path, "rb") as handle:
+                artifact = unpack_deflated(handle.read())
+        elif head.startswith(PACKED_MAGIC):
             with open(path, "rb") as handle:
                 artifact = unpack_artifact(handle.read())
         else:
