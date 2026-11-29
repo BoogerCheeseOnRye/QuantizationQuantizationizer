@@ -610,3 +610,24 @@ def test_the_norn_section_quotes_the_probe():
     section = html.split("5.41 A Norn-sized learner")[1].split("<h2>")[0]
     assert f"{norn['coded_bytes']:,}" in section
     assert f"{norn['accuracy'] * 100:.2f}%" in section
+
+
+def test_the_sorted_support_correction_holds():
+    """5.42 corrects 5.41: sorting the support must shrink the archive and the index."""
+    import json
+
+    payload = json.loads((PAPER.parent / "data" / "norn.json").read_text(encoding="utf-8"))
+    for row in payload["budgets"]:
+        assert row["index"]["index_delta_bits_per_synapse"] < row["index"]["index_bits_per_synapse"], (
+            "delta coding must beat the unsorted index, or 5.42's table is wrong"
+        )
+        assert row["coded_bytes_sorted"] < row["coded_bytes"]
+
+    html = PAPER.read_text(encoding="utf-8")
+    # 5.41 must point forward to the correction rather than still claiming incompressibility.
+    section41 = html.split("5.41 A Norn-sized learner")[1].split("5.42 Sorting the support")[0]
+    assert "cannot be compressed at all" not in section41
+    assert "§5.42 corrects it" in section41
+    section42 = html.split("5.42 Sorting the support")[1].split("<h2>")[0]
+    norn = [row for row in payload["budgets"] if row["synapses"] == 5000][0]
+    assert f"{norn['coded_bytes_sorted']:,}" in section42

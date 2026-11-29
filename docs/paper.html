@@ -2773,10 +2773,12 @@
       The bytes split unevenly, and that is the result worth keeping. Trained strengths code to
       5.26 bits each — <em>less</em> than the 7.00 of an untrained
       network with the same support, so learning made the strengths more compressible, not less.
-      The indices cost 9.52 bits per synapse and cannot be compressed at all, because a
-      per-class support chosen by a training set has no pattern for a coder to find. Two thirds of
-      the 9,241 bytes are the address, not the value. A learned brain pays for its
-      <em>wiring</em>.
+      The indices cost 9.52 bits per synapse as stored — unsorted, they look random, and two thirds
+      of the 9,241 bytes are the address rather than the value. That number is a
+      property of the layout rather than of the information, and §5.42 corrects it: sorted and
+      delta-coded, the same support costs 2.41 bits, and the archive falls to
+      4,797 bytes. What survives the correction is the direction — a learned
+      brain still pays more for its wiring than for its values — but not the magnitude.
     </p>
     <p>
       Put beside this paper's own archive, the comparison is the whole argument in one line: the
@@ -2794,6 +2796,51 @@
       5,000 synapses), which say nothing about a Pentium and are reported only so the cost per
       synapse is on the record. The 30 Hz claim needs an implementation on period hardware or a
       cycle-accurate model, and this probe is neither.
+    </p>
+    <h3>5.42 Sorting the support, which undoes most of §5.41's index bill</h3>
+    <p>
+      §5.41 concluded that a learned brain pays for its wiring because the addresses do not
+      compress. That was measured on one layout and it was wrong: the addresses were stored in the
+      order the synapses happened to be created, which is the order the training set produced, and
+      an unsorted list of 5,000 draws from 784 values is close to incompressible by construction.
+      Sorting each class's synapses by input address costs nothing — the model is the same matrix,
+      just permuted — and turns the address stream into small non-negative deltas with long runs of
+      zero, because a trained support is clustered: it wants the pixels that matter.
+    </p>
+    <table>
+      <caption><strong>Table 40.</strong> The same trained models as Table 39, in two index layouts.
+      Delta coding sorts each class's support and Huffman-codes the gaps; the strengths are
+      untouched and still cost 5.21–5.49 bits per synapse.</caption>
+      <thead>
+        <tr><th>Synapses</th><th>index, unsorted</th><th>index, sorted Δ</th><th>Coded B</th><th>Sorted B</th><th>Gain</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>1,000</td><td>8.97</td><td>4.44</td><td>1,809</td><td>1,242</td><td>1.46×</td></tr>
+        <tr><td>5,000</td><td>9.52</td><td>2.41</td><td>9,241</td><td>4,797</td><td>1.93×</td></tr>
+        <tr><td>20,000</td><td>9.63</td><td>1.39</td><td>37,092</td><td>16,498</td><td>2.25×</td></tr>
+      </tbody>
+    </table>
+    <p>
+      At Norn scale the address falls from 9.52 bits to
+      2.41, and the archive from 9,241 bytes to
+      4,797 — a factor of 1.93. The gain grows
+      with the budget, because a denser support has more repeats: 20,000 synapses go from
+      37,092 to 16,498 bytes (2.25×)
+      while the index drops to 1.39 bits. Sorted, the wiring stops being the dominant cost:
+      at 5,000 synapses the strength stream (3,288 bytes) and the address stream
+      (1,509 bytes) are within a factor of two, where the unsorted layout had
+      the address at four times the value.
+    </p>
+    <p>
+      Three lessons, and the third is the one this paper keeps relearning. First, §5.41's headline
+      number was a layout artefact, which is exactly the failure mode §2 is about — the symbol
+      stream was not the information. Second, even corrected, a learned support is not free: 2.41
+      bits per synapse is four times what a dense weight costs in this paper's best format (§5.38's
+      0.75 bits), so the sparse brain buys its locality with bits it never gets back. Third, the
+      comparison that matters is no longer the one §5.41 drew: the Norn-sized learner now costs
+      4,797 B for 85.94%, against the dense MLP's 9,503 B for 97.15%,
+      so it is half the bytes and eleven points behind rather than the same bytes and eleven points
+      behind. The trade is real, but it is a trade in contacts, not in bytes.
     </p>
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
@@ -2828,7 +2875,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 40.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 41.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -2916,11 +2963,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 41).
+      rule and the same coder (Table 42).
     </p>
     <table>
       <caption>
-        <strong>Table 41.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 42.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -2967,12 +3014,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 42 edits
+      an edit is representable only if it crosses a rounding boundary. Table 43 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 42.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 43.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

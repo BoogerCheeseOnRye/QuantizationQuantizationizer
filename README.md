@@ -120,7 +120,7 @@ Full CLI, format and library reference: [docs/mechanics.md](docs/mechanics.md).
 | Three bits: codebook vs int3 | 9.98× vs 9.04× | **codebook smaller (−0.49 pts)**, int3 better (−0.14 pts) | paper §5.38, Table 36 |
 | Fine-tuning a transformer from dense | 15.88× (sparse) | mask: **5.36 bits/char**; level: 5.25, worse than rounding (4.38) | paper §5.39, Table 37 |
 | 1996 coordinate triples vs the mask | 13.35× vs 42.84× | the triples cost **3.2× the bytes** at the same 95% sparsity | paper §5.40, Table 38 |
-| A Norn-sized online learner | 9,241 B coded | **85.94%** on MNIST at 5,000 synapses; 88.10% at 20,000 | paper §5.41, Table 39 |
+| A Norn-sized online learner | 4,797 B coded | **85.94%** at 5,000 synapses; sorting the support cuts the archive 1.93× (9.52 → 2.41 bits) | paper §5.41–5.42, Tables 39–40 |
 
 The full survey — two models, 30 archives, the comparison against int8/int4/int2/low-rank, and
 the 2025–2026 literature cross-checks — is in [docs/measurements.md](docs/measurements.md).
@@ -200,8 +200,7 @@ and the sections they produced — is in [docs/history.md](docs/history.md).
 | Error-compensated quantisation (GPTQ) | drift −30% vs RTN at identical bytes, weight cosine *worse* |
 | Counted score (§5.29) | every one-symbol-per-weight codec lands at gain × 1.105 |
 | NCM residual codebook, and a correction | sharing is 1.8–3.2% smaller at matched fidelity; the first probe's 0.818 was an artefact |
-| fp16 side channels | 64,112 → 36,422 B stacked, **57.78×** at 95% sparsity |
-| Option-stack decode timing | fp16 upcast free; coded value stream +35% |
+| fp16 side channels | 64,112 → 36,422 B stacked, **57.78×**; fp16 upcast is free, the coded value stream costs +35% |
 | Real task (MNIST) | codebook 16 at −0.21 points; drift ranks two codecs **backwards** by 43.6 points |
 | Quantisation-aware training | ternary 0.2 at −2.03 points instead of −21.22; codebook 8 reaches K = 16's accuracy at 40,653 B instead of 54,477 |
 | A trained mask | sparse 0.95 goes from 16.7% accuracy to **93.20%**, and to **51.94×** with the lossless stack — the 50× point at 2.90 points |
@@ -212,7 +211,8 @@ and the sections they produced — is in [docs/history.md](docs/history.md).
 | Three bits | codebook wins bytes, int3 wins accuracy; a 3-bit file reaches a stock INT8 kernel after a 2.5 ms unpack — 2.67× smaller at rest, 3.6× faster in use |
 | Fine-tuning from dense | the mask learns (6.53 → 5.36 bits/char, beating scratch); the level does not — ternary fine-tuned is worse than rounded |
 | 1996 layouts | triples cost 3.2× the bytes of the blocked mask at 95%, and the 30× smaller archive loads *slower*, because decoding is Python |
-| Norn-sized learner | 5,000 online synapses reach 85.94% for 9,241 B, but 9.52 of the 5.26 bits per synapse are the index; migration is worth 2.51 points |
+| Norn-sized learner | 5,000 online synapses reach 85.94% for 4,797 B; migration is worth 2.51 points |
+| Sorted support | the index bill was layout, not information: 9.52 bits unsorted, 2.41 sorted, archive 1.93× smaller |
 | Any-Rate coded bit-plane | the half-bit step lands above the chord, and still loses to Huffman + ternary at 1.5 bits |
 
 ### Still open

@@ -273,6 +273,18 @@ MNIST, online perceptron, fixed synapse budget, three epochs, one seed. Dense re
 Atrophy and migration: 85.94% with, 83.43% without.
 Untrained strengths with the same support: 7.00 bits/synapse.
 
+## Sorting the support (§5.42)
+
+Same trained models as §5.41; only the index layout changes.
+
+| Synapses | index unsorted | index sorted Δ | Coded B | Sorted B | Gain |
+|---|---|---|---|---|---|
+| 1,000 | 8.97 | 4.44 | 1,809 | 1,242 | 1.46× |
+| 5,000 | 9.52 | 2.41 | 9,241 | 4,797 | 1.93× |
+| 20,000 | 9.63 | 1.39 | 37,092 | 16,498 | 2.25× |
+
+Sorted deltas turn the address stream into the cheap half of the archive.
+
 ### Where this stands against 2025–2026 work
 
 The paper is revised against the 2025–2026 literature (paper section 7). The short

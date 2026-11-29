@@ -119,12 +119,28 @@ def entropy_bits(values: np.ndarray) -> float:
 
 
 def index_bytes(index: np.ndarray, features: int) -> Dict[str, float]:
-    """Cost of the support itself: which input each synapse listens to."""
+    """Cost of the support itself, unsorted and sorted.
+
+    Unsorted, the addresses look random. Sorted within each class, the same addresses become
+    small deltas with many repeats, which is the one layout change a 1996 string table would
+    have made for free — and it is the thing §5.41 initially missed.
+    """
     values = index.reshape(-1).astype(np.int64)
     coder = HuffmanCoder.from_symbols(values, features)
     bits = coder.encoded_bits(values)
+
+    deltas = np.sort(index, axis=1)
+    deltas = np.diff(deltas, axis=1)
+    # one leading absolute address per class, then non-negative deltas
+    delta_symbols = np.concatenate([deltas.reshape(-1).astype(np.int64),
+                                    np.zeros(index.shape[0], dtype=np.int64)])
+    delta_coder = HuffmanCoder.from_symbols(delta_symbols, features)
+    delta_bits = delta_coder.encoded_bits(delta_symbols)
     return {"index_bits_per_synapse": round(bits / values.size, 3),
-            "index_huffman_bytes": int(math.ceil(bits / 8))}
+            "index_huffman_bytes": int(math.ceil(bits / 8)),
+            "index_delta_bits_per_synapse": round(
+                delta_bits / values.size, 3),
+            "index_delta_huffman_bytes": int(math.ceil(delta_bits / 8))}
 
 
 def coded_bytes(codes: np.ndarray) -> Dict[str, float]:
@@ -201,6 +217,9 @@ def main() -> int:
             "bits_per_synapse": final["bits_per_synapse"],
             "coded_bytes": int(final["huffman_bytes"] + index_bytes(model.index, 784)
                                ["index_huffman_bytes"]),
+            "coded_bytes_sorted": int(final["huffman_bytes"] + index_bytes(model.index, 784)
+                                      ["index_delta_huffman_bytes"]),
+            "index": index_bytes(model.index, 784),
             "snapshots": snapshots,
         })
 

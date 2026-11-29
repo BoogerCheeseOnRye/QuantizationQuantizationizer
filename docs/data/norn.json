@@ -4,18 +4,25 @@
   "dense": {
     "params": 7840,
     "accuracy": 0.873,
-    "train_seconds": 1.4,
+    "train_seconds": 2.2,
     "bytes_fp32": 31360
   },
   "budgets": [
     {
       "synapses": 1000,
       "accuracy": 0.6565,
-      "per_sample_us": 12.9,
+      "per_sample_us": 23.6,
       "archive_bytes": 3000,
       "huffman_bytes": 687,
       "bits_per_synapse": 5.492,
       "coded_bytes": 1809,
+      "coded_bytes_sorted": 1242,
+      "index": {
+        "index_bits_per_synapse": 8.973,
+        "index_huffman_bytes": 1122,
+        "index_delta_bits_per_synapse": 4.44,
+        "index_delta_huffman_bytes": 555
+      },
       "snapshots": [
         {
           "epoch": 1,
@@ -49,11 +56,18 @@
     {
       "synapses": 5000,
       "accuracy": 0.8594,
-      "per_sample_us": 27.3,
+      "per_sample_us": 49.8,
       "archive_bytes": 15000,
       "huffman_bytes": 3288,
       "bits_per_synapse": 5.261,
       "coded_bytes": 9241,
+      "coded_bytes_sorted": 4797,
+      "index": {
+        "index_bits_per_synapse": 9.524,
+        "index_huffman_bytes": 5953,
+        "index_delta_bits_per_synapse": 2.414,
+        "index_delta_huffman_bytes": 1509
+      },
       "snapshots": [
         {
           "epoch": 1,
@@ -87,11 +101,18 @@
     {
       "synapses": 20000,
       "accuracy": 0.881,
-      "per_sample_us": 80.0,
+      "per_sample_us": 128.3,
       "archive_bytes": 60000,
       "huffman_bytes": 13019,
       "bits_per_synapse": 5.207,
       "coded_bytes": 37092,
+      "coded_bytes_sorted": 16498,
+      "index": {
+        "index_bits_per_synapse": 9.629,
+        "index_huffman_bytes": 24073,
+        "index_delta_bits_per_synapse": 1.391,
+        "index_delta_huffman_bytes": 3479
+      },
       "snapshots": [
         {
           "epoch": 1,
