@@ -445,3 +445,32 @@ def test_the_larger_transformer_section_quotes_the_probe():
     # Everything sparsity-based must still be far worse than the dense baseline.
     for name in ("ternary 0.2", "sparse 0.95"):
         assert pick(large, name)["delta_bits"] > 1.0, name
+
+
+def test_the_seed_section_quotes_the_probe():
+    """5.36 says the ordering survives three seeds; the probe has to keep showing it."""
+    import json
+
+    probe = json.loads((PAPER.parent / "data" / "seeds.json").read_text(encoding="utf-8"))
+    rows = {row["setting"]: row for row in probe["rows"]}
+    assert len(probe["seeds"]) >= 3
+
+    trained = rows["ternary 0.2, trained"]["seeds"]
+    rounded = rows["ternary 0.2"]["seeds"]
+    for a, b in zip(trained, rounded):
+        assert a["delta"] > b["delta"], "trained ternary must beat rounding on every seed"
+
+    assert abs(rows["codebook 16"]["mean_delta"]) < 0.01, "the codebook barely moves"
+    assert (rows["ternary 0.2"]["worst_delta"]
+            < 2 * rows["ternary 0.2"]["best_delta"]), (
+        "5.36 says the single-seed ternary cost was the worst draw and the spread is large; "
+        "if the seeds stop spreading, rewrite that sentence"
+    )
+
+    stack = rows["sparse 0.95, trained + stack"]
+    assert stack["mean_ratio"] > 50 and stack["worst_delta"] > -0.04
+
+    html = PAPER.read_text(encoding="utf-8")
+    section = html.split("5.36 Three seeds, and which claims survived")[1].split("<h2>")[0]
+    assert f"{rows['codebook 16']['mean_delta'] * 100:+.2f}" in section
+    assert "51.88×" in section

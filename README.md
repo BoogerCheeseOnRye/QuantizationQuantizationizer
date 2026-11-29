@@ -116,6 +116,7 @@ Full CLI, format and library reference: [docs/mechanics.md](docs/mechanics.md).
 | Char transformer, 242k, codebook 16 | 6.59× | +0.099 bits/char (+7.1% perplexity) | paper §5.33, Table 31 |
 | Char transformer, 1.8M, codebook 16 | 7.52× | +0.015 bits/char (+1.0% perplexity) | paper §5.35, Table 33 |
 | 2-bit packed ternary weights, CPU | 16× less memory | **1.17× slower** than fp32 BLAS (fp16: 67× slower) | paper §5.34, Table 32 |
+| MNIST frontier, three seeds | 7.47–51.88× | codebook **−0.18 pts** (span 0.08); ternary **−5.6 to −21.2** | paper §5.36, Table 34 |
 
 The full survey — two models, 30 archives, the comparison against int8/int4/int2/low-rank, and
 the 2025–2026 literature cross-checks — is in [docs/measurements.md](docs/measurements.md).
@@ -201,7 +202,8 @@ and the sections they produced — is in [docs/history.md](docs/history.md).
 | Quantisation-aware training | ternary 0.2 at −2.03 points instead of −21.22; codebook 8 reaches K = 16's accuracy at 40,653 B instead of 54,477 |
 | A trained mask | sparse 0.95 goes from 16.7% accuracy to **93.20%**, and to **51.94×** with the lossless stack — the 50× point at 2.90 points |
 | A transformer | 242k and 1.8M char models: codebook 16 keeps 6.59× at +0.099 bits/char and 7.52× at +0.015 — the penalty shrinks with size. Ternary, sparse and both trained variants stay unusable |
-| What a kernel would have to beat | 2-bit packing is 16× smaller and 1.17× slower than fp32 BLAS; fp16 is 66× slower; the speedup needs an ISA, not a format |
+| What a kernel would have to beat | 2-bit packing is 16× smaller and 1.17× slower than fp32 BLAS; fp16 is 67× slower; the speedup needs an ISA, not a format |
+| Three seeds | every §5.31 claim survives; post-training ternary costs 5.6–21.2 points, so the single-seed 21.2 was the worst draw; the trained row reproduces at 51.88×, −3.03 |
 | Any-Rate coded bit-plane | the half-bit step lands above the chord, and still loses to Huffman + ternary at 1.5 bits |
 
 ### Still open
@@ -209,13 +211,10 @@ and the sections they produced — is in [docs/history.md](docs/history.md).
 1. **A fused kernel.** §5.34 now measures the gap: packed weights are 16× smaller and 1.17×
    slower to multiply, because on this CPU there is no instruction that multiplies packed ternary.
    Closing it needs CUDA or AVX-512 and a build toolchain, not another Python script.
-2. **Transformer scale and a fair constrained budget.** §5.33 is one 242k model, 4,000 steps, from
-   scratch. Four things would make it decisive, in order of cost: a 10× model (2.4M parameters,
-   ~25 min CPU) to see whether the codebook's 6.59× holds; a dense checkpoint *fine-tuned* under the
-   constraint instead of trained under it from scratch, which is how the 1.58-bit literature works
-   and would separate "transformers are less tolerant" from "we under-trained"; a codebook-QAT arm,
-   whose row is missing because only ternary and sparse were run; and three seeds everywhere, since
-   every number here is one seed.
+2. **A format a stock kernel already accepts.** Shifter Quantization's route: lay a codebook out as
+   groupwise integers an existing INT4 instruction consumes, so the 16× in memory becomes tokens per
+   second without writing a kernel. Plus, on the transformer: a fine-tune from a dense checkpoint
+   rather than training under the constraint from scratch, and the seed spread.
 
 ## Documentation
 
@@ -255,7 +254,7 @@ from `file://`; to serve them locally, `python -m http.server -d docs 3000`.
 ## Testing
 
 ```bash
-pytest tests/ -q          # 209 tests
+pytest tests/ -q          # 210 tests
 ```
 
 The suite covers the codec, the CLI, all three containers, every roadmap feature and the docs

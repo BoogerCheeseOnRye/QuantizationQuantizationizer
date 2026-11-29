@@ -191,7 +191,7 @@ and keeps only the open items.
 - **What a kernel would have to beat** — §5.34, Table 32. 256×1024 by 1024×768, one thread, best
   of forty. fp32 BLAS 3.73 ms (108 GFLOP/s); 2-bit packed weights are **16× smaller** and
   **1.17× slower** (4.37 ms), because the unpack is 0.555 ms and the arithmetic is still fp32;
-  fp16 is 66× slower (the CPU emulates it); unaccelerated int8 is 1.82× slower. The speedup needs
+  fp16 is 67× slower (the CPU emulates it); unaccelerated int8 is 1.82× slower. The speedup needs
   an instruction, not a format.
 - **A transformer at 7.5× the size** — §5.35, Table 33. 1,817,088 parameters, 16 minutes of CPU,
   2.2776 bits/char held out. Codebook 16 costs **0.0149 bits/char** (+1.0% perplexity) for 7.52×,
@@ -202,6 +202,17 @@ and keeps only the open items.
 - **JetDiffusion and TurboDiffusion** — §7. The 50–200× in the wild is a speed ratio bought by
   fused kernels and distillation (273× end-to-end on Wan2.1-14B, 100–200× respectively), not a
   storage ratio; §5.34 is why the two are not comparable.
+
+- **Three seeds** — §5.36, Table 34. Seeds 0, 1, 2, 51 seconds of CPU. Codebook 16: −0.18 points
+  mean, 0.08-point span. Trained ternary: −2.34 mean, 0.69 span, better than rounding on every seed
+  by ≥2.9 points. Post-training ternary: **−5.61 to −21.22**, so §5.31's single-seed number was the
+  worst of three and the honest claim is a range. Sparse 0.95 trained + stack: 51.88× mean, −3.03
+  points, worst seed −3.33 — the 51.94× headline is one draw from a 0.3-point band.
+- **Shifter Quantization and SELFWRITE** — §7, references [31], [32]. Shifter makes 2-bit weights
+  fast by changing the format until an existing INT4 kernel accepts them (2.71–3.77× llama.cpp Q2_K
+  prefill, 6.6–7.8% lower KL), which is the alternative to writing a kernel; SELFWRITE writes
+  low-rank weight edits as programs with no gradients, which §5.27 says this codec cannot represent
+  at 0.19 bits per weight.
 - [x] **A coded bit-plane** — Any-Rate's half-bit construction, measured rather than cited
   (§5.32, after [Lee et al. 2026](https://arxiv.org/abs/2611.34402)). Snapping the low plane
   of each 8-weight block to an extended Hamming codeword lands **above the chord** between

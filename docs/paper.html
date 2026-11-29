@@ -2470,6 +2470,52 @@
       is one seed, as everything in this paper is.
     </p>
 
+    <h3>5.36 Three seeds, and which claims survived</h3>
+    <p>
+      Every accuracy number in this paper has been one run of one seed, which is the cheapest
+      objection a reviewer can make and §8 has conceded it since v1. It costs 51 seconds to
+      answer for the MLP: three dense trainings, three quantisations, three trained variants,
+      seeds 0, 1 and 2. The dense baselines are 96.10%, 96.16% and 96.31%.
+    </p>
+    <table>
+      <caption><strong>Table 34.</strong> The frontier of §5.31 on three seeds: mean accuracy
+      change, worst and best seed, and the span between them, in percentage points.</caption>
+      <thead>
+        <tr><th>Setting</th><th>Ratio</th><th>Mean Δ</th><th>Worst</th><th>Best</th><th>Span</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>codebook 16</td><td>7.47×</td><td>-0.18</td><td>-0.21</td><td>-0.13</td><td>0.08</td></tr>
+        <tr><td>ternary 0.2</td><td>19.89×</td><td>-12.87</td><td>-21.22</td><td>-5.61</td><td>15.61</td></tr>
+        <tr><td>sparse 0.95, full stack</td><td>46.27×</td><td>-76.85</td><td>-79.39</td><td>-74.81</td><td>4.58</td></tr>
+        <tr><td>codebook 16, trained</td><td>7.48×</td><td>-0.10</td><td>-0.12</td><td>-0.06</td><td>0.06</td></tr>
+        <tr><td>ternary 0.2, trained</td><td>19.97×</td><td>-2.34</td><td>-2.72</td><td>-2.03</td><td>0.69</td></tr>
+        <tr class="highlight"><td>sparse 0.95, trained + stack</td><td>51.88×</td><td>-3.03</td><td>-3.33</td><td>-2.87</td><td>0.46</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The codebook is the most stable thing in the paper: −0.18 points on average, and every
+      seed inside 0.08 points of the others. §5.31's single-seed −0.21 was, if anything, the
+      pessimistic end. Training through it is equally flat at −0.10. Neither number depends on
+      the seed, which is what a reader should want from the setting the paper actually
+      recommends.
+    </p>
+    <p>
+      Post-training ternary is the opposite, and this is the one place the seed matters enough
+      to change a sentence: the damage runs from 5.61 to 21.22 points across three seeds. The
+      −21.22 in §5.31 was the worst of the three, and quoting it as <em>the</em> cost of ternary
+      0.2 overstates the case by nearly four times. The correct claim is directional and survives
+      on every seed — rounding to ternary costs at least 5.6 points and as much as 21 — while its
+      magnitude does not. Sparse 0.95's collapse is the stable one: −74.8 to −79.4, which is
+      total on every seed.
+    </p>
+    <p>
+      Training in the loop removes both the damage and its variance: ternary goes to −2.34 mean
+      with a 0.69-point span, and it beats the rounded model on every seed by at least 2.9
+      points. The headline row reproduces at 51.88× average, −3.03 points, worst seed −3.33 — so
+      the 51.94× of §5.31 is one draw from a range that is 0.3 points wide, not a lucky run. What
+      remains single-seed: the transformer (§5.33, §5.35), where each seed costs sixteen minutes,
+      the kernel timings (§5.34), and the 30-archive survey.
+    </p>
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -2503,7 +2549,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 34.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 35.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -2591,11 +2637,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 35).
+      rule and the same coder (Table 36).
     </p>
     <table>
       <caption>
-        <strong>Table 35.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 36.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -2642,12 +2688,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 36 edits
+      an edit is representable only if it crosses a rounding boundary. Table 37 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 36.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 37.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the
@@ -2732,8 +2778,46 @@
       the first kind.
     </p>
 
+    <p>
+      <strong>Two papers from the same week attack the wall §5.34 measures.</strong> Shifter
+      Quantization [31] starts from the observation that groupwise quantisation breaks integer MMA,
+      and responds by changing the <em>format</em>: shared bits are appended and shifted so the
+      stored values reconstruct native-width integer operands that an off-the-shelf INT4 kernel
+      already multiplies. Its 2-bit form reports 2.71–3.77× the prefill throughput of llama.cpp on
+      a Q2_K checkpoint with 6.6–7.8% lower KL. That is the route this paper cannot take and the
+      one it should have named: no format change makes fp32 BLAS faster, but a format that lands
+      in an existing INT4 instruction needs no new kernel at all. Whether a 16-entry codebook plus
+      a per-tensor scale can be laid out as groupwise integers a stock INT4 kernel accepts is
+      testable, and is the first item on the list §8 leaves open.
+    </p>
+    <p>
+      SELFWRITE [32] is the same wall from the model's side: it lets a language model write a
+      low-rank weight edit as a program, with no gradients, and merges the edit that improves a
+      hidden gate set — 73.95% to 76.45% over five generations on a 27B model. §5.27 already
+      measured what this format does to edits: at codebook-16 resolution a weight changes only if
+      it crosses a rounding boundary, and an update that moves every weight by a little is exactly
+      the kind that rounds away. A low-rank edit is not a set of independent weight changes,
+      though — it is a few vectors — so the honest summary is narrower than either paper's: this
+      codec can store the product of such an edit between archives, and cannot represent the edit
+      itself at 0.19 bits per weight.
+    </p>
+
     <h2>8. Limitations and threats to validity</h2>
     <ul>
+      <li>
+        <strong>Next measurements.</strong> Four are cheap and named here so a reader can check
+        whether they happen: whether a codebook archive can be laid out as groupwise integers a
+        stock INT4 kernel consumes (Shifter Quantization's route, [31]), rather than needing a
+        custom kernel; a transformer fine-tuned under the constraint from a dense checkpoint
+        instead of trained under it from scratch; the ±seed spread on the transformer, where each
+        seed is sixteen minutes; and decode throughput on attention-shaped tensors, where every
+        codebook is small.
+      </li>
+      <li>
+        <strong>One seed where it is expensive.</strong> Section 5.36 repeats the MLP frontier on
+        three seeds and every claim survives, including the trained-mask result. The transformer
+        (§5.33, §5.35) and the timing rows (§5.30, §5.34) are still one run each.
+      </li>
       <li>
         <strong>Synthetic models.</strong> The models in Sections 5.2–5.13 are
         stand-ins with four to six tensors. Section 5.14 adds a real trained network, and
@@ -2959,6 +3043,8 @@ python bat.py decompress model.thebat -o restored.pt</code></pre>
         <li>K. Zheng, P. Sharma. <span class="venue">Model Carving: Training Transformers That Optimize Their Own Topology. arXiv:2611.27962, 2026. Under review, ICLR 2027.</span></li>
               <li>Y. Wu, Z. Min, M. Zhang, K. Kong, J. Xie, W. Lin, J. Chen, W. Tan, A. Kumar, L. Rashid, Q. Yin, H. Zhang. <span class="venue">JetDiffusion: Pushing the Speed Limits of Video Generation with NVFP4 Sparse Attention. arXiv:2611.33268, 2026.</span></li>
         <li>J. Zhang, K. Zheng, K. Jiang, H. Wang, I. Stoica, J. E. Gonzalez, J. Chen, J. Zhu. <span class="venue">TurboDiffusion: Accelerating Video Diffusion Models by 100–200 Times. arXiv:2512.16093, 2025.</span></li>
+        <li>Y. Huang. <span class="venue">Shifter Quantization: Compact Representations for Native Integer Computation. arXiv:2611.33080, 2026.</span></li>
+        <li>L. Zhang, Y. Li. <span class="venue">Recursive Self-Editing: LLMs Program Their Own Weight Edits for Self-Improvement. arXiv:2611.29513, 2026.</span></li>
 </ol>
     </div>
 

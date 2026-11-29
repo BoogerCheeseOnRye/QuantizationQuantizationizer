@@ -172,8 +172,26 @@ penalty shrinks as the tensor grows. Nothing else changes sign; 40.13× with the
 | unpack only (no GEMM) | 0.555 | 725.1 | 196,608 |
 | int8 (no accelerated path) | 6.798 | 59.2 | 786,432 |
 
-Bit-packing buys 16× in memory for 1.17× in time on a CPU with no fused kernel; fp16 is 66×
+Bit-packing buys 16× in memory for 1.17× in time on a CPU with no fused kernel; fp16 is 67×
 slower than fp32 and int8 1.82× slower, both for want of an arithmetic path.
+
+## Three seeds (§5.36)
+
+MNIST 784–128–10, 3 epochs, seeds 0/1/2 (dense baselines 96.10%, 96.16%, 96.31%),
+51 seconds of CPU. Percentage points.
+
+| Setting | Ratio | Mean Δ | Worst | Best | Span |
+|---|---|---|---|---|---|
+| codebook 16 | 7.47× | -0.18 | -0.21 | -0.13 | 0.08 |
+| ternary 0.2 | 19.89× | -12.87 | -21.22 | -5.61 | 15.61 |
+| sparse 0.95, full stack | 46.27× | -76.85 | -79.39 | -74.81 | 4.58 |
+| codebook 16, trained | 7.48× | -0.10 | -0.12 | -0.06 | 0.06 |
+| ternary 0.2, trained | 19.97× | -2.34 | -2.72 | -2.03 | 0.69 |
+| sparse 0.95, trained + stack | 51.88× | -3.03 | -3.33 | -2.87 | 0.46 |
+
+The codebook is seed-independent; the ternary collapse is not (−5.61 to −21.22); training
+in the loop removes both the damage and its variance; the 51.94× headline reproduces at
+51.88× mean with a −3.33 worst seed.
 
 ### Where this stands against 2025–2026 work
 
