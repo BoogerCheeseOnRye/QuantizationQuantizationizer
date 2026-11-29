@@ -559,3 +559,26 @@ def test_the_finetune_section_quotes_the_probes():
     section = html.split("5.39 Fine-tuning from a dense checkpoint")[1].split("<h2>")[0]
     assert f"{sparse_ft}" in section
     assert f"{ft['ternary, fine-tuned from dense']['bits_per_char']}" in section
+
+
+def test_the_1996_probe_is_quoted_correctly():
+    """5.40 makes two claims: the triples cost more bytes, and the archive loads slower."""
+    import json
+
+    payload = json.loads((PAPER.parent / "data" / "nineties.json").read_text(encoding="utf-8"))
+    layouts = {row["format"]: row for row in payload["layouts"]}
+    triples = layouts["coordinate triples, 5% density"]
+    deflated = layouts["same, deflate on top"]
+    assert triples["bytes"] > deflated["bytes"], "the mask+deflate row must be the smaller one"
+
+    dense, packed = payload["first_prediction"]["dense"], payload["first_prediction"]["packed"]
+    assert packed["total_ms"] > dense["total_ms"], (
+        "5.40 reports the smaller archive as slower end to end; if that flips, rewrite the section"
+    )
+    assert packed["load_ms"] > dense["load_ms"]
+
+    html = PAPER.read_text(encoding="utf-8")
+    section = html.split("5.40 Two 1996 layouts")[1].split("<h2>")[0]
+    assert f"{triples['bytes']:,}" in section
+    assert f"{deflated['bytes']:,}" in section
+    assert f"{packed['load_ms']:.1f} ms packed" in section

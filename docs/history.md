@@ -234,6 +234,14 @@ and keeps only the open items.
   steps makes it worse (5.7867) because the mask churns. Ternary does not move: 5.2764 (1,500) and
   5.2471 (4,000), both worse than simply rounding (4.3774). Neither of §5.33's explanations survives
   as stated: the mask is learnable, the level is not, and the suspect is the per-tensor scale.
+
+- **Two 1996 layouts** — §5.40, Table 38. Creatures' (sender, receiver, strength) triples at 5%
+  density cost 30,492 B on an MNIST MLP where the blocked mask costs 13,509 B and deflate 9,503 B —
+  3.2× in bytes, all of it the 48-bit index and the missing entropy coder. A Norn's 5,000 synapses
+  are 4.9% of this model's connections. And the loading half of the 1996 story does not transfer:
+  from process start to first prediction the 30× smaller archive is 82 ms *slower* (1,564 vs
+  1,482 ms), with torch import 1,468 ms of it and load-to-weights 18.3 ms packed against 13.7 ms
+  dense. The archive buys disk and memory, not latency.
 - **A stock INT8 kernel is 3.49× faster than fp32 BLAS** on this CPU (1.012 ms vs 3.533 ms,
   256×1024 by 1024×768, one thread, best of 25). So §5.34's conclusion gets split: no instruction
   multiplies a ternary symbol here, but compression is not inherently a storage-only result — an

@@ -239,6 +239,26 @@ Bits per character and the increase over dense.
 The mask responds to fine-tuning (and over-responds to a longer one); the level does not,
 and fine-tuning ternary is worse than rounding it.
 
+## 1996 layouts and 1996 loading (§5.40)
+
+101,770-parameter MNIST MLP, 97.15% dense, 407,080 B in fp32.
+
+| Layout | Bytes | Ratio | bits/weight |
+|---|---|---|---|
+| coordinate triples, 5% density | 30,492 | 13.35× | 2.40 |
+| blocked mask, 95% sparse (this paper) | 13,509 | 30.13× | 1.06 |
+| same, deflate on top | 9,503 | 42.84× | 0.75 |
+| one byte per weight (1996 int8) | 19,661 | 20.70× | 1.55 |
+
+Time from process start to the first prediction, best of three, one thread:
+
+| Arm | Import | Load | First forward | Total |
+|---|---|---|---|---|
+| dense `.pt` | 1,468 ms | 13.7 ms | 0.8 ms | 1,482 ms |
+| sparse archive | 1,545 ms | 18.3 ms | 0.8 ms | 1,564 ms |
+
+The smaller archive is slower to load, because decoding is Python.
+
 ### Where this stands against 2025–2026 work
 
 The paper is revised against the 2025–2026 literature (paper section 7). The short

@@ -23,7 +23,7 @@ On a transformer only the codebook survives; ternary and sparse land worse than 
 unigram (§5.33), and fine-tuning rescues the mask but not the level (§5.39).
 
 The ratio was never the hard part; whether the quantiser was allowed to shape the weights during
-training was. Every number is reproduced by a script under `scripts/` and pinned by the tests.
+training was. Every number is reproduced by a script under `scripts/`.
 
 📄 **[Paper](docs/paper.html)** — *Four-Stage Weight Compression, Measured End to End* (v3):
 40 measured tables, the least-squares scale theorem, the rate floor behind the 50–200×
@@ -120,6 +120,7 @@ Full CLI, format and library reference: [docs/mechanics.md](docs/mechanics.md).
 | Stock INT8 linear layer, CPU | 3.96× on disk | **3.49× faster than fp32**, no custom code | paper §5.37 |
 | Three bits: codebook vs int3 | 9.98× vs 9.04× | **codebook smaller (−0.49 pts)**, int3 better (−0.14 pts) | paper §5.38, Table 36 |
 | Fine-tuning a transformer from dense | 15.88× (sparse) | mask: **5.36 bits/char**; level: 5.25, worse than rounding (4.38) | paper §5.39, Table 37 |
+| 1996 coordinate triples vs the mask | 13.35× vs 42.84× | the triples cost **3.2× the bytes** at the same 95% sparsity | paper §5.40, Table 38 |
 
 The full survey — two models, 30 archives, the comparison against int8/int4/int2/low-rank, and
 the 2025–2026 literature cross-checks — is in [docs/measurements.md](docs/measurements.md).
@@ -210,16 +211,16 @@ and the sections they produced — is in [docs/history.md](docs/history.md).
 | The industry comparison | at 4 bits, plain int4 beats the codebook on size and accuracy; a stock INT8 kernel is 3.49× faster than fp32 |
 | Three bits | codebook wins bytes, int3 wins accuracy; a 3-bit file reaches a stock INT8 kernel after a 2.5 ms unpack — 2.67× smaller at rest, 3.6× faster in use |
 | Fine-tuning from dense | the mask learns (6.53 → 5.36 bits/char, beating scratch); the level does not — ternary fine-tuned is worse than rounded |
+| 1996 layouts | a Norn's (sender, receiver, strength) triples cost 3.2× the bytes of the blocked mask at 95%, and the 30× smaller archive loads *slower*, because decoding is Python |
 | Any-Rate coded bit-plane | the half-bit step lands above the chord, and still loses to Huffman + ternary at 1.5 bits |
 
 ### Still open
 
-1. **A fused kernel.** §5.34 now measures the gap: packed weights are 16× smaller and 1.17×
-   slower to multiply, because on this CPU there is no instruction that multiplies packed ternary.
-   Closing it needs CUDA or AVX-512 and a build toolchain, not another Python script.
-2. **Per-channel scales for the ternary arm.** §5.39's unexplained result: the mask fine-tunes and
-   the level does not, and the level uses one scale per tensor. That is a cheap test. Also a fused
-   3-bit kernel (§5.38), the last place this codec could win on speed.
+1. **A fused kernel.** §5.34 measures the gap: packed weights are 16× smaller and 1.17× slower,
+   because this CPU has no instruction that multiplies packed ternary. Closing it needs CUDA or
+   AVX-512 and a toolchain, not another Python script.
+2. **Per-channel scales for the ternary arm.** §5.39's unexplained result — the level uses one scale
+   per tensor. Cheap to test, and it is the last place the format could still win on accuracy.
 
 ## Documentation
 
@@ -247,13 +248,12 @@ from `file://`; to serve them locally, `python -m http.server -d docs 3000`.
    MNIST depending on the seed (§5.36); block pruning at 75% drops cosine to 0.458.
 2. **Ratios are 6–52× at usable fidelity, not 50–200× on every model.** 51.94× is one MNIST
    classifier with a trained mask; the same pipeline on a transformer tops out at 6.59× (§5.33).
-3. **Decode is Python-bound.** ~9M weights/second after §5.18's speedup, and the loop is
-   inherently serial: fine for experiments, not for a runtime.
-4. **This format buys memory, not time.** No kernel multiplies ternary symbols; a per-channel INT8
-   format does have one and is 3.49× faster than fp32 (§5.37), so if speed is the goal, use that.
-5. **Container overhead, and no architecture awareness.** Small models lose about half their archive
-   to serialisation framing (`--container packed` removes it, §5.15), and every float tensor with
-   ≥ 2 dims and ≥ 64 elements is encoded the same way, embeddings included.
+3. **Decode is Python-bound.** ~9M weights/second after §5.18, and the loop is serial: fine for
+   experiments, and §5.40 shows it costs more than reading a dense checkpoint at 100k parameters.
+4. **This format buys memory, not time.** No kernel multiplies ternary symbols; per-channel INT8
+   does and is 3.49× faster than fp32 (§5.37), so if speed is the goal, use that.
+5. **Container overhead, no architecture awareness.** Framing costs small models half their archive
+   (`--container packed` removes it, §5.15) and every tensor with ≥ 2 dims is encoded alike.
 
 ## Testing
 

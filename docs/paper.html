@@ -2672,6 +2672,62 @@
       ternary arm — the MLP result of §5.31 used the same per-tensor scheme and did not have this
       problem, which is a reason to suspect the scale, not the level.
     </p>
+    <h3>5.40 Two 1996 layouts, and what loading actually cost</h3>
+    <p>
+      Creatures (Millennium, late 1996) gave every Norn a brain of about 5,000 synapses drawn
+      from a million possible connections, stored as (sender, receiver, strength) triples, because
+      the full matrix did not fit in the memory of a Pentium-class machine. That is this paper's
+      §5.31 mask argued from a memory budget rather than from a distortion curve: the index is
+      cheaper than the zeros. So the natural question is what the 1996 data structure costs on
+      today's tensors at the same 5% density, and the answer is one line of arithmetic per
+      connection: a 32-bit flat index and an fp16 strength.
+    </p>
+    <table>
+      <caption><strong>Table 38.</strong> The same 101,770-parameter MNIST model (97.15% dense) in
+      four layouts, at 95% sparsity where the format is sparse. Bits per weight counts every byte
+      of the archive against every stored weight.</caption>
+      <thead>
+        <tr><th>Layout</th><th>Bytes</th><th>Ratio</th><th>bits/weight</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>coordinate triples, 5% density</td><td>30,492</td><td>13.35×</td><td>2.40</td></tr>
+        <tr><td>blocked mask, 95% sparse (this paper)</td><td>13,509</td><td>30.13×</td><td>1.06</td></tr>
+        <tr><td>same, deflate on top</td><td>9,503</td><td>42.84×</td><td>0.75</td></tr>
+        <tr><td>one byte per weight (1996 int8)</td><td>19,661</td><td>20.70×</td><td>1.55</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The 1996 layout costs 30,492 bytes where the blocked
+      mask of this paper costs 13,509, and deflate
+      takes that to 9,503 — 3.2×
+      larger for the triples (3.2× in bytes). None of the difference is conceptual. The triples spend 48 bits on
+      every survivor; the mask spends one bit on every weight in its block and then lets Huffman
+      code the values, which is the whole contribution of §2 and §5.22. Grand's layout was right
+      for a machine where a bit-level coder in an inner loop was not affordable, and this paper's
+      measurements are what it becomes when one is.
+    </p>
+    <p>
+      The size also puts the Norn in scale: 5,000 synapses is
+      4.9% of this model's connections, and at 0.75 bits per weight
+      the same synapse count would cost 468
+      bytes. A whole 1996 creature brain fits in a rounding error of a modern layer — which is the
+      point of the exercise: the 1996 work was not compressed, it was <em>chosen small enough to
+      fit</em>.
+    </p>
+    <p>
+      The second 1996 observation was loading speed: Quake's maps and Quake II's game code loaded
+      quickly because the file was small and the OS mapped pages instead of parsing a format. It is
+      tempting to claim the same for this archive, and the measurement says no. From process start
+      to the first prediction, the dense checkpoint takes 1,482 ms and the
+      30× smaller archive takes 1,564 ms — the packed one is
+      +82 ms <em>slower</em>. Importing torch is
+      1,468 ms of that, and the part this format controls, load-to-weights,
+      is 13.7 ms dense against 18.3 ms packed: decoding
+      in Python costs more than reading 400 KB from the page cache. So the archive buys disk and
+      resident memory, not latency, and a 1996 engine's fast load came from having no interpreter
+      between the file and the pointer — which is exactly the gap §5.38's fused kernel would close
+      and this measurement does not.
+    </p>
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -2705,7 +2761,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 38.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 39.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -2793,11 +2849,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 39).
+      rule and the same coder (Table 40).
     </p>
     <table>
       <caption>
-        <strong>Table 39.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 40.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -2844,12 +2900,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 40 edits
+      an edit is representable only if it crosses a rounding boundary. Table 41 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 40.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 41.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the
