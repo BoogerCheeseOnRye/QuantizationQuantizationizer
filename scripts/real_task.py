@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""Compress a model that learned a real task, and check whether the task survives.
+
+Every accuracy number in Part I so far comes from §5.25's synthetic ten-class problem: a
+random projection of random inputs, where the "label" is argmax of the projected features.
+That measures whether a correction restores a function, but not whether a compressed model
+still does anything useful, and the companion paper's §7 says so in the limitations.
+
+This probe uses MNIST — real pixels, real labels, a model small enough to train on a laptop
+CPU and compress in a second. It reports test accuracy for each setting beside the bytes and
+the output drift, so the two axes Part I keeps apart stay apart.
+
+The dataset is fetched once from the canonical mirror and cached; no new dependency is
+needed (torch + numpy parse the idx files directly), and nothing is committed.
+
+Writes docs/data/real_task.json (and a .js twin).
+
+Usage:
+    python scripts/real_task.py            # train, then score every setting
+    python scripts/real_task.py --epochs 5
+"""
+from __future__ import annotations
+
+import argparse
+import gzip
+import json
+import sys
+import time
+import urllib.request
+from pathlib import Path
+from typing import Dict
+
+import numpy as np
+import torch
+import torch.nn as nn
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from weight_sharing import ModelCompressor  # noqa: E402
+
+DATA = ROOT / "docs" / "data"
+CACHE = Path("/tmp/bat_mnist")
+MIRROR = "https://storage.googleapis.com/cvdf-datasets/mnist/"
+FILES = {
+    "train_images": "train-images-idx3-ubyte.gz",
+    "train_labels": "train-labels-idx1-ubyte.gz",
+    "test_images": "t10k-images-idx3-ubyte.gz",
+    "test_labels": "t10k-labels-idx1-ubyte.gz",
+}
+
+
+def fetch(name: str) -> bytes:
+    CACHE.mkdir(parents=True, exist_ok=True)
+    path = CACHE / FILES[name]
+    if not path.exists():
+        url = MIRROR + FILES[name]
+        with urllib.request.urlopen(url, timeout=60) as response:
+            path.write_bytes(response.read())
+    return gzip.decompress(path.read_bytes())
+
+
+def images(blob: bytes) -> np.ndarray:
+    count = int.from_bytes(blob[4:8], "big")
+    side = int.from_bytes(blob[8:12], "big")
+    return np.frombuffer(blob[16:], dtype=np.uint8).reshape(count, side * side)
+
+
+def labels(blob: bytes) -> np.ndarray:
+    return np.frombuffer(blob[8:], dtype=np.uint8)
+
+
+def dataset() -> Dict[str, torch.Tensor]:
+    x_train = images(fetch("train_images")).astype(np.float32) / 255.0
+    y_train = labels(fetch("train_labels")).astype(np.int64)
+    x_test = images(fetch("test_images")).astype(np.float32) / 255.0
+    y_test = labels(fetch("test_labels")).astype(np.int64)
+    return {
+        "x_train": torch.from_numpy(x_train),
+        "y_train": torch.from_numpy(y_train),
+        "x_test": torch.from_numpy(x_test),
+        "y_test": torch.from_numpy(y_test),
+    }
+
+
+class DigitMLP(nn.Module):
+    """784 → 128 → 10, the same shape as the paper's synthetic model, on real pixels."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.fc1 = nn.Linear(784, 128)
+        self.fc2 = nn.Linear(128, 10)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.fc2(torch.relu(self.fc1(x)))
+
+
+def train(data: Dict[str, torch.Tensor], epochs: int, seed: int = 0) -> DigitMLP:
+    torch.manual_seed(seed)
+    model = DigitMLP()
+    optimiser = torch.optim.Adam(model.parameters(), lr=1e-3)
+    loss_fn = nn.CrossEntropyLoss()
+    x, y = data["x_train"], data["y_train"]
+    batch = 128
+    for epoch in range(epochs):
+        perm = torch.randperm(x.shape[0])
+        total = 0.0
+        for start in range(0, x.shape[0], batch):
+            idx = perm[start : start + batch]
+            optimiser.zero_grad()
+            loss = loss_fn(model(x[idx]), y[idx])
+            loss.backward()
+            optimiser.step()
+            total += float(loss.detach()) * idx.numel()
+        print(f"  epoch {epoch + 1}/{epochs}: train loss {total / x.shape[0]:.4f}")
+    return model
+
+
+def accuracy(model: nn.Module, x: torch.Tensor, y: torch.Tensor) -> float:
+    with torch.no_grad():
+        return float((model(x).argmax(dim=1) == y).float().mean())
+
+
+def drift(model: nn.Module, other: nn.Module, x: torch.Tensor) -> float:
+    with torch.no_grad():
+        clean = model(x)
+        damaged = other(x)
+        return float(((damaged - clean) ** 2).mean() / clean.var())
+
+
+def settings() -> Dict[str, Dict[str, object]]:
+    return {
+        "ternary 0.1": dict(mode="ternary", threshold=0.1),
+        "ternary 0.2": dict(mode="ternary", threshold=0.2),
+        "ternary 0.3": dict(mode="ternary", threshold=0.3),
+        "codebook 16": dict(mode="codebook", codebook_size=16),
+        "sparse 0.9": dict(mode="sparse", sparsity=0.9),
+        "sparse 0.95": dict(mode="sparse", sparsity=0.95),
+        "sparse 0.95, full stack": dict(
+            mode="sparse",
+            sparsity=0.95,
+            container="deflate",
+            code_values=True,
+            side_dtype="fp16",
+        ),
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--epochs", type=int, default=3)
+    args = parser.parse_args()
+
+    print("fetching MNIST and training")
+    data = dataset()
+    model = train(data, args.epochs)
+    state = {k: v.detach().clone() for k, v in model.state_dict().items()}
+    fp32_bytes = sum(v.numel() * 4 for v in state.values())
+    baseline = accuracy(model, data["x_test"], data["y_test"])
+    print(f"baseline test accuracy {baseline:.4f}, fp32 {fp32_bytes:,} B")
+
+    rows = []
+    for label, kwargs in settings().items():
+        started = time.perf_counter()
+        compressor = ModelCompressor(**kwargs)
+        compressed = compressor.compress(state)
+        artifact = compressed["artifact"]
+        restored = compressor.decompress(artifact)
+        elapsed = time.perf_counter() - started
+        size = compressor.artifact_bytes(artifact, kwargs.get("container", "zip"))
+        clone = DigitMLP()
+        clone.load_state_dict({k: v.float() for k, v in restored.items()})
+        top1 = accuracy(clone, data["x_test"], data["y_test"])
+        row = {
+            "setting": label,
+            "archive_bytes": int(size),
+            "ratio": round(fp32_bytes / size, 2),
+            "accuracy": round(top1, 4),
+            "drop": round(baseline - top1, 4),
+            "drift": round(drift(model, clone, data["x_test"]), 5),
+            "roundtrip_seconds": round(elapsed, 3),
+        }
+        rows.append(row)
+        print(
+            f"  {label:<24} {row['archive_bytes']:>8,} B  {row['ratio']:6.2f}x  "
+            f"acc {row['accuracy']:.4f}  drop {row['drop']:+.4f}  drift {row['drift']:.5f}"
+        )
+
+    payload = {
+        "task": "MNIST 10-class, 784-128-10 MLP, 60,000 train / 10,000 test",
+        "source": "https://storage.googleapis.com/cvdf-datasets/mnist/",
+        "epochs": args.epochs,
+        "parameters": int(sum(v.numel() for v in state.values())),
+        "fp32_bytes": int(fp32_bytes),
+        "baseline_accuracy": round(baseline, 4),
+        "rows": rows,
+    }
+    (DATA / "real_task.json").write_text(json.dumps(payload, indent=2) + "\n")
+    (DATA / "real_task.js").write_text("window.BAT_REAL_TASK = " + json.dumps(payload) + ";\n")
+    print(f"wrote {DATA / 'real_task.json'}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

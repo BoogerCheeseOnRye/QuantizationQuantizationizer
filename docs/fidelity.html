@@ -362,7 +362,10 @@
     <p>
       The accuracy benchmark is a ten-class synthetic problem with 1,024 test samples and
       a 1.000 baseline, so it has no headroom to measure small gains and says nothing
-      about a trained transformer, ImageNet or perplexity. The drift and steering
+      about a trained transformer, ImageNet or perplexity. The main paper's §5.31 adds a
+      real task — a trained MNIST classifier — where the ranking by drift is inverted by 43
+      accuracy points against the ranking by accuracy, which strengthens rather than
+      weakens §6's complaint; it is still an MLP on 10,000 images, not a transformer. The drift and steering
       measurements use a randomly initialised 526k-parameter MLP and random inputs; they
       are weight-statistics and function-drift measurements, not task measurements. The
       score comparisons use one reference family (uniform quantisation × magnitude

@@ -22,6 +22,36 @@ def test_tables_are_numbered_in_reading_order():
     assert numbers == list(range(1, len(numbers) + 1))
 
 
+def test_the_real_task_section_quotes_the_probe():
+    """5.31 reports a trained model's accuracy, and the inversion it found."""
+    import json
+
+    data = json.loads((PAPER.parent / "data" / "real_task.json").read_text(encoding="utf-8"))
+    rows = {row["setting"]: row for row in data["rows"]}
+    section = PAPER.read_text(encoding="utf-8").split(
+        "5.31 The same codec on a task that is not synthetic"
+    )[1].split("<h2>")[0]
+
+    assert f"{data['baseline_accuracy'] * 100:.2f}%" in section
+    assert f"{data['fp32_bytes']:,}" in section
+    for label, row in rows.items():
+        assert f"{row['archive_bytes']:,}" in section, label
+        assert f"{row['accuracy']:.4f}" in section, label
+
+    # The section's central claim: drift ranks these two backwards.
+    sparse, ternary = rows["sparse 0.9"], rows["ternary 0.2"]
+    assert sparse["drift"] < ternary["drift"]
+    assert sparse["accuracy"] < ternary["accuracy"]
+    quoted = re.search(r"([0-9.]+)-point inversion", section)
+    assert quoted, "the section does not size the inversion"
+    actual = (ternary["accuracy"] - sparse["accuracy"]) * 100
+    assert abs(float(quoted.group(1)) - actual) < 0.2
+
+    # The lossless options may not change what the codec emits.
+    assert rows["sparse 0.95, full stack"]["accuracy"] == rows["sparse 0.95"]["accuracy"]
+    assert rows["sparse 0.95, full stack"]["drift"] == rows["sparse 0.95"]["drift"]
+
+
 def test_the_paper_is_tag_balanced():
     """Rendered pages hide an unclosed tag; one shipped that way once.
 

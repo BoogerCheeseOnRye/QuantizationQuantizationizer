@@ -523,6 +523,13 @@ The paper named three next steps. All three are implemented and measured by
   and decode identically. **−20.15% on the sparse archive (32.82× → 44.87×)**, −4.10% on
   ternary (17.10× → 18.56×), −0.71% on codebook, −1.06% on the GNN. Deterministic, and
   patch digests are unaffected because they hash the packed stream (paper §5.23).
+- [x] **Downstream accuracy on a real task.** MNIST, a trained 784→128→10 classifier
+  (96.10% baseline, 101,770 parameters), compressed and evaluated with no retraining:
+  **codebook 16 keeps 95.89% at 7.47×**, ternary 0.1 gives 16.77× for 3.05 points, and
+  ternary 0.2 / sparse 0.9 cost 21.2 / 64.8 points. The result that matters is an inversion —
+  drift ranks sparse 0.9 (0.881) as *better* than ternary 0.2 (0.945) while accuracy says
+  31.3% against 74.9%, a **43.6-point disagreement** in the metric Part I ranks codecs with.
+  `docs/data/real_task.json` · paper §5.31.
 - [x] **Timing the option stack.** Decode, best of seven on the 526k MLP: fp16 side
   channels are free (ternary 55.2 → 55.4 ms, codebook 65.4 → 65.3 ms, sparse 9.8 → 9.9 ms).
   The coded value stream is the only option that costs — **9.8 → 13.2 ms (+35%)** — and
@@ -573,20 +580,20 @@ The paper named three next steps. All three are implemented and measured by
   four-tensor MLP and 45.3–45.7% on 225 tensors (paper §5.15); opt-in, since
   `torch.save` archives stay inspectable.
 - [x] **Faster decoding.** The decoder was rewriting each symbol's window with NumPy
-  scalar lookups; a packed `symbol << 5 | length` table, Python-list lookups, `uint16`
-  windows and block-wise conversion made it **2.1–2.4×** faster — 4.18 → 8.93M
-  weights/s on the GNN archive (89.2 → 41.7 ms to decode 372,513 symbols), and 3.74 →
-  8.66M/s on a 4.2M-weight layer. Output is asserted bit-identical to the old decoder.
-  What remains is interpreter dispatch, and it cannot be vectorised: the length of the
-  code just read decides where the next one starts. There is still no ternary kernel,
-  so the archive must be expanded to float32 before inference — this is decode, not
-  inference.
-
-### Still open (and measured, not guessed)
+  scalar lookups; a packed `symbo### Still open (and measured, not guessed)
 
 1. **A ternary kernel.** Everything here decompresses to FP32 before inference, so the
    archive is a storage format, not an inference speedup. The decode path is 2.1–2.4×
    faster than it was (§5.18) and the symbols are still not usable in place.
+2. **Quantisation-aware training.** §5.31 measures post-training quantisation, which is the
+   hardest case for the quantiser: codebook 16 is shippable at −0.21 points but ternary 0.2
+   costs 21.2. Deep Compression reached its 35–49× by retraining through the quantiser [2],
+   and nothing here reproduces or refutes that — it is simply outside what this format does.
+3. **A transformer.** Every accuracy number in both papers comes from a 101k-parameter MLP on
+   MNIST. Perplexity on a trained transformer is the number a reader of this literature
+   wants, and it is not in either paper.
+
+5.18) and the symbols are still not usable in place.
 2. **Downstream accuracy on real tasks.** §5.25 measures accuracy on a synthetic ten-class
    problem, where the corrections do restore it (1.000 → 0.905 → 1.000 with scales, 0.999
    with KL steering) and where raw drift turns out to be scale-dominated and gameable:
@@ -599,7 +606,7 @@ The paper named three next steps. All three are implemented and measured by
 | Page | What it contains |
 |---|---|
 | [`docs/index.html`](docs/index.html) | Overview with headline measurements |
-| [`docs/paper.html`](docs/paper.html) | Preprint v3: method, Propositions 1–2 and Corollaries 1–2, 31 measured tables from the codec to external competitors, steering, accuracy, codebook construction, reproducible scoring and the side channels, rate-floor analysis, version history, references |
+| [`docs/paper.html`](docs/paper.html) | Preprint v3: method, Propositions 1–2 and Corollaries 1–2, 32 measured tables from the codec to external competitors, steering, accuracy, codebook construction, reproducible scoring and the side channels, rate-floor analysis, version history, references |
 | [`docs/visualize.html`](docs/visualize.html) | Interactive rate–distortion, per-layer Huffman efficiency vs entropy, bit budget, verification checks |
 | [`docs/data/results.json`](docs/data/results.json) | The measured dataset every page renders |
 | [`docs/data/literature.json`](docs/data/literature.json) | The 2025–2026 cross-check probes (compression order, edit representability) |
@@ -608,6 +615,7 @@ The paper named three next steps. All three are implemented and measured by
 | [`docs/data/work_score.json`](docs/data/work_score.json) | The score recomputed on counted decode steps instead of a stopwatch (§5.29) |
 | [`docs/data/side_channels.json`](docs/data/side_channels.json) | fp16 side channels, every container × coded-value combination (§5.30) |
 | [`docs/data/decode_options.json`](docs/data/decode_options.json) | Decode time for each option in the stack (§5.30) |
+| [`docs/data/real_task.json`](docs/data/real_task.json) | A trained MNIST classifier, compressed: accuracy, drop and drift per setting (§5.31) |
 
 Regenerate the dataset and every figure:
 
