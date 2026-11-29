@@ -373,6 +373,11 @@ Measured by `python scripts/literature_probe.py`, which writes
 
 ## Roadmap
 
+**Status: every item that was on the list is now measured, and two of them came back
+negative.** Nothing in the list below is "to be evaluated" — each is a number, a tick or
+a documented refusal. What is genuinely still open is the short list at the end of this
+section, all of it found by measurement rather than guessed at.
+
 The paper named three next steps. All three are implemented and measured by
 `python scripts/roadmap.py` → [`docs/data/roadmap.json`](docs/data/roadmap.json)
 (paper sections 5.11–5.13):
@@ -406,6 +411,14 @@ The paper named three next steps. All three are implemented and measured by
   it *lowers* cosine by 0.6–2.0%; pointed at cosine instead it buys ≤0.01% and costs up
   to 8.6% RMSE on the random MLP. The global threshold is already near the per-tensor
   optimum, and the search costs 45–80× the encode time (paper §5.16).
+- [x] **Outer compression and media containers.** Asked whether gzip on top helps, and
+  whether an archive can live in an image: xz over the archive saves **6.9%** (ternary),
+  **4.2%** (packed ternary), **0.7–1.7%** (codebook) and **28–32%** (sparse). PNG is only
+  gzip with worse framing, base64 costs a third, and a video container would corrupt the
+  payload because H.264/H.265 are lossy. The diagnosis is the useful part: Huffman is
+  order-0, so the coded stream still holds ~2.4%, and sparse `values` (44% compressible)
+  plus float32 side channels (18–31%) are **never entropy-coded at all** — 18% of the
+  sparse archive is sitting in plain sight (paper §5.22).
 - [x] **Random access.** Huffman codes are not self-synchronising, so reading one
   slice meant decoding the whole tensor. `checkpoint_every=N` now records
   `(symbol index, bit offset)` pairs, and `decompress_slice(artifact, name, start,
@@ -435,6 +448,22 @@ The paper named three next steps. All three are implemented and measured by
   code just read decides where the next one starts. There is still no ternary kernel,
   so the archive must be expanded to float32 before inference — this is decode, not
   inference.
+
+### Still open (and measured, not guessed)
+
+1. **Entropy-code the uncoded fields.** Sparse `values` (44% compressible), `scale`
+   vectors and passthrough tensors (18–31%). Ceiling is the xz column in §5.22 — about
+   7% of a ternary archive, 30% of a sparse one. Not done because it changes every
+   published byte count; an outer pass captures the same bytes today.
+2. **An order-1 or LZ stage over the coded stream**, worth the remaining ~2.4% that LZ
+   finds on data Huffman already coded.
+3. **A ternary kernel.** Everything here decompresses to FP32 before inference, so the
+   archive is a storage format, not an inference speedup.
+4. **Downstream accuracy on real tasks.** §5.21 replaces weight metrics with output
+   drift, and §5.17 measures held-out task loss; neither is an accuracy benchmark on a
+   trained transformer.
+5. **Error-compensated quantisation** (GPTQ-style) as the baseline, which §5.21 says
+   would move every gain down and is the fairest next comparison.
 
 ## Documentation
 

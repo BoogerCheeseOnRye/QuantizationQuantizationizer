@@ -1,0 +1,197 @@
+{
+  "note": "outer layers are measured on the archive bytes; a positive delta is growth. video is not tested because H.264/H.265 are lossy and would corrupt the payload",
+  "rows": [
+    {
+      "setting": "ternary 0.2",
+      "container": "zip",
+      "inner_bytes": 122853,
+      "variants": [
+        {
+          "name": "gzip -9",
+          "bytes": 115160,
+          "delta_pct": -6.26
+        },
+        {
+          "name": "bz2 -9",
+          "bytes": 117861,
+          "delta_pct": -4.06
+        },
+        {
+          "name": "xz -9",
+          "bytes": 114384,
+          "delta_pct": -6.89
+        },
+        {
+          "name": "png",
+          "bytes": 115406,
+          "delta_pct": -6.06
+        },
+        {
+          "name": "base64",
+          "bytes": 163804,
+          "delta_pct": 33.33
+        }
+      ]
+    },
+    {
+      "setting": "ternary 0.2",
+      "container": "packed",
+      "inner_bytes": 118233,
+      "variants": [
+        {
+          "name": "gzip -9",
+          "bytes": 113386,
+          "delta_pct": -4.1
+        },
+        {
+          "name": "bz2 -9",
+          "bytes": 116062,
+          "delta_pct": -1.84
+        },
+        {
+          "name": "xz -9",
+          "bytes": 113276,
+          "delta_pct": -4.19
+        },
+        {
+          "name": "png",
+          "bytes": 113624,
+          "delta_pct": -3.9
+        },
+        {
+          "name": "base64",
+          "bytes": 157644,
+          "delta_pct": 33.33
+        }
+      ]
+    },
+    {
+      "setting": "codebook 16",
+      "container": "zip",
+      "inner_bytes": 274533,
+      "variants": [
+        {
+          "name": "gzip -9",
+          "bytes": 269967,
+          "delta_pct": -1.66
+        },
+        {
+          "name": "bz2 -9",
+          "bytes": 271644,
+          "delta_pct": -1.05
+        },
+        {
+          "name": "xz -9",
+          "bytes": 270780,
+          "delta_pct": -1.37
+        },
+        {
+          "name": "png",
+          "bytes": 270370,
+          "delta_pct": -1.52
+        },
+        {
+          "name": "base64",
+          "bytes": 366044,
+          "delta_pct": 33.33
+        }
+      ]
+    },
+    {
+      "setting": "codebook 16",
+      "container": "packed",
+      "inner_bytes": 270093,
+      "variants": [
+        {
+          "name": "gzip -9",
+          "bytes": 268174,
+          "delta_pct": -0.71
+        },
+        {
+          "name": "bz2 -9",
+          "bytes": 269710,
+          "delta_pct": -0.14
+        },
+        {
+          "name": "xz -9",
+          "bytes": 268428,
+          "delta_pct": -0.62
+        },
+        {
+          "name": "png",
+          "bytes": 268580,
+          "delta_pct": -0.56
+        },
+        {
+          "name": "base64",
+          "bytes": 360124,
+          "delta_pct": 33.33
+        }
+      ]
+    },
+    {
+      "setting": "sparse 0.95",
+      "container": "zip",
+      "inner_bytes": 63705,
+      "variants": [
+        {
+          "name": "gzip -9",
+          "bytes": 48786,
+          "delta_pct": -23.42
+        },
+        {
+          "name": "bz2 -9",
+          "bytes": 44808,
+          "delta_pct": -29.66
+        },
+        {
+          "name": "xz -9",
+          "bytes": 43228,
+          "delta_pct": -32.14
+        },
+        {
+          "name": "png",
+          "bytes": 48955,
+          "delta_pct": -23.15
+        },
+        {
+          "name": "base64",
+          "bytes": 84940,
+          "delta_pct": 33.33
+        }
+      ]
+    },
+    {
+      "setting": "sparse 0.95",
+      "container": "packed",
+      "inner_bytes": 58733,
+      "variants": [
+        {
+          "name": "gzip -9",
+          "bytes": 46897,
+          "delta_pct": -20.15
+        },
+        {
+          "name": "bz2 -9",
+          "bytes": 43039,
+          "delta_pct": -26.72
+        },
+        {
+          "name": "xz -9",
+          "bytes": 42228,
+          "delta_pct": -28.1
+        },
+        {
+          "name": "png",
+          "bytes": 47060,
+          "delta_pct": -19.87
+        },
+        {
+          "name": "base64",
+          "bytes": 78312,
+          "delta_pct": 33.34
+        }
+      ]
+    }
+  ]
+}

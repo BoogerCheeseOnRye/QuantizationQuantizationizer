@@ -1315,6 +1315,74 @@
       entropic coder) would move every gain down, which is why the grid is stated in full.
     </p>
 
+    <h3>5.22 Outer layers and media containers: what they find</h3>
+    <p>
+      Two ideas come up whenever someone sees a compressed model: wrap the archive in
+      gzip, or hide it inside an image or video file. Both are cheap to measure, so they
+      are measured here rather than argued about. Outer compression is not supposed to
+      help — the payload is already Huffman-coded — and if it does help, that is a bug
+      report about this format. It does help.
+    </p>
+    <table>
+      <caption>
+        <strong>Table 19.</strong> Archive bytes, then the same bytes through outer
+        compressors and containers. Percentages are change against the inner size, so
+        negative is a saving. PNG stores the archive as RGB pixels at zlib level 9;
+        base64 is what "save it in a text file" costs.
+      </caption>
+      <thead>
+        <tr><th>Setting</th><th>Container</th><th>Inner</th><th>gzip -9</th><th>xz -9</th><th>PNG</th><th>base64</th></tr>
+      </thead>
+      <tbody>
+        <tr class="highlight"><td>ternary 0.2</td><td>zip</td><td>122,853</td><td>115,160 (-6.3%)</td><td>114,384 (-6.9%)</td><td>115,406 (-6.1%)</td><td>163,804 (+33.3%)</td></tr>
+        <tr><td>ternary 0.2</td><td>packed</td><td>118,233</td><td>113,386 (-4.1%)</td><td>113,276 (-4.2%)</td><td>113,624 (-3.9%)</td><td>157,644 (+33.3%)</td></tr>
+        <tr><td>codebook 16</td><td>zip</td><td>274,533</td><td>269,967 (-1.7%)</td><td>270,780 (-1.4%)</td><td>270,370 (-1.5%)</td><td>366,044 (+33.3%)</td></tr>
+        <tr><td>codebook 16</td><td>packed</td><td>270,093</td><td>268,174 (-0.7%)</td><td>268,428 (-0.6%)</td><td>268,580 (-0.6%)</td><td>360,124 (+33.3%)</td></tr>
+        <tr><td>sparse 0.95</td><td>zip</td><td>63,705</td><td>48,786 (-23.4%)</td><td>43,228 (-32.1%)</td><td>48,955 (-23.1%)</td><td>84,940 (+33.3%)</td></tr>
+        <tr><td>sparse 0.95</td><td>packed</td><td>58,733</td><td>46,897 (-20.1%)</td><td>42,228 (-28.1%)</td><td>47,060 (-19.9%)</td><td>78,312 (+33.3%)</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Outer compression pays: 6.9% on the ternary archive, 4.2% on the packed one, 0.7–1.7%
+      on codebook, and 28–32% on sparse. Base64 always costs a third, and PNG is only gzip
+      with worse framing (it adds filter and chunk bytes and re-does zlib on data that is
+      already a deflate stream), so storing an archive inside an image gains nothing. A
+      video container is worse than nothing: H.264 and H.265 are lossy, so the payload
+      would not survive, and a lossless intra-only codec is a worse zlib.
+    </p>
+    <p>
+      The gain has two separate causes, and only one of them is about the entropy coder.
+      Compressing each field on its own shows where the bytes are:
+    </p>
+    <ul>
+      <li>
+        <strong>The coded stream still has 2.4% in it</strong> (ternary <code>data</code>:
+        105,369 → 102,790 under zlib). Huffman is order-0 — it prices each symbol
+        independently and cannot see repeated byte patterns, layer padding, or the
+        code-length tables, so an LZ pass on top is not double-counting. Sparse
+        <code>data</code> is genuinely incompressible (18,835 → 18,868), which is what a
+        well-fitted order-0 code looks like.
+      </li>
+      <li>
+        <strong>Several fields are never entropy-coded at all.</strong> Sparse mode stores
+        its surviving values as raw <code>uint8</code>: 26,215 B compress to 14,595 B
+        (−44%), which is 18% of that archive sitting in plain sight. Per-channel
+        <code>scale</code> vectors are raw float32 (5,120 → 4,192, −18% ternary, −35%
+        sparse), and the passthrough tensors (<code>tensor</code>, LayerNorm weights and
+        biases) are raw float32 too (7,168 → 4,928, −31%). Together that is most of the
+        ternary gain and more than half of the sparse one.
+      </li>
+    </ul>
+    <p>
+      So the answer to "should we add gzip as another layer" is yes, but the better fix is
+      to code the fields that are not coded. Two changes follow from this measurement, and
+      neither is in yet because both change every published archive size: Huffman-code the
+      sparse value stream (a 44% saving on that field), and store scale vectors and
+      passthrough tensors as compressed bytes rather than float32 (18–31% on those). The
+      ceiling for both is the xz column above — 6.9% of a ternary archive, 32% of a sparse
+      one — and an outer pass is the cheap way to capture it without a format change.
+    </p>
+
     <h2>6. The rate floor: why 50–200× is not reachable here</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -1348,7 +1416,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 19.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 20.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -1423,11 +1491,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 20).
+      rule and the same coder (Table 21).
     </p>
     <table>
       <caption>
-        <strong>Table 20.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 21.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -1474,12 +1542,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 21 edits
+      an edit is representable only if it crosses a rounding boundary. Table 22 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 21.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 22.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the
