@@ -3116,11 +3116,21 @@
       <strong>What it costs.</strong> Decoding the payload takes 144–179 ms against 51–64 ms for
       Huffman, about three times slower, because rANS decoding is a serial loop over symbols and
       §5.18's finding — that the decoder is interpreter-bound — applies to every entropy coder
-      in this setting. Encoding is likewise a Python loop here. The table above is a probe, not
-      a format change: the archive still writes Huffman, and the rANS variant is built by
-      substituting payloads into a copy of the artifact, which is why the sizes can be compared
-      byte for byte. Adopting it would be a format version with a decoder, and it would buy 3.9–
-      9.5% at the fidelity this paper calls usable.
+      in this setting. Encoding is likewise a Python loop here. The measurements above price the
+      two coders on identical streams by substituting payloads into a copy of the artifact, which
+      is what makes them comparable byte for byte; the format itself now offers the same coder as
+      an option, and it reproduces these sizes to within 13 bytes — the header key that records
+      the choice.
+    </p>
+    <p>
+      <strong>It ships.</strong> <code>--entropy rans</code> writes archive version 3 with a
+      quantised frequency table per layer, decoding to bit-identical weights (114,641 → 103,781 B
+      at τ = 0.1, 18.36× → 20.28×). Huffman remains the default and the version-2 format is
+      unchanged, so every archive in this paper keeps its bytes; a version-2 reader refuses a
+      version-3 file instead of mis-decoding it. The limits are in the code rather than left to
+      the reader: sparse mode still codes positions and values with Huffman, and random-access
+      checkpoints are refused, because an rANS stream is decoded from its start. What it buys is
+      3.9–9.5% at the fidelity this section calls usable, at three times the decode cost.
     </p>
     <p>
       One more thing the bottom rows show: at τ = 0.95 the payload is 0.02 bits/weight and the

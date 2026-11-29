@@ -431,6 +431,91 @@ class HuffmanCoder:
         return self.encoded_bits(symbols) / symbols.size
 
 
+class RansCoder:
+    """Static order-0 range coder (byte-wise rANS) over a fixed alphabet.
+
+    Huffman charges a whole number of bits per symbol, which on a three-symbol alphabet
+    costs up to 12% of the payload when the distribution is skewed (paper section 5.47).
+    This coder charges -log2 p, so its rate is the entropy of the stream it is given.
+
+    The model is static and per layer: the caller quantises the symbol counts to a
+    12-bit frequency table, which is stored beside the stream. Encoding walks the
+    symbols backwards and pushes bytes with the usual rANS renormalisation, so a
+    decoder reads the stream forwards: a 4-byte initial state followed by the
+    renormalisation bytes. ``decode`` is exact — the round trip is asserted in the
+    test suite and in the probe that measured it.
+    """
+
+    SCALE_BITS = 12
+    SCALE = 1 << SCALE_BITS
+    L = 1 << 23
+
+    @classmethod
+    def frequencies(cls, symbols, alphabet: int) -> np.ndarray:
+        """Symbol counts scaled to sum to ``SCALE``, every present symbol kept."""
+        symbols = _to_numpy(symbols).astype(np.int64).reshape(-1)
+        counts = np.bincount(symbols, minlength=int(alphabet)).astype(np.int64)
+        freqs = np.zeros(int(alphabet), dtype=np.int64)
+        present = counts > 0
+        freqs[present] = np.maximum(1, np.floor(counts[present] * cls.SCALE / counts.sum()))
+        while freqs.sum() < cls.SCALE:
+            freqs[int(np.argmax(counts))] += 1
+        while freqs.sum() > cls.SCALE:
+            room = np.flatnonzero(freqs > 1)
+            freqs[room[int(np.argmax(freqs[room]))]] -= 1
+        return freqs
+
+    @classmethod
+    def encode(cls, symbols, freqs) -> bytes:
+        """Encode ``symbols``; returns the initial state followed by the payload bytes."""
+        symbols = _to_numpy(symbols).astype(np.int64).reshape(-1)
+        freqs = _to_numpy(freqs).astype(np.int64).reshape(-1)
+        cumulative = np.concatenate(([0], np.cumsum(freqs)[:-1]))
+        freq_list, cum_list = freqs.tolist(), cumulative.tolist()
+        state = cls.L
+        emitted = bytearray()
+        x_max_base = (cls.L >> cls.SCALE_BITS) << 8
+        for symbol in symbols[::-1].tolist():
+            freq = freq_list[symbol]
+            x_max = x_max_base * freq
+            while state >= x_max:
+                emitted.append(state & 0xFF)
+                state >>= 8
+            state = ((state // freq) << cls.SCALE_BITS) + (state % freq) + cum_list[symbol]
+        return state.to_bytes(4, "little") + bytes(emitted[::-1])
+
+    @classmethod
+    def decode(cls, stream, count: int, freqs) -> np.ndarray:
+        """Decode exactly ``count`` symbols from a stream written by :meth:`encode`."""
+        if isinstance(stream, (bytes, bytearray, memoryview)):
+            stream = bytes(stream)
+        else:
+            stream = bytes(_to_numpy(stream).astype(np.uint8).reshape(-1))
+        freqs = _to_numpy(freqs).astype(np.int64).reshape(-1)
+        cumulative = np.concatenate(([0], np.cumsum(freqs)[:-1]))
+        lut = np.repeat(np.arange(freqs.size), freqs).tolist()
+        cum_list = cumulative.tolist()
+        state = int.from_bytes(stream[:4], "little")
+        position = 4
+        mask = cls.SCALE - 1
+        out = np.empty(int(count), dtype=np.int64)
+        for index in range(int(count)):
+            slot = state & mask
+            symbol = lut[slot]
+            state = freqs[symbol] * (state >> cls.SCALE_BITS) + slot - cum_list[symbol]
+            while state < cls.L:
+                if position >= len(stream):
+                    raise ValueError(
+                        f"rANS stream exhausted after {index} of {count} symbols"
+                    )
+                state = (state << 8) | stream[position]
+                position += 1
+            out[index] = symbol
+        if position != len(stream):
+            raise ValueError(f"rANS stream has {len(stream) - position} unused bytes")
+        return out
+
+
 class EntropyCoder:
     """Shannon entropy measurement plus Huffman coding helpers."""
 
@@ -718,8 +803,12 @@ class ModelCompressor:
     """
 
     FORMAT = "the-bat"
+    # Version 2 is the Huffman format; version 3 adds the optional rANS coder (§5.47).
+    # A reader accepts anything up to MAX_VERSION and refuses newer archives.
     VERSION = 2
+    MAX_VERSION = 3
     MODES = ("ternary", "codebook", "sparse")
+    ENTROPY_CODERS = ("huffman", "rans")
 
     def __init__(
         self,
@@ -737,6 +826,7 @@ class ModelCompressor:
         checkpoint_every: int = 0,
         code_values: bool = False,
         side_dtype: str = "fp32",
+        entropy: str = "huffman",
     ):
         if mode not in self.MODES:
             raise ValueError(f"mode must be one of {self.MODES}, got {mode!r}")
@@ -752,6 +842,20 @@ class ModelCompressor:
             raise ValueError(f"sparsity must be in (0, 1), got {sparsity}")
         if side_dtype not in ("fp32", "fp16"):
             raise ValueError(f"side_dtype must be 'fp32' or 'fp16', got {side_dtype!r}")
+        if entropy not in self.ENTROPY_CODERS:
+            raise ValueError(
+                f"entropy must be one of {self.ENTROPY_CODERS}, got {entropy!r}"
+            )
+        if entropy == "rans" and mode == "sparse":
+            raise ValueError(
+                "entropy='rans' covers ternary and codebook modes; sparse mode stores "
+                "positions and values, which are still Huffman-coded"
+            )
+        if entropy == "rans" and int(checkpoint_every) > 0:
+            raise ValueError(
+                "random-access checkpoints are a Huffman feature; an rANS stream is "
+                "decoded from its start, so entropy='rans' cannot seek"
+            )
         if scale not in ("mean", "ls"):
             raise ValueError(f"scale must be 'mean' or 'ls', got {scale!r}")
         if isinstance(threshold, str):
@@ -775,6 +879,7 @@ class ModelCompressor:
         self.checkpoint_every = int(checkpoint_every)
         self.code_values = bool(code_values)
         self.side_dtype = str(side_dtype)
+        self.entropy = str(entropy)
 
         self.quantizer = OneBitQuantizer(self.threshold)
         self.pruner = StructuredPruner(self.block_size)
@@ -848,19 +953,10 @@ class ModelCompressor:
             channels = flatten_out_channels(ternary).shape[0]
             # Shift {-1, 0, +1} to the symbol alphabet {0, 1, 2}.
             codes = (flatten_out_channels(ternary) + 1).to(torch.int64).numpy()
-            coder = HuffmanCoder.from_symbols(codes, 3)
-            data, nbits = coder.encode(codes)
-            zeros = int((codes == 1).sum())
-            base.update(
-                {
-                    "scale": scale.to(torch.float32),
-                    "code_lengths": torch.from_numpy(coder.lengths.copy()),
-                    "data": torch.from_numpy(data.copy()),
-                    "nbits": nbits,
-                    "zeros": zeros,
-                    "channels": channels,
-                }
-            )
+            entry = {"scale": scale.to(torch.float32)}
+            entry.update(self._code_stream(codes, 3))
+            entry.update({"zeros": int((codes == 1).sum()), "channels": channels})
+            base.update(entry)
         elif self.mode == "sparse":
             comp = self.sparse_coder.compress_layer(weight)
             # Key order is part of the packed format: the header is JSON, so inserting a
@@ -889,24 +985,59 @@ class ModelCompressor:
             return base
         else:
             comp = self.sharer.compress_layer(weight)
-            base.update(
-                {
-                    "codebook": torch.as_tensor(comp["codebook"]).to(torch.float32),
-                    "code_lengths": comp["code_lengths"],
-                    "data": comp["data"],
-                    "nbits": int(comp["nbits"]),
-                    "zeros": 0,
-                    "channels": int(comp["codebook"].numel()),
-                }
-            )
+            codebook = torch.as_tensor(comp["codebook"]).to(torch.float32)
+            entry = {"codebook": codebook}
+            if self.entropy == "rans":
+                entry.update(self._code_stream(_to_numpy(comp["indices"]), int(codebook.numel())))
+            else:
+                entry.update(
+                    {
+                        "code_lengths": comp["code_lengths"],
+                        "data": comp["data"],
+                        "nbits": int(comp["nbits"]),
+                    }
+                )
+            entry.update({"zeros": 0, "channels": int(codebook.numel())})
+            base.update(entry)
 
+        side_bits = 0
+        if "code_lengths" in base:
+            side_bits += int(base["code_lengths"].numel()) * 8
+        if "freqs" in base:
+            side_bits += int(base["freqs"].numel()) * 16
         base["payload_bits"] = (
             int(base["data"].numel()) * 8
-            + int(base["code_lengths"].numel()) * 8
+            + side_bits
             + (int(base["scale"].numel()) if "scale" in base else 0) * BITS_PER_FP32
             + (int(base["codebook"].numel()) if "codebook" in base else 0) * BITS_PER_FP32
         )
         return base
+
+    def _code_stream(self, symbols, alphabet: int) -> Dict[str, object]:
+        """Encode one layer's symbols with the archive's entropy coder.
+
+        Huffman stores code lengths plus the bitstream; rANS stores a quantised frequency
+        table plus the rANS bytes and no code lengths (the table is the model). The field
+        names of the Huffman branch are unchanged, so every existing archive keeps its
+        bytes.
+        """
+        symbols = np.asarray(symbols, dtype=np.int64).reshape(-1)
+        if self.entropy == "huffman":
+            coder = HuffmanCoder.from_symbols(symbols, int(alphabet))
+            data, nbits = coder.encode(symbols)
+            return {
+                "code_lengths": torch.from_numpy(coder.lengths.copy()),
+                "data": torch.from_numpy(data.copy()),
+                "nbits": nbits,
+            }
+        freqs = RansCoder.frequencies(symbols, int(alphabet))
+        stream = RansCoder.encode(symbols, freqs)
+        return {
+            "data": torch.from_numpy(np.frombuffer(stream, dtype=np.uint8).copy()),
+            "nbits": len(stream) * 8,
+            "freqs": torch.from_numpy(freqs.astype(np.int16)),
+            "coder": "rans",
+        }
 
     # -- public API ------------------------------------------------------
     def compress(self, model) -> Dict[str, object]:
@@ -970,7 +1101,7 @@ class ModelCompressor:
 
         artifact = {
             "format": self.FORMAT,
-            "version": self.VERSION,
+            "version": self.VERSION if self.entropy == "huffman" else self.MAX_VERSION,
             "mode": self.mode,
             "config": {
                 "mode": self.mode,
@@ -1005,13 +1136,17 @@ class ModelCompressor:
             artifact["config"]["side_dtype"] = "fp16"
         else:
             pass
+        if self.entropy != "huffman":
+            # Only recorded when it is not the default, for the same reason as side_dtype:
+            # a new config key would change every earlier archive's header bytes.
+            artifact["config"]["entropy"] = self.entropy
         if self.code_values:
             self._share_value_code(artifact)
 
         compressed_bytes = self.artifact_bytes(artifact, self.container)
         report = {
             "format": self.FORMAT,
-            "version": self.VERSION,
+            "version": artifact["version"],
             "mode": self.mode,
             "config": artifact["config"],
             "tensors": len(state),
@@ -1118,6 +1253,10 @@ class ModelCompressor:
             return flat[start:stop].clone()
         if kind == "sparse":
             raise ValueError("sparse layers index positions, not a dense symbol stream")
+        if layer.get("coder") == "rans":
+            raise ValueError(
+                "rANS layers carry no symbol checkpoints; decode the whole layer instead"
+            )
 
         coder = HuffmanCoder(_to_numpy(layer["code_lengths"]))
         symbol0, bit0 = 0, 0
@@ -1183,8 +1322,11 @@ class ModelCompressor:
         if layer["kind"] == "sparse":
             return self.sparse_coder.decode_layer(layer)
 
-        coder = HuffmanCoder(_to_numpy(layer["code_lengths"]))
-        symbols = coder.decode(_to_numpy(layer["data"]), int(layer["nbits"]), count)
+        if layer.get("coder") == "rans":
+            symbols = RansCoder.decode(layer["data"], count, layer["freqs"])
+        else:
+            coder = HuffmanCoder(_to_numpy(layer["code_lengths"]))
+            symbols = coder.decode(_to_numpy(layer["data"]), int(layer["nbits"]), count)
 
         if layer["kind"] == "ternary":
             codes = torch.from_numpy(symbols.astype(np.int64)).reshape(shape) - 1
@@ -1243,9 +1385,9 @@ class ModelCompressor:
         """Rebuild the state dict from an archive produced by :meth:`compress`."""
         if artifact.get("format") != self.FORMAT:
             raise ValueError(f"not a {self.FORMAT} archive: {artifact.get('format')!r}")
-        if int(artifact.get("version", 0)) > self.VERSION:
+        if int(artifact.get("version", 0)) > self.MAX_VERSION:
             raise ValueError(
-                f"archive version {artifact.get('version')} is newer than {self.VERSION}"
+                f"archive version {artifact.get('version')} is newer than {self.MAX_VERSION}"
             )
         layers = artifact["layers"]
         table = artifact.get("value_lengths")

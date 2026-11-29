@@ -31,7 +31,7 @@ import torch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from weight_sharing import HuffmanCoder, ModelCompressor  # noqa: E402
+from weight_sharing import HuffmanCoder, ModelCompressor, RansCoder  # noqa: E402
 
 DATA = ROOT / "docs" / "data"
 MODEL = ROOT / "test_model.pt"
@@ -48,10 +48,6 @@ SETTINGS = [
     ("ternary τ = 0.95", dict(mode="ternary", threshold=0.95), 3),
     ("codebook K = 16", dict(mode="codebook", codebook_size=16), 16),
 ]
-
-RANS_L = 1 << 23
-SCALE_BITS = 12
-SCALE = 1 << SCALE_BITS
 
 
 def symbols_of(layer) -> np.ndarray:
@@ -89,60 +85,6 @@ def conditional_bits(symbols: np.ndarray, alphabet: int, order: int) -> float:
     return total
 
 
-def quantise_frequencies(symbols: np.ndarray, alphabet: int) -> np.ndarray:
-    """Counts scaled to sum to ``SCALE`` with every present symbol kept."""
-    counts = np.bincount(symbols, minlength=alphabet).astype(np.int64)
-    freqs = np.zeros(alphabet, dtype=np.int64)
-    present = counts > 0
-    freqs[present] = np.maximum(1, np.floor(counts[present] * SCALE / counts.sum()))
-    while freqs.sum() < SCALE:
-        freqs[int(np.argmax(counts))] += 1
-    while freqs.sum() > SCALE:
-        room = np.flatnonzero(freqs > 1)
-        freqs[room[int(np.argmax(freqs[room]))]] -= 1
-    return freqs
-
-
-def rans_encode(symbols: np.ndarray, freqs: np.ndarray) -> bytes:
-    """Byte-wise rANS, symbols in reverse; the stream decodes forward."""
-    cumulative = np.concatenate(([0], np.cumsum(freqs)[:-1]))
-    freq_list, cum_list = freqs.tolist(), cumulative.tolist()
-    state = RANS_L
-    emitted = bytearray()
-    x_max_base = (RANS_L >> SCALE_BITS) << 8
-    for symbol in symbols[::-1].tolist():
-        freq = freq_list[symbol]
-        x_max = x_max_base * freq
-        while state >= x_max:
-            emitted.append(state & 0xFF)
-            state >>= 8
-        state = ((state // freq) << SCALE_BITS) + (state % freq) + cum_list[symbol]
-    return state.to_bytes(4, "little") + bytes(emitted[::-1])
-
-
-def rans_decode(stream: bytes, count: int, freqs: np.ndarray) -> np.ndarray:
-    cumulative = np.concatenate(([0], np.cumsum(freqs)[:-1]))
-    lut = np.repeat(np.arange(freqs.size), freqs).tolist()
-    cum_list = cumulative.tolist()
-    state = int.from_bytes(stream[:4], "little")
-    position = 4
-    mask = SCALE - 1
-    out = np.empty(count, dtype=np.int64)
-    for index in range(count):
-        slot = state & mask
-        symbol = lut[slot]
-        state = freqs[symbol] * (state >> SCALE_BITS) + slot - cum_list[symbol]
-        while state < RANS_L:
-            if position >= len(stream):
-                raise ValueError("rANS stream exhausted before every symbol was decoded")
-            state = (state << 8) | stream[position]
-            position += 1
-        out[index] = symbol
-    if position != len(stream):
-        raise ValueError(f"rANS stream has {len(stream) - position} bytes left over")
-    return out
-
-
 def rans_archive(artifact, alphabet_of):
     """Copy of the archive with Huffman payloads replaced by rANS ones."""
     layers = {}
@@ -154,9 +96,9 @@ def rans_archive(artifact, alphabet_of):
             continue
         alphabet = alphabet_of[layer["kind"]]
         symbols = symbols_of(layer)
-        freqs = quantise_frequencies(symbols, alphabet)
-        stream = rans_encode(symbols, freqs)
-        if not np.array_equal(rans_decode(stream, symbols.size, freqs), symbols):
+        freqs = RansCoder.frequencies(symbols, alphabet)
+        stream = RansCoder.encode(symbols, freqs)
+        if not np.array_equal(RansCoder.decode(stream, symbols.size, freqs), symbols):
             raise ValueError(f"rANS round trip failed on {name}")
         entry = {key: value for key, value in layer.items() if key != "code_lengths"}
         entry["kind"] = f"{layer['kind']}+rans"
@@ -183,8 +125,8 @@ def decode_ms(artifact, kind: str, repeats=3) -> float:
                 HuffmanCoder(np.asarray(layer["code_lengths"])).decode(
                     np.asarray(layer["data"]), int(layer["nbits"]), int(layer["numel"]))
             elif layer["kind"].endswith("+rans") and kind == "rans":
-                rans_decode(bytes(np.asarray(layer["data"], dtype=np.uint8)),
-                            int(layer["numel"]), np.asarray(layer["freqs"], dtype=np.int64))
+                RansCoder.decode(np.asarray(layer["data"], dtype=np.uint8),
+                                 int(layer["numel"]), np.asarray(layer["freqs"], dtype=np.int64))
         best = min(best, (time.perf_counter() - started) * 1000.0)
     return round(best, 1)
 
@@ -251,12 +193,39 @@ def main() -> int:
               f"{row['ratio']:.2f}× → {row['ratio_rans']:.2f}×  "
               f"decode {row['decode_ms_huffman']:.0f} → {row['decode_ms_rans']:.0f} ms")
 
+    # The coder is an option in the format (version 3); confirm that encoding through it
+    # reproduces the substitution above, and that both decode to the same weights.
+    shallow = dict(SETTINGS[1][1])
+    huffman_artifact = ModelCompressor(container="packed", **shallow).compress(state)["artifact"]
+    rans_artifact = ModelCompressor(container="packed", entropy="rans",
+                                    **shallow).compress(state)["artifact"]
+    substituted, _payload, _table = rans_archive(huffman_artifact, {"ternary": 3, "codebook": 16})
+    restored_h = ModelCompressor(mode="ternary").decompress(huffman_artifact)
+    restored_r = ModelCompressor(mode="ternary").decompress(rans_artifact)
+    check = {
+        "setting": SETTINGS[1][0],
+        "huffman_packed_bytes": int(ModelCompressor.artifact_bytes(huffman_artifact, "packed")),
+        "substituted_packed_bytes": int(ModelCompressor.artifact_bytes(substituted, "packed")),
+        "format_packed_bytes": int(ModelCompressor.artifact_bytes(rans_artifact, "packed")),
+        "archive_version": int(rans_artifact["version"]),
+        "coder_recorded": rans_artifact["config"].get("entropy"),
+        "codes_identical": all(
+            torch.equal(restored_h[name], restored_r[name]) for name in restored_h
+        ),
+    }
+    check["header_delta_bytes"] = check["format_packed_bytes"] - check["substituted_packed_bytes"]
+    print(f"  format check: {check['huffman_packed_bytes']:,} -> "
+          f"{check['format_packed_bytes']:,} B, version {check['archive_version']}, "
+          f"header delta {check['header_delta_bytes']:+d} B, "
+          f"codes identical {check['codes_identical']}")
+
     payload = {
         "task": "526k-parameter MLP; symbol streams read back out of the archives the codec wrote",
+        "format_check": check,
         "model_parameters": parameters,
         "fp32_bytes": fp32_bytes,
         "container": "packed",
-        "rans": {"scale_bits": SCALE_BITS, "renormalisation": "byte", "model": "static order-0"},
+        "rans": {"scale_bits": RansCoder.SCALE_BITS, "renormalisation": "byte", "model": "static order-0"},
         "rows": rows,
     }
     (DATA / "entropy.json").write_text(json.dumps(payload, indent=2) + "\n")

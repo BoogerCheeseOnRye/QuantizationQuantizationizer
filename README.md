@@ -122,7 +122,7 @@ Full CLI, format and library reference: [docs/mechanics.md](docs/mechanics.md).
 | Migration, paired | -0.23 points | four supports, same data order: **a null result**; §5.41's 2.51 points withdrawn | paper §5.43, Table 42 |
 | Per-channel ternary threshold, three seeds | 0.13–0.65 bits/char better | the cut was per layer, not per channel; fixing it helps on every seed and is still **0.57–0.81 bits worse than rounding** | paper §5.45, Table 44 |
 | Float-free forward pass, ternary MLP | 19.56× (20,813 B) | **0 of 10,000 decisions** changed by integer arithmetic; 9 against float32 | paper §5.46, Table 45 |
-| Prefix vs arithmetic coding | 18.36× → **20.28×** | a static rANS on the same symbol streams saves 3.9–9.5% at usable fidelity, and 82% at τ = 0.95 where cosine is 0.62 | paper §5.47, Table 46 |
+| Prefix vs arithmetic coding | 18.36× → **20.28×** | a static rANS on the same symbol streams saves 3.9–9.5% at usable fidelity and 82% at τ = 0.95 (cosine 0.62); shipped as `--entropy rans`, archive version 3 | paper §5.47, Table 46 |
 
 The full survey — two models, 30 archives, the comparison against int8/int4/int2/low-rank, and
 the 2025–2026 literature cross-checks — is in [docs/measurements.md](docs/measurements.md).
@@ -259,7 +259,7 @@ from `file://`; to serve them locally, `python -m http.server -d docs 3000`.
 ## Testing
 
 ```bash
-pytest tests/ -q          # 220 tests
+pytest tests/ -q          # 226 tests
 ```
 
 The suite covers the codec, the CLI, all three containers, every roadmap feature and the docs

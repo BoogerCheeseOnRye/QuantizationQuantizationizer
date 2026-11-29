@@ -780,3 +780,11 @@ def test_the_entropy_section_quotes_its_probe():
     floor = html.split("<h2>6. The rate floor")[1].split("<h2>7.")[0]
     assert "Huffman payload rate" in floor
     assert "§5.47" in floor
+
+    # The coder shipped in the format, so the probe's substitution must match it.
+    check = payload["format_check"]
+    assert check["archive_version"] == 3
+    assert check["coder_recorded"] == "rans"
+    assert check["codes_identical"]
+    assert abs(check["header_delta_bytes"]) <= 64
+    assert check["format_packed_bytes"] < check["huffman_packed_bytes"]

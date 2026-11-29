@@ -35,9 +35,28 @@ A `.thebat` file is `torch.save` of a dict, readable with `weights_only=True`:
 }
 ```
 
+With `--entropy rans` the archive is version 3 and an encoded layer replaces the code table
+with a quantised frequency table:
+
+```python
+    "fc1.weight": {
+      "kind": "ternary",
+      "scale": Tensor[64],
+      "data": Tensor[uint8],        # rANS bytes
+      "nbits": 8 * len(data),       # bookkeeping; the symbol count is `numel`
+      "freqs": Tensor[int16, 3],    # quantised to sum 4096
+      "coder": "rans",
+    },
+```
+
+`coder` is absent on Huffman layers, so every earlier archive keeps its bytes. Random-access
+checkpoints and sparse mode stay on Huffman: an rANS stream is decoded from its start, and
+sparse layers store positions and values rather than one symbol per weight.
+
 `decompress` rebuilds every tensor from the code streams and casts it back to the
 stored dtype, so a bf16 checkpoint round-trips as bf16. Unknown/newer archive
-versions and foreign files are rejected.
+versions and foreign files are rejected: version 2 is the Huffman format, 3 adds the
+rANS coder, and a reader accepts anything up to the version it knows.
 
 ## CLI reference
 
@@ -54,7 +73,8 @@ Shared options: `--mode {ternary,codebook,sparse}`, `--threshold` (a number, or 
 for the per-layer search of paper §5.16), `--codebook-size`, `--block-size`,
 `--prune-ratio`, `--sparsity` (sparse mode), `--scale {mean,ls}` (ternary scale rule),
 `--container {zip,packed,deflate}` (archive serialisation; `load` sniffs the magic, so
-all three read through the same call).
+all three read through the same call), and `--entropy {huffman,rans}` (payload coder for
+ternary and codebook layers; paper §5.47).
 
 ## How the pieces work
 
@@ -162,6 +182,10 @@ Coverage includes:
 - deflate container: round-trips equal to the packed artifact, is never larger than
   packed for any mode, saves and loads by magic-byte sniffing, is byte-deterministic, and
   rejects tampered or truncated streams
+- the rANS coder: round-trips its symbols exactly, stores the same codes as Huffman in
+  fewer bytes where the alphabet is skewed but not where it is even, writes version 3 with
+  the coder recorded, patches and survives all three containers, and refuses slicing,
+  checkpoints and sparse mode with a message that says why
 - scale-invariant distortion: zero shape error on identical outputs, invariance of the
   residual under any positive rescaling, never worse than raw error, a collapsed output
   falls back to raw error instead of producing NaN, and the fitted factor is reciprocal

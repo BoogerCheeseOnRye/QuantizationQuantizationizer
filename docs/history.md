@@ -290,7 +290,10 @@ and keeps only the open items.
   neighbouring weights. From τ = 0.8 the entropy falls below one bit (0.6803, 0.1942, 0.0204) and
   rANS builds a **147.96×** archive at τ = 0.95 in 14,222 B, at cosine 0.6150 — so the one-bit
   bound is a Huffman bound, and §6 is corrected to say the honest floor at usable fidelity is the
-  1.39–1.58-bit entropy of the codes. Decoding costs 3× (52 → 155 ms).
+  1.39–1.58-bit entropy of the codes. Decoding costs 3× (52 → 155 ms). The coder ships as
+  `--entropy rans` (archive version 3): the real encoder reproduces the probe's substitution
+  sizes to within 13 header bytes and decodes to identical weights, Huffman stays the default so
+  every earlier archive keeps its bytes, and slicing, checkpoints and sparse mode refuse it.
 
 - **What the sparse archive already does right** — §5.44, Table 43. The paper's own coder already
   sorts and delta-codes positions. Reading the artifact's payload back: positions are

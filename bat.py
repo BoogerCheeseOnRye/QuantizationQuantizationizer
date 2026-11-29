@@ -58,6 +58,7 @@ def load_tensors(path: str) -> Dict[str, torch.Tensor]:
 def build_compressor(
     mode, threshold, codebook_size, block_size, prune_ratio, sparsity=0.95,
     scale="mean", container="zip", code_values=False, side_dtype="fp32",
+    entropy="huffman",
 ) -> ModelCompressor:
     if isinstance(threshold, str) and threshold != "auto":
         try:
@@ -76,6 +77,7 @@ def build_compressor(
             container=container,
             code_values=code_values,
             side_dtype=side_dtype,
+            entropy=entropy,
         )
     except ValueError as exc:
         raise click.BadParameter(str(exc)) from exc
@@ -136,6 +138,18 @@ def compressor_options(function):
                 "(paper §5.30). Lossy, so opt-in."
             ),
         ),
+        click.option(
+            "--entropy",
+            type=click.Choice(ModelCompressor.ENTROPY_CODERS),
+            default="huffman",
+            show_default=True,
+            help=(
+                "Payload coder for ternary and codebook layers: huffman (prefix code, "
+                "archive version 2) or rans (static order-0 arithmetic coding, version 3, "
+                "3.9-9.5% smaller at usable fidelity but ~3x slower to decode and not "
+                "seekable; paper §5.47)."
+            ),
+        ),
     ]
     for option in reversed(options):
         function = option(function)
@@ -178,6 +192,7 @@ def compress(
     container,
     code_values,
     side_dtype,
+    entropy,
 ):
     """Compress a model into a .thebat archive."""
     reject_batch_suffix(output)
@@ -188,7 +203,7 @@ def compress(
 
     compressor = build_compressor(
         mode, threshold, codebook_size, block_size, prune_ratio, sparsity, scale_mode,
-        container, code_values, side_dtype,
+        container, code_values, side_dtype, entropy,
     )
     click.echo(
         f"   mode={mode} threshold={threshold} codebook={codebook_size} "
@@ -278,13 +293,13 @@ def analyze(model_path, threshold, limit):
 @compressor_options
 def estimate(
     model_path, mode, threshold, codebook_size, block_size, prune_ratio, sparsity,
-    scale_mode, container, code_values, side_dtype,
+    scale_mode, container, code_values, side_dtype, entropy,
 ):
     """Encode in memory and report the measured compression (no file written)."""
     state = load_tensors(model_path)
     compressor = build_compressor(
         mode, threshold, codebook_size, block_size, prune_ratio, sparsity, scale_mode,
-        container, code_values, side_dtype,
+        container, code_values, side_dtype, entropy,
     )
     report = compressor.compress(state)["report"]
 
@@ -316,13 +331,13 @@ def estimate(
 @compressor_options
 def verify(
     model_path, mode, threshold, codebook_size, block_size, prune_ratio, sparsity,
-    scale_mode, container, code_values, side_dtype,
+    scale_mode, container, code_values, side_dtype, entropy,
 ):
     """Compress, decompress and compare against the original weights."""
     state = load_tensors(model_path)
     compressor = build_compressor(
         mode, threshold, codebook_size, block_size, prune_ratio, sparsity, scale_mode,
-        container, code_values, side_dtype,
+        container, code_values, side_dtype, entropy,
     )
     artifact = compressor.compress(state)["artifact"]
     metrics = compressor.verify(artifact, state)

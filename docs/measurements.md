@@ -373,7 +373,10 @@ which is why §6 now calls the one-bit bound a Huffman bound. Decoding the paylo
 
 Measured by `python scripts/entropy_probe.py`, which writes
 [`docs/data/entropy.json`](docs/data/entropy.json) and verifies every rANS payload by decoding
-it back.
+it back. The coder is also an option in the format (`--entropy rans`, archive version 3): the
+same model through the real encoder is 114,641 → 103,781 B at τ = 0.1 — 13 bytes above the
+substitution figure, which is the header key that records the choice — and it decodes to
+bit-identical weights.
 
 ### Where this stands against 2025–2026 work
 
