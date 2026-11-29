@@ -7,7 +7,8 @@ The Bat turns a PyTorch model into a self-contained `.thebat` archive, reports t
 dict. Every number below comes from bytes on disk, and `bat verify` checks the
 reconstruction against the original weights.
 
-📄 **[Paper](docs/paper.html)** — measured rate–distortion, the least-squares
+📄 **[Paper](docs/paper.html)** — *Four-Stage Weight Compression, Measured End to End*
+(v3): measured rate–distortion, the least-squares
 scale theorem, and the rate floor behind the 50–200× question.
 📊 **[Measurements](docs/visualize.html)** — interactive dashboard over 30
 archives. Both pages are published from `docs/` by GitHub Actions; if the site
@@ -506,7 +507,7 @@ The paper named three next steps. All three are implemented and measured by
 | Page | What it contains |
 |---|---|
 | [`docs/index.html`](docs/index.html) | Overview with headline measurements |
-| [`docs/paper.html`](docs/paper.html) | Preprint: method, Propositions 1–2 and Corollaries 1–2, measured tables, rate-floor analysis, references |
+| [`docs/paper.html`](docs/paper.html) | Preprint v3: method, Propositions 1–2 and Corollaries 1–2, 26 measured tables from the codec to steering and accuracy, rate-floor analysis, version history, references |
 | [`docs/visualize.html`](docs/visualize.html) | Interactive rate–distortion, per-layer Huffman efficiency vs entropy, bit budget, verification checks |
 | [`docs/data/results.json`](docs/data/results.json) | The measured dataset every page renders |
 | [`docs/data/literature.json`](docs/data/literature.json) | The 2025–2026 cross-check probes (compression order, edit representability) |

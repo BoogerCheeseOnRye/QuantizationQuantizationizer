@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>The Bat: measured rate–distortion limits of combined weight compression</title>
+  <title>Four-Stage Weight Compression, Measured End to End — The Bat</title>
   <meta name="description" content="A measured analysis of ternary quantisation, structured pruning, k-means weight sharing and Huffman coding, including the rate floor that caps this pipeline.">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -17,8 +17,9 @@
 
   <article class="paper">
     <header class="paper-header">
-      <p class="classification">Preprint · not peer reviewed</p>
-      <h1>Measured Rate–Distortion Limits of Combined Ternary Quantisation, Structured Pruning, Weight Sharing and Huffman Coding</h1>
+      <p class="classification">Preprint · not peer reviewed · v3</p>
+      <h1>Four-Stage Weight Compression, Measured End to End: ratios, costs, and why the fidelity numbers mislead</h1>
+      <p class="subtitle">The Bat — an open reference implementation of pruning, ternary quantisation, weight sharing and Huffman coding</p>
       <p class="authors">
         BoogerCheeseOnRye
         <a class="orcid" rel="me" href="https://orcid.org/0009-0003-2158-8376">ORCID 0009-0003-2158-8376</a>
@@ -54,6 +55,52 @@
         recent work relies on is largely unrepresentable at this codebook
         resolution.
       </p>
+      <p>
+        Later sections measure the cost of storage rather than the ratio. A deflated
+        container takes a sparse archive from 64,112 to 46,900 bytes, and
+        Huffman-coding the sparse value stream — 3.78 bits of entropy being stored as
+        8-bit bytes — takes it to <strong>41,887 bytes, or 50.2×</strong>, the first
+        configuration in this paper past 50×, at 1.3× the decode time. Decoding
+        itself was made 2.1–2.4× faster by engineering, and random access through
+        periodic checkpoints costs 0.05% of the archive and returns a slice in 0.60 ms
+        against 455 ms for a full decode.
+      </p>
+      <p>
+        The final part turns the instrument on itself. Fitting an activation steering
+        vector to <em>minimise output drift</em> cuts that drift by 39% and, on a
+        ten-class benchmark, <strong>lowers accuracy from 90.5% to 30.4%</strong>: the
+        drift measure is scale-dominated — 76% of it disappears under one optimal
+        rescaling, with the weights unchanged — and it is gameable. The same offsets
+        fitted against a KL divergence instead restore accuracy to 0.999. A paper
+        about compression ratios therefore has to be a paper about what its own
+        fidelity numbers do not mean.
+      </p>
+    </section>
+
+    <section class="changes">
+      <h2>Changes in this version</h2>
+      <p>
+        This is the third revision. The first reported the codec and the rate floor; the
+        second added sparse coding, least-squares scales and delta patches. Everything
+        below is new in this revision, and every earlier table is unchanged byte for
+        byte — the options behind them are opt-in precisely so that published numbers
+        stay valid.
+      </p>
+      <ul>
+        <li><strong>Decode speed</strong> (§5.18): 2.1–2.4× faster, bit-identical to the
+          reference decoder; 85.6 ms → 38.3 ms on the GNN.</li>
+        <li><strong>Random access</strong> (§5.19): checkpoints every N symbols cost 0.05%
+          and seek 756× faster than a full decode.</li>
+        <li><strong>Two scores</strong> (§5.20–5.21): Weissman 11.96 against gzip, and a
+          distortion-matched W<sub>D</sub> that is below 1 everywhere because decode is
+          slow.</li>
+        <li><strong>Containers</strong> (§5.23): zip, packed and deflate, the last giving
+          4.10% on ternary and 20.15% on sparse for free.</li>
+        <li><strong>Steering</strong> (§5.24) and the <strong>accuracy benchmark</strong>
+          (§5.25) that showed the drift metric is scale-dominated and gameable.</li>
+        <li><strong>Value-stream coding</strong> (§5.26): 50.2× at 95% sparsity, and the
+          correction of §5.23's prediction that the format fix would also be faster.</li>
+      </ul>
     </section>
 
     <h2>1. Introduction</h2>
@@ -110,13 +157,36 @@
         compression order (Section 7.2) and individual weight editing under the codec
         (Section 7.3), with measured representability and rewrite cost.
       </li>
+      <li>
+        Engineering measurements on the archive as a storage format: three containers,
+        a 2.1–2.4× decoder, random access at 0.05% overhead, and entropy coding of the
+        sparse value stream that takes it past 50× (§5.18–5.19, §5.23, §5.26).
+      </li>
+      <li>
+        Two published scores computed on the same artifact — the Weissman score and a
+        distortion-matched variant — reported with the caveats that make them
+        comparable to anything else (§5.20–5.21).
+      </li>
+      <li>
+        A correction stage that does not touch the archive: fitted activation steering
+        cuts held-out output drift by 39–60% for 4,096 bytes (§5.24).
+      </li>
+      <li>
+        A downstream accuracy benchmark that finds the fidelity metric used throughout
+        this paper is <em>scale-dominated and gameable</em> — optimising it can cut
+        accuracy from 90.5% to 30.4% — and that the correction objective, not the
+        mechanism, decides whether accuracy returns (§5.25).
+      </li>
     </ol>
     <p>
-      <strong>Scope.</strong> Both models studied here are synthetic: one is randomly
-      initialised, the other is distilled from a random teacher on synthetic inputs.
-      They are weight-statistics stand-ins, not benchmark tasks. We report weight-space
-      fidelity (cosine similarity and RMSE) and make no claim about downstream
-      accuracy, perplexity or top-1 error.
+      <strong>Scope.</strong> Both models studied in the rate-distortion sections are
+      synthetic: one is randomly initialised, the other is distilled from a random
+      teacher on synthetic inputs. They are weight-statistics stand-ins, not benchmark
+      tasks, and the fidelity reported for them is weight-space (cosine similarity and
+      RMSE). The one downstream measurement in this paper is §5.25, a ten-class
+      synthetic classification problem with 1,024 test samples; there is no claim here
+      about a trained transformer, ImageNet, perplexity or top-1 error, and §5.25 states
+      its own limits.
     </p>
 
     <h2>2. Background and related work</h2>
@@ -1926,6 +1996,36 @@
       stores weights at 6× on a real architecture, that recovering the other half is an
       engineering problem, and that the fidelity at that ratio still needs a trained
       recovery stage before the archive is usable on its own.
+    </p>
+    <p>
+      The archive itself turned out to be cheaper than the first draft assumed, in ways
+      that have nothing to do with the coder. Decoding is 2.1–2.4× faster after
+      engineering, bit-identical to the reference path (§5.18); checkpoints every N
+      symbols make a 0.60 ms slice possible on an archive that takes 455 ms to decode
+      whole, for 0.05% overhead (§5.19); and three containers let the same payload be
+      written as a zip, a packed stream, or that stream deflated — the last worth 4.10%
+      on ternary and 20.15% on sparse for free (§5.23). The largest single win is
+      inside the format: the sparse value stream carried 3.78 bits of entropy in 8-bit
+      bytes, and coding it is what finally takes this pipeline past 50×, to 41,887
+      bytes at 95% sparsity (§5.26). That change costs 1.3× decode time, which
+      corrects this paper's own earlier prediction that the format fix would be faster
+      as well as smaller: deflate is free at decode, explicit coding is not.
+    </p>
+    <p>
+      On fidelity, the strongest result is a negative one about the instrument. Output
+      drift, the measure used throughout, is scale-dominated: on a classifier it reads
+      0.950 while the model keeps 90.5% accuracy, and 76% of that figure disappears
+      under a single optimal rescaling of the outputs — after which refitting the
+      per-channel scales, for zero bytes, removes 99.7% of it and restores full
+      accuracy (§5.25). Worse, the metric can be optimised against: steering offsets
+      fitted to minimise it cut the reported drift and drop accuracy to 30.4%, while the
+      same offsets fitted to a KL divergence restore 0.999 without moving the raw drift
+      much at all. What survives is a usable correction and a caution: fitted steering
+      removes 39–60% of held-out drift for 4,096 bytes (§5.24), and every fidelity
+      number in this paper should be read next to a task number, not instead of one.
+      The deliverable is therefore stated twice, in the two currencies that disagree:
+      <strong>25.33× at cosine 0.866</strong> on the MLP, and <strong>50.2×</strong> only
+      at a sparsity where the model has lost most of its signal before recovery.
     </p>
 
     <h2>Appendix A. Proof of Proposition 1</h2>
