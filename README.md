@@ -22,7 +22,7 @@ On a transformer only the codebook survives (§5.33); fine-tuning rescues the ma
 number is reproduced by a script under `scripts/`; whether the quantiser shapes the weights is the hard part.
 
 📄 **[Paper](docs/paper.html)** — *Four-Stage Weight Compression, Measured End to End* (v3):
-87 measured tables, the least-squares scale theorem, the rate floor behind the 50–200×
+88 measured tables, the least-squares scale theorem, the rate floor behind the 50–200×
 question, and real-task checks on an MLP and two transformers.
 📐 **[Companion paper](docs/fidelity.html)** — *What Compression Fidelity Metrics Hide* (v1):
 why output drift is scale-dominated and gameable, and what to report instead.
@@ -106,8 +106,7 @@ Full CLI, format and library reference: [docs/mechanics.md](docs/mechanics.md).
 | Rate floor (1 Huffman symbol/weight) | 25.33× | cosine 0.866 | paper §6 |
 | MNIST classifier, codebook 16 | 7.47× | **−0.21 accuracy points** | paper §5.31, Table 29 |
 | MNIST classifier, ternary τ = 0.2 | 19.74× | −21.22 accuracy points | paper §5.31, Table 29 |
-| MNIST classifier, ternary τ = 0.2 with QAT | 19.62× | **−2.03 accuracy points** | paper §5.31, Table 29 |
-| MNIST classifier, codebook 8 with QAT | 10.01× | **−0.23 points** (K = 16's accuracy in 25% fewer bytes) | paper §5.31, Table 29 |
+| MNIST classifier, QAT: ternary τ = 0.2 / codebook 8 | 19.62× / 10.01× | −2.03 / **−0.23 points** (K = 8 is K = 16's accuracy in 25% fewer bytes) | paper §5.31, Table 29 |
 | MNIST classifier, sparse 0.95 with a trained mask, full stack | **51.94×** | **93.2% accuracy** (−2.90 points) | paper §5.31, Table 29 |
 | Char transformer, 242k, codebook 16 | 6.59× | +0.099 bits/char (+7.1% perplexity) | paper §5.33, Table 31 |
 | Char transformer, 1.8M, codebook 16 | 7.52× | +0.015 bits/char (+1.0% perplexity) | paper §5.35, Table 33 |
@@ -125,6 +124,7 @@ Full CLI, format and library reference: [docs/mechanics.md](docs/mechanics.md).
 | A conv net, three seeds | 6.60× | **−0.28 points** mean (span 0.33); trained ternary −1.21 is the paper's best; trained sparse costs 5.84 and the 51.94× headline does not follow | paper §5.48, Tables 47–48 |
 | A conv-dominant net, three seeds | 5.19× (zip), **7.29× (deflate, now the default)**, 9.74× (K = 8) | codebook **−0.04 points** (span 0.49) on 81% kernels; the container is a bigger lever than the coder and cheaper to open; `--flat` trades 0.7% of the bytes for 4.6× faster decode — 34.7% of the archive is fixed bookkeeping | paper §5.49, Tables 49–51 |
 | Lossless, five trained models | 1.19–1.22× (ceiling 1.20–1.23×) | **exact** — 0.0 error, `torch.equal` | paper §5.73–5.75, Tables 82–84 |
+| A tool router (toolrx, 27 tools) as a weight layer | 2.75× exact; 28× at K = 4, 58× sparse | **35/35** routes exact; every lossy encoder rewrites it (31/35 at best) | paper §5.76, Table 85 |
 | Prefix vs arithmetic coding | 18.36× → **20.28×** | a static rANS on the same symbol streams saves 3.9–9.5% at usable fidelity and 82% at τ = 0.95 (cosine 0.62); shipped as `--entropy rans`, archive version 3 | paper §5.47, Table 46 |
 
 The full survey — two models, 30 archives, the comparison against int8/int4/int2/low-rank, and

@@ -115,8 +115,15 @@ Compression is lossy, so the archive is a starting point rather than a finished 
 `--mode lossless` is the exception: every tensor is stored whole, its bytes split into
 significance planes (layer kind `planes`), so save → load → decompress returns the input bit for
 bit — `verify` reports a maximum absolute error of 0.0. Pruning, `--side-dtype fp16` and the
-codebook options are refused in that mode, and the archive saves 13–16% of a float32 checkpoint
+codebook options are refused in that mode, and the archive saves 15.7–18.1% of a float32 checkpoint
 (§5.73).
+
+Exactness also lets an archive hold a program rather than only numbers. toolrx's router is a
+27 × 4096 centroid table, which is a linear layer; stored that way it routes all 35 of its pinned
+queries identically, and the lossless mode keeps it bit for bit at 2.75× (§5.76). Every lossy
+mode rewrites the decisions, so router weights belong in an exact archive —
+`python bat.py compress tmp/toolrx_router.pt --mode lossless`, after
+`python scripts/toolrx_weights.py` writes the checkpoint.
 `recovery.py` trains after decompression through a plain `loss_fn(state)` callback:
 
 ```python

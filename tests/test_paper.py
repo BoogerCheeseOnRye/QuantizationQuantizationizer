@@ -2297,3 +2297,35 @@ def test_the_per_plane_back_end_is_measured_and_smaller():
     section = section.split("<h2>")[0]
     for text in ("Table 84", "1,724,103", "2.28%", "3.91%", "0.40%"):
         assert text in section, text
+
+
+def test_the_router_in_the_weights_is_measured_and_exact():
+    """A tensor that is a program: exact under the lossless mode, rewritten by every other."""
+    payload = json.loads((PAPER.parent / "data" / "toolrx_weights.json").read_text(encoding="utf-8"))
+    assert payload["matrix"]["shape"] == [27, 4096]
+    assert payload["source"]["queries"] == 35
+    assert 0.0 < payload["matrix"]["zero_fraction"] < 1.0
+    assert payload["reference"]["routes_matching_a_layer"] == 35
+    rows = {row["mode"]: row for row in payload["encoders"]}
+    exact = rows["lossless"]
+    assert exact["exact"] is True
+    assert exact["routes_preserved"] == exact["routes_total"] == 35
+    assert exact["labels_preserved"] == exact["labels_total"] == 21
+    assert 1.0 < exact["ratio"] < 5.0
+    for row in payload["encoders"]:
+        if row is exact:
+            continue
+        # Nothing lossy keeps the router, and everything lossy is smaller.
+        assert row["exact"] is False
+        assert row["routes_preserved"] < 35
+        assert row["ratio"] > exact["ratio"]
+    # The non-monotonicity the section reports has to be in the data.
+    assert rows["ternary"]["routes_preserved"] < 35
+    taus = {row["options"].get("threshold"): row["routes_preserved"]
+            for row in payload["encoders"] if row["mode"] == "ternary"}
+    assert taus[0.0] < taus[0.05]
+
+    section = PAPER.read_text(encoding="utf-8").split("5.76 A tool router in the weights")[1]
+    section = section.split("<h2>")[0]
+    for text in ("Table 85", "161,121", "2.75×", "31/35", "259.76×"):
+        assert text in section, text

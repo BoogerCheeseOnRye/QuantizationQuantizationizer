@@ -5285,6 +5285,72 @@
       <code>docs/data/lossless.json</code>.
     </p>
 
+    <h2>5.76 A tool router in the weights</h2>
+    <p>
+      toolrx (<code>github.com/BoogerCheeseOnRye/toolrx</code>) is a deterministic router:
+      it hashes a request into 4096 dimensions and sends it to one of 27 tools by the largest
+      dot product against a per-tool centroid. That centroid table is a linear layer — 27 ×
+      4096 weights — so a router can be stored, archived and quantised like any other model.
+      We took its shipped micro model, wrote the table as one <code>torch</code> weight
+      (<code>tmp/toolrx_router.pt</code>), and checked the layer's argmax against the
+      router's own: 35 of toolrx's 35 pinned queries route identically, and all 21 queries
+      that carry an expected tool get it. They have to — it is the same dot product — which
+      is the point: the router already <em>is</em> weights, and what an archive does to them
+      is the open question.
+    </p>
+    <p>
+      It is also the hardest tensor this paper has pointed a codec at. Its rows are
+      L2-normalised, only 28.7% of its entries are non-zero, and its decisions are near-ties:
+      the smallest top-2 margin over those 35 queries is 2.7e−4 and the median is 0.036.
+      Table 85 runs every encoder over the same weights and re-routes.
+    </p>
+    <table>
+      <caption><strong>Table 85.</strong> toolrx's router stored as a 27 × 4096 linear layer
+      (442,368 B of float32), one archive per encoder, deflate container. <em>routes</em> counts
+      the queries whose argmax survives the round trip; <em>labels</em> counts the 21 pinned
+      queries that still reach their tool.</caption>
+      <thead>
+        <tr><th>encoder</th><th>settings</th><th>bytes</th><th>ratio</th><th>routes</th>
+        <th>labels</th><th>exact</th></tr>
+      </thead>
+      <tbody>
+        <tr class="highlight"><td>lossless</td><td>planes, per-plane streams</td><td>161,121</td><td>2.75×</td><td>35/35</td><td>21/21</td><td>yes</td></tr>
+        <tr><td>codebook</td><td>K = 4</td><td>15,812</td><td>27.98×</td><td>31/35</td><td>19/21</td><td>no</td></tr>
+        <tr><td>codebook</td><td>K = 16</td><td>22,989</td><td>19.24×</td><td>32/35</td><td>20/21</td><td>no</td></tr>
+        <tr><td>codebook</td><td>K = 64</td><td>31,202</td><td>14.18×</td><td>32/35</td><td>20/21</td><td>no</td></tr>
+        <tr><td>codebook</td><td>K = 256</td><td>40,086</td><td>11.04×</td><td>33/35</td><td>20/21</td><td>no</td></tr>
+        <tr><td>ternary</td><td>τ = 0</td><td>12,732</td><td>34.74×</td><td>6/35</td><td>5/21</td><td>no</td></tr>
+        <tr><td>ternary</td><td>τ = 0.01</td><td>12,605</td><td>35.09×</td><td>10/35</td><td>9/21</td><td>no</td></tr>
+        <tr><td>ternary</td><td>τ = 0.05</td><td>7,829</td><td>56.50×</td><td>23/35</td><td>16/21</td><td>no</td></tr>
+        <tr><td>ternary</td><td>τ = 0.2</td><td>1,703</td><td>259.76×</td><td>20/35</td><td>13/21</td><td>no</td></tr>
+        <tr><td>sparse</td><td>prune 0.7126, the matrix's own zero fraction</td><td>7,577</td><td>58.38×</td><td>5/35</td><td>3/21</td><td>no</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Three results. (i) The lossless archive is 161,121 B, <strong>2.75×</strong> — more than
+      double the 1.19–1.22× the same mode gets on trained dense weights (§5.75), because 71%
+      of this matrix is exact zeros. A lossless codec finds the shape of the tensor, not the
+      cleverness of the program; the zeros are what a router leaves behind, and the mode is
+      paid for them. (ii) Every lossy encoder rewrites the router. The best is codebook K = 4
+      at 27.98×, which keeps 31 of 35 routes and 19 of 21 labels; the codebook size barely
+      matters, since K = 256 buys two more routes for 2.5× the bytes. Sparse at the matrix's
+      own zero fraction looks like the natural fit — it prunes the zeros that are already
+      there — but it quantises the surviving values, and lands at 5/35. (iii) Loss is not a
+      dial: ternary keeps 6 routes at τ = 0, 23 at τ = 0.05, and 20 at τ = 0.2, where the
+      archive is 260× smaller than float32. A wider threshold stops adding noise and starts
+      removing competitors, so more compression sometimes costs fewer decisions.
+    </p>
+    <p>
+      This is §7.3's representability result in a second costume. There, an edit of 1e−3 into
+      a ternary archive was not stored at all; here, an archive that stores a <em>program</em>
+      has to store it exactly, because its decisions sit closer together than the codec's
+      quantisation step. The 2.75× is real and worth having — 442,368 B of float32 to 161,121 B
+      — but none of this paper's lossy corners is a working router at any size: the smallest
+      archive that keeps even 31 of 35 routes is 15,812 B, and the exact one is only about ten
+      times that. <code>python bat.py compress tmp/toolrx_router.pt --mode lossless</code>
+      reproduces the top row. Data: <code>docs/data/toolrx_weights.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -5332,7 +5398,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 85.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 86.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -5420,11 +5486,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 86).
+      rule and the same coder (Table 87).
     </p>
     <table>
       <caption>
-        <strong>Table 86.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 87.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -5471,12 +5537,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 87 edits
+      an edit is representable only if it crosses a rounding boundary. Table 88 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 87.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 88.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

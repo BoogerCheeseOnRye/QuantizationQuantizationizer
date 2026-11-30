@@ -576,3 +576,11 @@ and keeps only the open items.
   175,838 (2.93%), transformer 847,172 → 814,046 (3.91%). The mode now sits 0.25–1.23% above the
   order-0 bound, so §5.74's ceiling stands with 1–4% of it taken. Old archives still load
   through the single-array path. Data: `docs/data/lossless_floor.json`.
+
+- **A tool router in the weights** — §5.76, Table 85. toolrx's router is a 27 × 4096 centroid
+  table, i.e. a linear layer, so it archives like a model: `tmp/toolrx_router.pt` routed all
+  35 pinned queries identically, and the lossless mode stores it exactly in 161,121 B
+  (**2.75×**, because 71% of the matrix is zeros). Every lossy encoder rewrites the router:
+  codebook K = 4 keeps 31/35 routes at 27.98×, K = 256 only 33/35 at 11×, sparse at the
+  matrix's own zero fraction 5/35, and ternary is non-monotonic (6/35 at τ = 0, 23 at 0.05,
+  20 at 0.2 and 260×). Storing a program is exactness work, not ratio work.
