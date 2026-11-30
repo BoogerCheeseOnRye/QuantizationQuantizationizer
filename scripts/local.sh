@@ -18,6 +18,7 @@
 #   ./scripts/local.sh toolrx             a tool router stored in the weights, §5.76 (~10 s)
 #   ./scripts/local.sh calculator         arithmetic stored in the weights, §5.77 (~5 s)
 #   ./scripts/local.sh agent              one archive that routes and adds, §5.78 (~10 s)
+#   ./scripts/local.sh gates              a gate netlist in one tensor, §5.79 (~10 s)
 #   ./scripts/local.sh all                test, then conv at seeds 0 1 2, then entropy
 #   ./scripts/local.sh drives             which disks are mounted and writable (start here
 #                                         if --home is refused)
@@ -695,6 +696,11 @@ job_calculator() {
   run calculator "$REPO" "$PYTHON" scripts/calculator_weights.py
 }
 
+job_gates() {
+  need_venv
+  run gates "$REPO" "$PYTHON" scripts/gate_netlist.py
+}
+
 job_toolrx() {
   need_venv
   run toolrx "$REPO" "$PYTHON" scripts/toolrx_weights.py
@@ -804,6 +810,7 @@ case "$JOB" in
   toolrx) preflight; job_toolrx ;;
   calculator) preflight; job_calculator ;;
   agent) preflight; job_agent ;;
+  gates) preflight; job_gates ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;
   shell)

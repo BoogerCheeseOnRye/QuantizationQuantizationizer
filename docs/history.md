@@ -600,3 +600,18 @@ and keeps only the open items.
   routes 8/163 and sums nothing, and a codebook sized for both tables keeps 151 routes and 124
   sums because the router's near-ties flip. Tokenizer, one-hot encoder and argument extraction
   stay code; the decision and every addition are the weights. Data: `docs/data/tool_agent.json`.
+
+- **A gate netlist in the weights** — §5.79, Tables 88–89. §5.76–5.78 stored programs as float
+  tensors, and every encoder but the lossless one broke them. A threshold netlist has nothing to
+  break: each weight is a sign, so the rows are already in {−1, 0, +1}. Adders of 4, 8, 16 and 32
+  bits (25, 53, 109 and 221 gates, 7n − 3 each) and a 4-bit multiplier (191 gates) were compiled
+  into one tensor and verified by decoding the archive and running the circuit: every operand pair
+  at 4 and 8 bits (256 and 65,536) and 65,536 sampled pairs at 16 and 32 bits all add correctly.
+  The 8-bit adder is 3,816 float32 entries and **166 connections**, 822 B in the lossless mode —
+  and **the ternary archive is 620 B, its weights come back as ±1/24 to ±1/18 instead of ±1, and
+  all 65,536 sums are still right**, because the coder's per-row scale is a positive mean and a
+  gate is a sign test. The codebook's three centroids are exactly −1, 0 and 1, which is exact at
+  615 B (smaller than lossless) while K = 2 merges zero with minus one and keeps 321 sums. Sparse
+  at 50% prunes nothing (96% of the matrix is already zero, exact at 671 B); at 99% it keeps 6
+  sums out of 65,536 for 470 B, the smallest archive in the table. Data:
+  `docs/data/gate_netlist.json`.

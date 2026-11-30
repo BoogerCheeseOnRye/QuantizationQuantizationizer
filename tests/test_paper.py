@@ -2394,3 +2394,75 @@ def test_the_tool_call_runs_from_the_archive():
     section = section.split("<h2>")[0]
     for text in ("Table 87", "199,677", "3.54×", "163/163", "129/129", "51.02×"):
         assert text in section, text
+
+
+def test_the_netlist_runs_from_a_ternary_archive():
+    """A program in the codec's alphabet: lossy weights, exact behaviour."""
+    payload = json.loads((PAPER.parent / "data" / "gate_netlist.json").read_text(encoding="utf-8"))
+    assert payload["rule"]["alphabet"] == [-1, 0, 1]
+    circuits = {(row["name"], row["bits"]): row for row in payload["circuits"]}
+    expected = {("addition", 4), ("addition", 8), ("addition", 16),
+                ("addition", 32), ("multiplication", 4)}
+    assert set(circuits) == expected
+    for row in payload["circuits"]:
+        assert row["exact_weights"] is True
+        assert row["correct"] == row["cases"]
+        assert row["weights"] < row["entries"]
+        assert 0.9 < row["zero_fraction"] < 1.0
+    # The adder is a repeated seven-gate stage, and the widths are verified by the method
+    # the table states: every pair to 8 bits, a 65,536-case sample above it.
+    for bits in (4, 8, 16, 32):
+        assert circuits[("addition", bits)]["gates"] == 7 * bits - 3
+    assert circuits[("addition", 4)]["basis"] == "exhaustive"
+    assert circuits[("addition", 8)]["cases"] == 65536
+    assert circuits[("addition", 32)]["basis"] == "sampled"
+
+    def find(circuit, mode, **options):
+        for row in payload["encoders"]:
+            if row["circuit"] != circuit or row["mode"] != mode:
+                continue
+            if all(row["options"].get(key) == value for key, value in options.items()):
+                return row
+        raise AssertionError(f"no {mode} row for {circuit} {options}")
+
+    adder = "addition 8-bit"
+    lossless = find(adder, "lossless")
+    assert lossless["weights_exact"] is True
+    assert lossless["cases_correct"] == lossless["cases"] == 65536
+    assert lossless["bytes"] == 822
+    # The three values of the alphabet fit three centroids, and that beats lossless.
+    three = find(adder, "codebook", layer_codebook_sizes={"gates": 3})
+    assert three["weights_exact"] is True
+    assert three["cases_correct"] == three["cases"]
+    assert three["bytes"] < lossless["bytes"]
+    exact_rows = [row for row in payload["encoders"]
+                  if row["weights_exact"] and row["circuit"] == adder]
+    assert min(row["bytes"] for row in exact_rows) < lossless["bytes"]
+    # Two centroids cannot hold three values.
+    two = find(adder, "codebook", layer_codebook_sizes={"gates": 2})
+    assert two["weights_exact"] is False
+    assert two["cases_correct"] == 321
+    # The point of the section: the weights move and the circuit does not.
+    ternary = find(adder, "ternary", threshold=0.0)
+    assert ternary["weights_exact"] is False
+    assert ternary["cases_correct"] == ternary["cases"] == 65536
+    assert ternary["bytes"] == 620
+    # Pruning at 50% removes nothing (the matrix is already 96% zeros); at 99% it removes
+    # connections, and that is the only thing that breaks a gate.
+    half = find(adder, "sparse", sparsity=0.5)
+    assert half["weights_exact"] is True and half["cases_correct"] == half["cases"]
+    pruned = find(adder, "sparse", sparsity=0.99)
+    assert pruned["weights_exact"] is False and pruned["cases_correct"] == 6
+    # The multiplier repeats it on a circuit with no adder rows reused.
+    multiply = "multiplication 4-bit"
+    for name, ok in (("lossless", True), ("ternary", False)):
+        row = find(multiply, name, **({} if name == "lossless" else {"threshold": 0.0}))
+        assert row["weights_exact"] is ok
+        assert row["cases_correct"] == row["cases"] == 256
+    assert find(multiply, "sparse", sparsity=0.99)["cases_correct"] == 0
+
+    section = PAPER.read_text(encoding="utf-8").split("5.79 A program the codec")[1]
+    section = section.split("<h2>")[0]
+    for text in ("Table 88", "Table 89", "3,816", "822 B", "620 B", "615 B", "470 B",
+                 "321 of 65,536", "±1/24"):
+        assert text in section, text

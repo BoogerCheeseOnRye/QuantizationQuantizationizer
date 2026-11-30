@@ -5470,6 +5470,119 @@
       row. Data: <code>docs/data/tool_agent.json</code>.
     </p>
 
+    <h2>5.79 A program the codec can already store: a netlist in one tensor</h2>
+    <p>
+      The three sections before this one stored programs as float tensors, and every one of them
+      needed the lossless mode: a quantiser moves a value, and a program's behaviour is a
+      comparison against a value. There is one kind of program where that argument does not
+      apply, because its weights are not quantities at all — they are the wiring, and wiring is a
+      sign. Write the circuit as a threshold netlist and every weight is already in the alphabet
+      the ternary quantiser produces, {−1, 0, +1}:
+    </p>
+    <p>
+      <code>wire<sub>i</sub> = 1 if Σ<sub>j</sub> W[i, j] · wire<sub>j</sub> ≥ 0 else 0</code>
+    </p>
+    <p>
+      Wires 0…2<i>n</i>−1 are the operand bits, three wires hold the constants 1, 2 and 4 so a
+      gate's threshold is written as signs and never leaves the alphabet, and each gate then owns
+      a wire of its own. XOR is three gates, NOT, AND and OR are one, a full adder is seven, so
+      an <i>n</i>-bit ripple-carry adder is 7<i>n</i> − 3 rows: 25, 53, 109 and 221 for 4, 8, 16
+      and 32 bits. A schoolbook multiplier adds <i>n</i>² product gates and <i>n</i>−1 ripple
+      adds, 191 rows for 4 bits. Nothing is trained and nothing is approximated: the rows are the
+      circuit, and the interpreter is a loop that applies the same rule to every row.
+    </p>
+    <table>
+      <caption><strong>Table 88.</strong> Boolean circuits compiled to one tensor of gate weights
+      in {−1, 0, +1}, measured by decoding the archive and running it. <em>connections</em> counts
+      non-zero entries and <em>tensor</em> counts all of them; <em>archive</em> is the lossless
+      mode. Four- and eight-bit operands are verified on every pair, 16 and 32 bits on 65,536
+      sampled pairs (seed 0).</caption>
+      <thead>
+        <tr><th>circuit</th><th>gates</th><th>connections</th><th>tensor</th><th>FP32 bytes</th>
+        <th>archive</th><th>bytes per connection</th><th>cases correct</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>addition, 4-bit</td><td>25</td><td>78</td><td>900</td><td>3,600</td><td>593</td><td>7.60</td><td>256/256</td></tr>
+        <tr class="highlight"><td>addition, 8-bit</td><td>53</td><td>166</td><td>3,816</td><td>15,264</td><td>822</td><td>4.95</td><td>65,536/65,536</td></tr>
+        <tr><td>addition, 16-bit</td><td>109</td><td>342</td><td>15,696</td><td>62,784</td><td>1,270</td><td>3.71</td><td>65,536/65,536</td></tr>
+        <tr><td>addition, 32-bit</td><td>221</td><td>694</td><td>63,648</td><td>254,592</td><td>2,126</td><td>3.06</td><td>65,536/65,536</td></tr>
+        <tr><td>multiplication, 4-bit</td><td>191</td><td>562</td><td>38,582</td><td>154,328</td><td>1,934</td><td>3.44</td><td>256/256</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The 8-bit adder is 3,816 entries of float32 and 166 of them are connections, because a row
+      spans every wire that already exists and each gate reads three or four of those. That is the
+      honest shape of this representation: the tensor is 91–99% structural zeros and costs 3.1–7.6
+      B per connection after coding, so against the netlist rather than the matrix the lossless
+      mode is not winning anything and a ratio column would be measuring the padding. What the
+      table is for is the case column. Every one of the 65,536 operand pairs at 8 bits, every one
+      of the 256 at 4 bits, and 65,536 sampled pairs at 16 and 32 bits come back with the same sum
+      from the decoded weights, and the decoded weights are the input bit for bit.
+    </p>
+    <table>
+      <caption><strong>Table 89.</strong> What each encoder does to the circuit, decoded and
+      re-run. <em>weights</em> says whether the tensor came back bit for bit; <em>sums</em> counts
+      operand pairs the decoded netlist still gets right. <em>ratio</em> is against the float32
+      tensor of Table 88, which is mostly structural zeros.</caption>
+      <thead>
+        <tr><th>circuit</th><th>encoder</th><th>settings</th><th>bytes</th><th>ratio</th>
+        <th>weights</th><th>sums</th></tr>
+      </thead>
+      <tbody>
+        <tr><td rowspan="8">addition, 8-bit</td><td>lossless</td><td>planes, per-plane streams</td><td>822</td><td>18.57×</td><td>exact</td><td>65,536/65,536</td></tr>
+        <tr><td>codebook</td><td>K = 3</td><td>615</td><td>24.82×</td><td>exact</td><td>65,536/65,536</td></tr>
+        <tr><td>codebook</td><td>K = 4</td><td>614</td><td>24.86×</td><td>exact</td><td>65,536/65,536</td></tr>
+        <tr><td>codebook</td><td>K = 2</td><td>520</td><td>29.35×</td><td>moved</td><td>321/65,536</td></tr>
+        <tr class="highlight"><td>ternary</td><td>τ = 0</td><td>620</td><td>24.62×</td><td>moved</td><td>65,536/65,536</td></tr>
+        <tr><td>ternary</td><td>τ = 0.05</td><td>624</td><td>24.46×</td><td>moved</td><td>65,536/65,536</td></tr>
+        <tr><td>sparse</td><td>50%</td><td>671</td><td>22.75×</td><td>exact</td><td>65,536/65,536</td></tr>
+        <tr><td>sparse</td><td>99%</td><td>470</td><td>32.48×</td><td>moved</td><td>6/65,536</td></tr>
+        <tr><td rowspan="4">multiplication, 4-bit</td><td>lossless</td><td>planes, per-plane streams</td><td>1,934</td><td>79.80×</td><td>exact</td><td>256/256</td></tr>
+        <tr><td>codebook</td><td>K = 3</td><td>1,232</td><td>125.27×</td><td>exact</td><td>256/256</td></tr>
+        <tr><td>ternary</td><td>τ = 0</td><td>1,264</td><td>122.09×</td><td>moved</td><td>256/256</td></tr>
+        <tr><td>sparse</td><td>99%</td><td>857</td><td>180.08×</td><td>moved</td><td>0/256</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The lossless archive is exact at 822 B and 1,934 B. The codebook shows both sides of
+      §5.77's accident: at K = 2 it has to hold three values in two centroids, merges zero with
+      minus one, and the adder keeps 321 of 65,536 sums; at K = 3 the centroids are exactly −1, 0
+      and 1, and the archive is exact at 615 B, <em>smaller</em> than the lossless mode. K = 4 ties
+      it at 614 B by spending a fourth centroid on a duplicate zero.
+    </p>
+    <p>
+      The row this section exists for is the ternary one. At τ = 0 it stores the 8-bit adder in
+      620 B, its weights come back as ±1/24 to ±1/18 instead of ±1, and all 65,536 sums are still
+      right. It has to be: the coder stores one scale per row and signs, the scale is a mean of
+      absolute values and so is positive, and a gate is a sign test. Scaling a row by a positive
+      number cannot change whether a sum is at least zero, so the circuit is unchanged even though
+      the tensor is not. τ = 0.05 removes nothing either — at 624 B it zeroes no connection at all,
+      because each row is three or four connections in 72 columns, so every non-zero normalises to
+      18–24 and the 5% cut lands at 1.2. This is the inversion of §5.76–5.78, where the same
+      encoder kept 6 of 35 routes and 0 of 129 sums: a program whose weights are the codec's
+      alphabet survives the codec.
+    </p>
+    <p>
+      The sparse coder separates the two ways of being exact. At 50% it prunes 1,908 entries and
+      loses no connection, because 95.6% of the matrix is already zero — exact at 671 B by an
+      accident of sparsity, not of design. At 99% it keeps 38 entries, drops 128 of the 166
+      connections, and the adder gets 6 of 65,536 pairs right for 470 B. Which archives work is
+      decided by the alphabet, not by the ratio: the 470 B archive is the smallest in this table
+      and the one that cannot add.
+    </p>
+    <p>
+      Two limits. The interpreter is code — the loop that applies one rule to every row, the
+      constants, and the compiler that emits the rows. What sits in the weights is the circuit,
+      not the loop, and the loop is what makes a netlist a tensor. And the guarantee is specific
+      to a threshold: a per-row positive scale is invisible to a sign test, not to arithmetic that
+      stores a result. §5.77's times table stores values, and ternary kept 511 of 65,536 products;
+      these gates store decisions, and ternary keeps every one. The wall is where the value is.
+      <code>python bat.py compress tmp/gate_netlist.pt --mode lossless</code> and the same command
+      with <code>--mode ternary --threshold 0</code> reproduce the two rows; the checkpoint is
+      3,816 float32 weights, 166 of them connections. Data:
+      <code>docs/data/gate_netlist.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -5517,7 +5630,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 88.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 90.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -5605,11 +5718,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 89).
+      rule and the same coder (Table 91).
     </p>
     <table>
       <caption>
-        <strong>Table 89.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 91.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -5656,12 +5769,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 90 edits
+      an edit is representable only if it crosses a rounding boundary. Table 92 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 90.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 92.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

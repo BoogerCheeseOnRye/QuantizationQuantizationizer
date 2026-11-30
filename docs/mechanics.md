@@ -136,6 +136,14 @@ The router and the arithmetic compose into one archive: `scripts/tool_agent.py` 
 whole call from the decoded file — 163/163 routes and 129/129 sums at 199,677 B, 3.54×
 (§5.78). The tokenizer, the one-hot encoder and the argument extractor stay code; the decision
 and every addition are the weights.
+
+A program written in the codec's own alphabet does not need the exact mode to stay a program.
+`scripts/gate_netlist.py` compiles a threshold netlist — adders of 4 to 32 bits and a 4-bit
+multiplier — into one tensor whose weights are all in {−1, 0, +1}, and measures each encoder by
+decoding the archive and running the circuit. The ternary mode keeps every gate's decision at
+620 B for the 8-bit adder even though its weights come back rescaled, because it stores a
+positive per-row scale and a gate is a sign test (§5.79). `python bat.py compress
+tmp/gate_netlist.pt --mode ternary --threshold 0` reproduces it.
 `recovery.py` trains after decompression through a plain `loss_fn(state)` callback:
 
 ```python
