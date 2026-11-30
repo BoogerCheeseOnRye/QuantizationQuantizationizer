@@ -512,6 +512,13 @@ and keeps only the open items.
   flattens near a fifth. Both are refused at the default band, because a bigger tensor lets the
   plain codebook fit better and the relative-error criterion tightens with it — the guard
   declines where the saving is largest. `docs/data/block_wide_*`.
+- **Neither error statistic predicts the cost** — §5.72, Table 81. Forced 16-block layers on
+  all fourteen trained tensors (3k to 4.2M weights) give rank correlations of 0.18 (error over
+  variance) and 0.25 (error over plain) with the accuracy cost, and a 0.176 tensor costing 0.44
+  points where 0.188 costs 0.16. The cost's 0.28-point spread is inside the seed noise (mean
+  span 0.29), so the guard stays as a documented byte heuristic, not an accuracy guarantee.
+  Corrects §5.71's suggestion that an absolute criterion would fix the refusals.
+  `docs/data/block_absolute.json`.
 
 
 

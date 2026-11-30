@@ -5040,6 +5040,65 @@
       <code>docs/data/block_wide_1024*.json</code>, <code>block_wide_2048*.json</code>.
     </p>
 
+    <h2>5.72 Neither error statistic predicts the cost</h2>
+    <p>
+      §5.71 ended with a guess: replace the guard's error-relative-to-plain with an absolute
+      criterion and it would stop refusing the largest savings. This section tests the guess on
+      all fourteen tensors the last four sections trained, forcing 16 blocks at budget 0.8 on
+      each and recording two candidate statistics — the block error over the tensor's variance
+      (a normalized, absolute measure) and over the plain codebook's error (the guard's current
+      one) — beside the held-out accuracy cost and the payload change, three seeds each.
+    </p>
+    <table>
+      <caption><strong>Table 81.</strong> Forced 16-block layer at budget 0.8 on fourteen tensors,
+      mean of three seeds. nrmse is the block layer's root squared error over the tensor's own
+      variance. ratio is that error over the plain codebook's. saved is the payload change
+      against plain, negative where forcing makes the payload larger. Δ is the accuracy cost with
+      its span.</caption>
+      <thead>
+        <tr><th>W</th><th>R</th><th>weights</th><th>nrmse</th><th>ratio</th><th>saved</th>
+        <th>Δ points</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>96</td><td>32</td><td>3,072</td><td>0.155</td><td>1.55</td><td>−56.2%</td><td>−0.34 (0.51)</td></tr>
+        <tr><td>96</td><td>64</td><td>6,144</td><td>0.161</td><td>1.83</td><td>−18.7%</td><td>−0.32 (0.33)</td></tr>
+        <tr><td>784</td><td>32</td><td>25,088</td><td>0.173</td><td>1.85</td><td>10.7%</td><td>−0.18 (0.61)</td></tr>
+        <tr><td>96</td><td>96</td><td>9,216</td><td>0.176</td><td>1.96</td><td>−4.7%</td><td>−0.44 (0.24)</td></tr>
+        <tr><td>96</td><td>256</td><td>24,576</td><td>0.179</td><td>2.19</td><td>11.4%</td><td>−0.36 (0.18)</td></tr>
+        <tr><td>784</td><td>64</td><td>50,176</td><td>0.182</td><td>1.85</td><td>16.3%</td><td>−0.25 (0.29)</td></tr>
+        <tr><td>384</td><td>32</td><td>12,288</td><td>0.187</td><td>1.56</td><td>−0.1%</td><td>−0.36 (0.25)</td></tr>
+        <tr class="highlight"><td>784</td><td>96</td><td>75,264</td><td>0.188</td><td>1.99</td><td>17.9%</td><td>−0.16 (0.29)</td></tr>
+        <tr><td>1024</td><td>1024</td><td>1,048,576</td><td>0.194</td><td>2.08</td><td>19.8%</td><td>−0.19 (0.14)</td></tr>
+        <tr><td>784</td><td>256</td><td>200,704</td><td>0.195</td><td>1.94</td><td>19.4%</td><td>−0.23 (0.18)</td></tr>
+        <tr><td>2048</td><td>2048</td><td>4,194,304</td><td>0.199</td><td>2.26</td><td>21.4%</td><td>−0.27 (0.27)</td></tr>
+        <tr><td>384</td><td>64</td><td>24,576</td><td>0.200</td><td>1.82</td><td>11.0%</td><td>−0.41 (0.31)</td></tr>
+        <tr><td>384</td><td>96</td><td>36,864</td><td>0.203</td><td>1.87</td><td>13.8%</td><td>−0.21 (0.22)</td></tr>
+        <tr><td>384</td><td>256</td><td>98,304</td><td>0.204</td><td>2.11</td><td>18.7%</td><td>−0.31 (0.28)</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Neither statistic orders the cost. The rank correlation with Δ is 0.18 for nrmse and 0.25
+      for the ratio the guard uses — indistinguishable from noise on fourteen points. The
+      clearest inversion is in the middle of the table: 0.176 costs 0.44 points while 0.188, a
+      strictly worse reconstruction on both measures, costs 0.16. Over a 1,365-fold range of
+      tensor size the cost varies from 0.16 to 0.44 points, a spread of 0.28 that does not
+      exceed the seed spans it was measured inside (mean 0.29, largest 0.61).
+    </p>
+    <p>
+      So the guess is wrong and this section records it: an absolute error measure is no better
+      than a relative one, because per-tensor reconstruction error is a poor proxy for what
+      happens to a network's decisions. What the fourteen points do support is simpler, and it
+      changes how the guard should be described. The layer's typical price is 0.29 points,
+      that price is not a function of shape that these measurements can resolve, and the only
+      thing an error statistic reliably predicts is bytes — which the compressor can compute
+      exactly without an error model. The guard therefore stays as it is, documented as a byte
+      heuristic: it keeps the layer off tensors where forcing it inflates the payload (up to
+      56.2% larger at 96×32 in the first row) and off tensors where it is unlikely to help, but
+      it is not an accuracy guarantee, and a user who needs one has to measure the delta on
+      their own model. Replacing the band with something better needs a different kind of
+      evidence than this corpus can supply. Data: <code>docs/data/block_absolute.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -5087,7 +5146,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 81.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 82.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -5175,11 +5234,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 82).
+      rule and the same coder (Table 83).
     </p>
     <table>
       <caption>
-        <strong>Table 82.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 83.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -5226,12 +5285,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 83 edits
+      an edit is representable only if it crosses a rounding boundary. Table 84 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 83.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 84.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

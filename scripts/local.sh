@@ -128,6 +128,7 @@ jobs
   blockrows784 the block policy at 784 weights and four row counts (§5.69)
   blockwidthrows the block policy on 384/96-wide tensors at four row counts (§5.70)
   blockwide  the block policy on 1024/2048-wide tensors (§5.71)
+  blockabsolute  both error yardsticks against the accuracy cost (§5.72)
   entropy    measure the prefix tax against rANS (paper §5.47)          (~1 min)
   all        test, then conv at seeds 0 1 2, then entropy
   shell      open a shell with the venv active
@@ -675,6 +676,11 @@ job_blockwide() {
   done
 }
 
+job_blockabsolute() {
+  need_venv
+  run blockabsolute "$REPO" "$PYTHON" scripts/block_absolute.py
+}
+
 job_rows() {
   need_venv
   local seed tag
@@ -768,6 +774,7 @@ case "$JOB" in
   blockrows784) preflight; job_blockrows784 ;;
   blockwidthrows) preflight; job_blockwidthrows ;;
   blockwide) preflight; job_blockwide ;;
+  blockabsolute) preflight; job_blockabsolute ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;
   shell)

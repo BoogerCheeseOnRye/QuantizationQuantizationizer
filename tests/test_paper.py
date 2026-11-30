@@ -2175,3 +2175,49 @@ def test_the_block_saving_flattens_past_784_and_the_guard_declines():
     section = PAPER.read_text(encoding="utf-8").split("5.71 Past 784")[1].split("<h2>")[0]
     for text in ("Table 80", "19.8%", "21.4%", "316,500", "621,061"):
         assert text in section, text
+
+
+def test_neither_block_error_statistic_predicts_the_accuracy_cost():
+    """§5.72: nrmse and error-over-plain both fail to rank the measured cost."""
+    import json
+
+    rows = json.loads((PAPER.parent / "data" / "block_absolute.json")
+                      .read_text(encoding="utf-8"))["rows"]
+    assert len(rows) == 14
+    assert min(row["weights"] for row in rows) == 3072
+    assert max(row["weights"] for row in rows) == 4194304
+
+    def ranks(values):
+        order = sorted(range(len(values)), key=lambda i: values[i])
+        out = [0.0] * len(values)
+        i = 0
+        while i < len(order):
+            j = i
+            while j + 1 < len(order) and values[order[j + 1]] == values[order[i]]:
+                j += 1
+            for k in range(i, j + 1):
+                out[order[k]] = (i + j) / 2 + 1
+            i = j + 1
+        return out
+
+    def spearman(a, b):
+        ra, rb, n = ranks(a), ranks(b), len(a)
+        ma, mb = sum(ra) / n, sum(rb) / n
+        cov = sum((x - ma) * (y - mb) for x, y in zip(ra, rb))
+        return cov / ((sum((x - ma) ** 2 for x in ra) * sum((y - mb) ** 2 for y in rb)) ** 0.5)
+
+    nrmse = [row["nrmse"] for row in rows]
+    ratio = [row["block_over_plain"] for row in rows]
+    delta = [row["delta_points"] for row in rows]
+    assert round(spearman(nrmse, delta), 2) == 0.18
+    assert round(spearman(ratio, delta), 2) == 0.25
+    assert round(sum(delta) / len(delta), 2) == -0.29
+    assert min(delta) == -0.44 and max(delta) == -0.16
+    spans = [row["delta_span"] for row in rows]
+    assert round(sum(spans) / len(spans), 2) == 0.29 and max(spans) == 0.61
+    assert min(row["saved"] for row in rows) == -0.5622, "forcing inflates the smallest payload"
+
+    section = PAPER.read_text(encoding="utf-8").split("5.72 Neither error statistic")[1]
+    section = section.split("<h2>")[0]
+    for text in ("Table 81", "0.18", "0.25", "56.2%", "0.29 points"):
+        assert text in section, text
