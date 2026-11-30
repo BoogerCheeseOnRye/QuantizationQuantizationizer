@@ -1,0 +1,63 @@
+{
+  "task": "conv-dominant codebook sweep, mean of three seeds",
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "baseline_accuracy": 98.58,
+  "parameters": 23002,
+  "note": "means over the three seed files; delta_points is the mean accuracy change against each seed's own FP32 baseline, delta_span the spread of those three changes",
+  "rows": [
+    {
+      "codebook_size": 4,
+      "bits_per_symbol": 2.0,
+      "zip_ratio": 7.78,
+      "deflate_ratio": 14.15,
+      "accuracy": 96.67,
+      "delta_points": -1.91,
+      "delta_span": 3.15,
+      "cosine": 0.93204
+    },
+    {
+      "codebook_size": 8,
+      "bits_per_symbol": 3.0,
+      "zip_ratio": 6.31,
+      "deflate_ratio": 9.74,
+      "accuracy": 98.36,
+      "delta_points": -0.21,
+      "delta_span": 0.35,
+      "cosine": 0.97909
+    },
+    {
+      "codebook_size": 16,
+      "bits_per_symbol": 4.0,
+      "zip_ratio": 5.19,
+      "deflate_ratio": 7.29,
+      "accuracy": 98.54,
+      "delta_points": -0.04,
+      "delta_span": 0.49,
+      "cosine": 0.99211
+    },
+    {
+      "codebook_size": 32,
+      "bits_per_symbol": 5.0,
+      "zip_ratio": 4.41,
+      "deflate_ratio": 5.8,
+      "accuracy": 98.61,
+      "delta_points": 0.04,
+      "delta_span": 0.18,
+      "cosine": 0.99655
+    },
+    {
+      "codebook_size": 64,
+      "bits_per_symbol": 6.0,
+      "zip_ratio": 3.78,
+      "deflate_ratio": 4.77,
+      "accuracy": 98.57,
+      "delta_points": -0.01,
+      "delta_span": 0.09,
+      "cosine": 0.99842
+    }
+  ]
+}

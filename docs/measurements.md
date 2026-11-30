@@ -587,6 +587,26 @@ Neither is applied by default: both move every new archive's bytes, and the reco
 tables were measured with the current header. They are the case for a version 4 with
 positional fields, not for a silent edit.
 
+### The codebook sweep
+
+One model, three seeds, five codebook sizes; every row decodes its own artifact before scoring.
+Ratio is FP32 bytes over the archive, zip and the shipped deflate container.
+
+| K | zip | deflate | Δ points | span | cosine |
+|---|---|---|---|---|---|
+| 4 | 7.78× | 14.15× | -1.91 | 3.15 | 0.93204 |
+| 8 | 6.31× | 9.74× | -0.21 | 0.35 | 0.97909 |
+| 16 | 5.19× | 7.29× | -0.04 | 0.49 | 0.99211 |
+| 32 | 4.41× | 5.8× | +0.04 | 0.18 | 0.99655 |
+| 64 | 3.78× | 4.77× | -0.01 | 0.09 | 0.99842 |
+
+Flat from K = 8 up, vertical at K = 4. The K = 16 and K = 8 means reproduce §5.49's recorded
+−0.04 and −0.21 exactly, which is the cross-check that lets the sections be compared.
+
+Reproduce with `python scripts/codebook_sweep.py --seed 0/1/2`; data in
+[`docs/data/codebook_sweep.json`](docs/data/codebook_sweep.json) and
+[`docs/data/codebook_sweep_means.json`](docs/data/codebook_sweep_means.json).
+
 Reproduce with `python scripts/layout_cost.py`; data in
 [`docs/data/layout_cost.json`](docs/data/layout_cost.json).
 

@@ -3488,6 +3488,59 @@
       error. Until then it is measured and known, and what is left of a small model's archive is
       payload. Data: <code>docs/data/layout_cost.json</code>.
     </p>
+    <h2>5.50 The payload knee</h2>
+    <p>
+      After the container, the tables and the layout, what is left of a small archive is payload.
+      The codebook is the one knob that moves payload in whole multiples rather than percent, so
+      this sweeps it: one model, three seeds, five codebook sizes, every row decoded and scored on
+      the same held-out set. The choice of a scheme from a finite family, minimising effort
+      subject to a budget, is the framing arXiv:2609.37693 applies to emulating FP64 matrix
+      products with low-precision GEMMs; that work is about compute and this section is about
+      stored bytes, so only the framing is borrowed, not the method or any of its numbers.
+    </p>
+    <table>
+      <caption><strong>Table 52.</strong> The conv-dominant codebook sweep, mean of three seeds.
+      Ratio is FP32 bytes over the archive, in zip (the frontier tables' container) and in deflate
+      (the CLI default); Δ is the mean held-out accuracy change against each seed's own FP32
+      baseline, span the spread of those three changes, and the cosine is over all weights.</caption>
+      <thead>
+        <tr><th>K</th><th>zip</th><th>deflate</th><th>Δ points</th><th>span</th><th>cosine</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>4</td><td>7.78×</td>
+          <td>14.15×</td><td>-1.91</td>
+          <td>3.15</td><td>0.93204</td></tr>
+        <tr><td>8</td><td>6.31×</td>
+          <td>9.74×</td><td>-0.21</td>
+          <td>0.35</td><td>0.97909</td></tr>
+        <tr><td>16</td><td>5.19×</td>
+          <td>7.29×</td><td>-0.04</td>
+          <td>0.49</td><td>0.99211</td></tr>
+        <tr><td>32</td><td>4.41×</td>
+          <td>5.8×</td><td>+0.04</td>
+          <td>0.18</td><td>0.99655</td></tr>
+        <tr><td>64</td><td>3.78×</td>
+          <td>4.77×</td><td>-0.01</td>
+          <td>0.09</td><td>0.99842</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Accuracy is flat from K = 8 upward: -0.21 points at K = 8 and
+      -0.04 at K = 16, both inside the 0.49-point seed span, while the archive goes
+      from 9.74× to 7.29×. Below that it stops being flat: K = 4 costs
+      1.91 points on average and 3.90 on its worst seed, for
+      14.15× — double the ratio of K = 16 for a model that has lost more than a point
+      of accuracy on a 98% task. So K = 8 is the highest ratio worth quoting and K = 16 stays the
+      default; K = 4 is the knee where the curve turns vertical.
+    </p>
+    <p>
+      The sweep also reproduces §5.49: its K = 16 came out at -0.04 points here against the
+      −0.04 recorded there, and K = 8 at -0.21 against −0.21. Two measurements taken
+      weeks apart, on the same seeds and task, landing on the same numbers is the point of keeping
+      every run in <code>docs/data/</code>: the sections are allowed to be compared. Data:
+      <code>docs/data/codebook_sweep.json</code> and its <code>_s1</code>/<code>_s2</code> twins,
+      means in <code>docs/data/codebook_sweep_means.json</code>.
+    </p>
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -3535,7 +3588,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 52.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 53.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -3623,11 +3676,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 53).
+      rule and the same coder (Table 54).
     </p>
     <table>
       <caption>
-        <strong>Table 53.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 54.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -3674,12 +3727,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 54 edits
+      an edit is representable only if it crosses a rounding boundary. Table 55 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 54.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 55.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

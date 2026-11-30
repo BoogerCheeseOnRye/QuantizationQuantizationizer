@@ -790,6 +790,40 @@ def test_the_entropy_section_quotes_its_probe():
     assert check["format_packed_bytes"] < check["huffman_packed_bytes"]
 
 
+def test_the_codebook_sweep_matches_its_seeds():
+    """§5.50: the means are the means, the knee is where the section says, and 5.49 reproduces."""
+    import json
+
+    parent = PAPER.parent
+    means = json.loads((parent / "data" / "codebook_sweep_means.json").read_text(encoding="utf-8"))
+    seeds = [json.loads((parent / "data" / f"codebook_sweep{tag}.json").read_text(encoding="utf-8"))
+             for tag in ("", "_s1", "_s2")]
+    assert means["seeds"] == [0, 1, 2]
+
+    for row in means["rows"]:
+        index = [r["codebook_size"] for r in seeds[0]["rows"]].index(row["codebook_size"])
+        deltas = [seed["rows"][index]["delta_points"] for seed in seeds]
+        assert abs(sum(deltas) / 3 - row["delta_points"]) < 0.02, row["codebook_size"]
+        assert abs((max(deltas) - min(deltas)) - row["delta_span"]) < 0.02
+
+    by_size = {row["codebook_size"]: row for row in means["rows"]}
+    assert by_size[4]["delta_points"] < -1.0, "the knee is where the curve turns vertical"
+    assert by_size[8]["delta_points"] > by_size[4]["delta_points"]
+    assert abs(by_size[16]["delta_points"] - (-0.04)) < 0.02, "5.49 recorded -0.04 for K = 16"
+    assert abs(by_size[8]["delta_points"] - (-0.21)) < 0.02, "5.49 recorded -0.21 for K = 8"
+
+    section = PAPER.read_text(encoding="utf-8").split("5.50 The payload knee")[1].split("<h2>")[0]
+    assert "Table 52" in section
+    assert "arXiv:2609.37693" in section, "the framing is cited and nothing else is borrowed"
+
+
+def test_the_readme_counts_the_tables_it_has():
+    """The header said 52 while the paper had 54; the count has to come from the file."""
+    count = PAPER.read_text(encoding="utf-8").count("<table>")
+    readme = (PAPER.parents[1] / "README.md").read_text(encoding="utf-8")
+    assert f"{count} measured tables" in readme
+
+
 def test_the_layout_cost_matches_what_a_header_change_would_buy():
     """§5.49: the layout is a real share of a small archive, and the redundant fields are not."""
     import json

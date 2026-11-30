@@ -7,7 +7,7 @@
 # every byte it downloads on a disk you choose, and runs one job at a time, logging each.
 #
 #   ./scripts/local.sh setup              venv + CPU torch + pytest/flake8   (once, ~10 min)
-#   ./scripts/local.sh test               the 249-test suite and flake8      (~4 min)
+#   ./scripts/local.sh test               the 251-test suite and flake8      (~4 min)
 #   ./scripts/local.sh conv               the conv-net frontier, §5.48       (~2 min/seed)
 #   ./scripts/local.sh convdom            the conv-dominant frontier, §5.49   (~3 min/seed)
 #   ./scripts/local.sh loadcost           what each container costs at load  (~2 min)
@@ -95,7 +95,7 @@ usage() {
 jobs
   setup      create .venv, install CPU-only torch, pytest and flake8   (once, ~10 min)
   drives     list mounted disks, writable paths and free space (for --home)
-  test       run the 249-test suite and flake8                          (~4 min)
+  test       run the 251-test suite and flake8                          (~4 min)
   conv       train and charge the conv net (paper §5.48)                (~2 min/seed)
   convdom    train and charge the conv-dominant net (paper §5.49)      (~3 min/seed)
   containers measure payload vs container overhead on both conv nets (§5.49)
@@ -104,6 +104,7 @@ jobs
   gaps       the sparse gap-to-index step against its Python walk (§5.49)
   overhead   archive bytes by field, and a shared table priced (§5.49)
   layout     what the layout costs and what a v4 header would buy (§5.49)
+  sweep      the codebook sweep: accuracy and bytes at each K (§5.50)
   entropy    measure the prefix tax against rANS (paper §5.47)          (~1 min)
   all        test, then conv at seeds 0 1 2, then entropy
   shell      open a shell with the venv active
@@ -355,6 +356,11 @@ job_loadcost() {
   run loadcost "$REPO" "$PYTHON" scripts/container_decode.py
 }
 
+job_sweep() {
+  need_venv
+  run sweep "$REPO" "$PYTHON" scripts/codebook_sweep.py --seed "${SEEDS%% *}"
+}
+
 job_layout() {
   need_venv
   run layout "$REPO" "$PYTHON" scripts/layout_cost.py
@@ -402,6 +408,7 @@ case "$JOB" in
   gaps) preflight; job_gaps ;;
   overhead) preflight; job_overhead ;;
   layout) preflight; job_layout ;;
+  sweep) preflight; job_sweep ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;
   shell)

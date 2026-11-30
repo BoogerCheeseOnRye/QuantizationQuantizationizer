@@ -22,7 +22,7 @@ On a transformer only the codebook survives (§5.33); fine-tuning rescues the ma
 number is reproduced by a script under `scripts/`; whether the quantiser shapes the weights is the hard part.
 
 📄 **[Paper](docs/paper.html)** — *Four-Stage Weight Compression, Measured End to End* (v3):
-52 measured tables, the least-squares scale theorem, the rate floor behind the 50–200×
+55 measured tables, the least-squares scale theorem, the rate floor behind the 50–200×
 question, and real-task checks on an MLP and two transformers.
 📐 **[Companion paper](docs/fidelity.html)** — *What Compression Fidelity Metrics Hide* (v1):
 why output drift is scale-dominated and gameable, and what to report instead.
@@ -261,7 +261,7 @@ from `file://`; to serve them locally, `python -m http.server -d docs 3000`.
 
 ## Testing
 
-`pytest tests/ -q` runs the 249 tests. The suite covers the codec, the CLI, all three
+`pytest tests/ -q` runs the 251 tests. The suite covers the codec, the CLI, all three
 containers, every roadmap feature and the docs themselves — pages, data and tables are
 cross-checked, so numbers cannot drift apart silently.
 
