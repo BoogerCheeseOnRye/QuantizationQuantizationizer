@@ -518,6 +518,25 @@ cost is unchanged, so this is purely a property of the stored code.
 Reproduce with `python scripts/decode_speed.py`; data in
 [`docs/data/decode_speed.json`](docs/data/decode_speed.json).
 
+### The sparse position walk
+
+Min of five repeats, seed 0. `positions` is the gap-to-index step alone; `decompress` is
+the whole layer path and both are asserted to return identical tensors.
+
+| Model | Mode | Gaps | Positions | Decompress |
+|---|---|---|---|---|
+| §5.48 conv net | sparse 0.9 | 5,271 | 0.45 → 0.09 ms (4.79×) | 2.28 → 1.92 ms (1.19×) |
+| §5.48 conv net | sparse 0.95 | 2,674 | 0.21 → 0.07 ms (3.20×) | 1.61 → 1.70 ms (0.95×) |
+| conv-dominant | sparse 0.9 | 2,294 | 0.18 → 0.06 ms (2.84×) | 1.40 → 1.33 ms (1.05×) |
+| conv-dominant | sparse 0.95 | 1,150 | 0.09 → 0.05 ms (1.73×) | 1.14 → 1.15 ms (0.99×) |
+
+Equivalence is checked on 46 synthetic streams full of 255 runs before
+any archive is timed. The step got faster and the decoder barely moved, which is worth
+recording as such: sparse decode is dominated by the scatter and the scale gather.
+
+Reproduce with `python scripts/sparse_positions.py`; data in
+[`docs/data/sparse_positions.json`](docs/data/sparse_positions.json).
+
 ## Prefix vs arithmetic coding (§5.47)
 
 The 526k-parameter MLP's symbol streams, read back out of the archives and coded four ways.

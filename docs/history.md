@@ -329,6 +329,12 @@ and keeps only the open items.
   takes decompress from 3.29 ms to 0.71 ms (4.61×) on the conv-dominant net, 2.4% for
   6.42× at 52,138 weights; ternary pays 17.2% and sparse is untouched. `--flat` ships the
   option, the default stays Huffman so published bytes do not move. `docs/data/decode_speed.json`.
+- **The loop that was not the bottleneck** — §5.49. Sparse position reconstruction was
+  the last per-symbol Python loop; a cumulative sum over the gaps makes the step 2.84×
+  faster and the whole decompress 1.05×, which is inside the noise at 0.95 sparsity. Kept
+  for being shorter and bit-exact on 46 adversarial streams, not as a speed win — the
+  sparse cost is the tensor scatter and the scale gather. `docs/data/sparse_positions.json`.
+
 
 
 

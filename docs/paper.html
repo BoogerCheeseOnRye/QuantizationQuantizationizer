@@ -3441,6 +3441,17 @@
       compress --flat</code> ships the option; the default stays Huffman, so every published ratio
       keeps the bytes it was measured with.
     </p>
+    <p>
+      <strong>The loop that was not the bottleneck.</strong> Sparse archives store gaps, and
+      turning them back into absolute positions was the last per-symbol Python loop in the
+      decoder. A cumulative sum over the gaps replaces it and makes that step 2.84×
+      faster on the conv-dominant net and 4.79× at 52,138 weights — but the step is
+      0.06 ms of a 1.33 ms decompress, so end to end it is 1.05× at
+      0.90 sparsity and 0.99× at 0.95, which is inside the noise of this machine. It is kept
+      because it is shorter and because it is bit-exact against the walk on 46
+      adversarial streams, not because it is a speed win. The rest of the sparse cost is the
+      tensor scatter and the scale gather, where there is no loop to remove.
+    </p>
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The

@@ -790,6 +790,43 @@ def test_the_entropy_section_quotes_its_probe():
     assert check["format_packed_bytes"] < check["huffman_packed_bytes"]
 
 
+def test_the_position_walk_matches_its_reference():
+    """§5.49: the cumsum must be bit-exact, and it is honest about not being a speed win."""
+    import json
+
+    import numpy as np
+    from weight_sharing import _positions_from_symbols
+
+    def walk(symbols):
+        positions, position, pending = [], 0, 0
+        for symbol in np.asarray(symbols, dtype=np.int64).reshape(-1).tolist():
+            if symbol == 255:
+                pending += 255
+                continue
+            position += pending + int(symbol)
+            pending = 0
+            positions.append(position)
+        return np.asarray(positions, dtype=np.int64)
+
+    rng = np.random.default_rng(1)
+    for size in (0, 1, 2, 7, 256):
+        symbols = rng.integers(0, 256, size=size).astype(np.uint8)
+        if size:
+            symbols[rng.random(size) < 0.7] = 255
+        assert np.array_equal(walk(symbols), _positions_from_symbols(symbols)), size
+    assert np.array_equal(walk([255, 255, 3]), _positions_from_symbols([255, 255, 3]))
+    assert _positions_from_symbols([255]).size == 0
+
+    payload = json.loads((PAPER.parent / "data" / "sparse_positions.json").read_text(encoding="utf-8"))
+    for model in payload["models"]:
+        for mode in model["modes"]:
+            assert mode["positions_speedup"] > 1.0
+            assert 0.9 < mode["decompress_speedup"] < 1.5, (
+                "the section says this step is not the bottleneck; a bigger number needs prose")
+    section = PAPER.read_text(encoding="utf-8").split("5.49 A conv-dominant model")[1].split("<h2>")[0]
+    assert "The loop that was not the bottleneck" in section
+
+
 def test_the_flat_code_price_matches_the_probe():
     """§5.49: a flat code is nearly free in codebook mode and a real cost in ternary."""
     import json

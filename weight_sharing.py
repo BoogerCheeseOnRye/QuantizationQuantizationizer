@@ -747,6 +747,26 @@ def _gap_symbols(gaps: torch.Tensor) -> np.ndarray:
     return np.asarray(symbols, dtype=np.uint8)
 
 
+def _positions_from_symbols(symbols: np.ndarray) -> np.ndarray:
+    """Absolute positions from gap symbols, where 255 chunks extend the current gap.
+
+    The walk this replaced was a Python loop over every symbol, which is the wrong shape
+    for a layer with 30k of them: the 255s accumulate into the next gap, and a cumulative
+    sum over the gaps is the same answer without the loop.
+    """
+    symbols = np.asarray(symbols, dtype=np.int64).reshape(-1)
+    stops = np.flatnonzero(symbols != 255)
+    if stops.size == 0:
+        return np.zeros(0, dtype=np.int64)
+    # runs[i] is the number of 255s in symbols[:i], so the chunks attached to a stop sit
+    # between it and the stop before it.
+    runs = np.zeros(symbols.size + 1, dtype=np.int64)
+    np.cumsum(symbols == 255, out=runs[1:])
+    previous = np.concatenate(([0], stops[:-1] + 1))
+    gaps = symbols[stops] + 255 * (runs[stops + 1] - runs[previous])
+    return np.cumsum(gaps)
+
+
 class SparseIndexCoder:
     """Sparse storage: 8-bit values at Huffman-coded positions.
 
@@ -813,17 +833,7 @@ class SparseIndexCoder:
 
         # Gaps are cumulative: 255-chunks contribute to the current gap, and each
         # terminating symbol closes it at the running absolute position.
-        positions = []
-        position = 0
-        pending = 0
-        for symbol in symbols.tolist():
-            if symbol == 255:
-                pending += 255
-                continue
-            position += pending + int(symbol)
-            pending = 0
-            positions.append(position)
-        indices = torch.as_tensor(positions, dtype=torch.int64)
+        indices = torch.as_tensor(_positions_from_symbols(symbols), dtype=torch.int64)
 
         scale = torch.as_tensor(layer["scale"], dtype=torch.float32)
         channels = max(int(scale.numel()), 1)
