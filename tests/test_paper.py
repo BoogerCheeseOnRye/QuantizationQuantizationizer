@@ -1782,3 +1782,50 @@ def test_the_loosened_guard_buys_the_mlp_trade():
     assert "Table 64" in section and "Table 65" in section
     for text in ("22.5%", "15.6%", "5,969 B", "7,873 B", "0.09 points", "auto:0.10:1.00"):
         assert text in section, text
+
+
+def test_the_row_layer_pays_by_direction_not_family():
+    """§5.62: on a transformer, 384-wide rows are a wash and 96-wide rows cost 6.8%."""
+    import json
+
+    data = PAPER.parent / "data"
+    means = json.loads((data / "transformer_rows_means.json").read_text(encoding="utf-8"))
+    seeds = [json.loads((data / f"transformer_rows{tag}.json").read_text(encoding="utf-8"))
+             for tag in ("", "_s1", "_s2")]
+    assert means["seeds"] == [0, 1, 2] == [payload["seed"] for payload in seeds]
+    assert means["baselines"] == [2.7724, 2.811, 2.8033]
+    assert means["rows"]["encoder.layers.1.linear1.weight"]["width"] == 96
+    assert means["rows"]["encoder.layers.1.linear2.weight"]["width"] == 384
+    assert all(row["container_round_trip"] for row in means["archives"])
+
+    by = {row["label"]: row for row in means["archives"]}
+    plain = by["one codebook, K = 16"]
+    assert (plain["deflate_bytes"], plain["delta_bits"]) == (131472, 0.0475)
+
+    wide = by["rows linear2 at 70%"]
+    assert wide["deflate_bytes"] == 131043
+    assert wide["delta_bits"] < plain["delta_bits"], "0.3% smaller and 0.0008 bits better"
+    assert by["rows linear2 at 60%"]["deflate_bytes"] == 128640
+    assert by["rows linear2 at 60%"]["delta_bits"] > plain["delta_bits"]
+
+    assert by["rows linear1 at 100%"]["deflate_bytes"] == 156713
+    assert by["rows linear1 at 60%"]["deflate_bytes"] > plain["deflate_bytes"]
+
+    for label in ("rows auto, every tensor", "rows auto, save 10%, band 1"):
+        declined = by[label]
+        assert declined["row_policy"] is None
+        assert declined["deflate_bytes"] == plain["deflate_bytes"]
+        assert declined["accepted"] == 0
+
+    # A decline is the plain archive to the byte on every training run.
+    for payload in seeds:
+        plain_seed = payload["archives"][1]
+        for entry in payload["archives"][2:]:
+            if entry["row_policy"] is None:
+                assert entry["deflate_bytes"] == plain_seed["deflate_bytes"]
+
+    section = PAPER.read_text(encoding="utf-8").split("5.62 The row layer on a transformer")[1]
+    section = section.split("<h2>")[0]
+    assert "Table 66" in section
+    for text in ("19.2%", "6.8%", "2.2%", "0.0008", "36,864", "1.51"):
+        assert text in section, text

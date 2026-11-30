@@ -4308,6 +4308,68 @@
       files.
     </p>
 
+    <h2>5.62 The row layer on a transformer, in both directions</h2>
+    <p>
+      The row layer's two biggest wins are on 784-wide rows: the conv net's <code>fc1</code>
+      and the MNIST MLP's. §5.58 narrowed the row to 432, 288 and 144 and found the saving
+      falling with it. A transformer is the family this run has the least row-layer evidence
+      on, and its matrices come in two row widths at once. This section trains the 2-layer,
+      96-wide character model of §5.31 three times on TinyShakespeare (1,200 steps, held-out
+      10%, FP32 validation losses 2.7724/2.8110/2.8033 bits per character), and puts the row
+      layer on its two feed-forward projections: <code>linear1</code>, 384×96, and
+      <code>linear2</code>, 96×384. They hold the same 36,864 weights and differ only in which
+      way the matrix is cut into rows. Table 66 forces the rows on one at a time.
+    </p>
+    <table>
+      <caption><strong>Table 66.</strong> The row layer on one transformer, mean of three
+      training runs. Each forced archive codes one tensor with rows and leaves every other
+      tensor at K = 16, so the two columns ask the same question in the two row directions.
+      Cells are deflate bytes · Δ bits per character against each run's own FP32 loss; a dash
+      means the plain archives do not depend on the tensor.</caption>
+      <thead>
+        <tr><th>Archive</th><th><code>linear2</code>, 96×384</th><th><code>linear1</code>, 384×96</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>one codebook, K = 8</td><td>100,076 · +0.1842</td><td>—</td></tr>
+        <tr><td>one codebook, K = 16</td><td>131,472 · +0.0475 (0.0183)</td><td>—</td></tr>
+        <tr><td>bare <code>auto</code> (declined)</td><td>131,472 · +0.0475</td><td>—</td></tr>
+        <tr><td><code>auto:0.10:1.00</code> (declined)</td><td>131,472 · +0.0475</td><td>—</td></tr>
+        <tr><td>rows, every row at 16</td><td>137,962 · +0.0453</td><td>156,713 · +0.0480</td></tr>
+        <tr><td>rows at 90%</td><td>135,827 · +0.0460</td><td>153,194 · +0.0480</td></tr>
+        <tr><td>rows at 80%</td><td>133,499 · +0.0462</td><td>149,319 · +0.0479</td></tr>
+        <tr><td>rows at 70%</td><td><strong>131,043 · +0.0467</strong></td><td>145,140 · +0.0496</td></tr>
+        <tr><td>rows at 60%</td><td>128,640 · +0.0484</td><td>140,402 · +0.0519</td></tr>
+      </tbody>
+    </table>
+    <p>
+      On <code>linear2</code>, the 384-wide direction, the rows are a wash. At a 70% budget
+      they save 429 B, 0.3% of the archive, and the held-out loss is 0.0008 bits per character
+      <em>lower</em> than plain K = 16; at 60% they save 2,832 B, 2.2%, for 0.0009 higher. Both
+      moves are inside the seed span the plain archive already has (0.0183), so the honest
+      reading is that this tensor does not care. The bare guard and the 10%/1.00 band decline
+      every tensor, and both archives are byte-identical to the plain one. That is the right
+      call here, and its price is bounded by the sweep: the best forced budget saves 2.2% and
+      the worst costs 4.9%.
+    </p>
+    <p>
+      The 96-wide direction is not close. At every budget the rows make the archive larger —
+      19.2% at 100% (156,713 against 131,472 B), still 6.8% at 60% (140,402 B) — and the loss is
+      no better at any of them (0.0519 against 0.0475 at 60%). Same weights, transposed shape,
+      opposite answer: the row is the unit that pays, not the model. §5.58 put the boundary
+      between 144 and 288 weights a row, and 96 is on the losing side of it by a wide margin.
+      The tensor that pays also has the narrower spread (max/min 1.51 and 0.088 against 1.76
+      and 0.103), so spread is wrong again.
+    </p>
+    <p>
+      The row layer now has measurements at 784 (13.1% of the archive for 0.03 points), at 432
+      and 288 (2.6% and 3.6%), at 384 (2.2% for 0.0009 bits per character more) and at 96 (a 6.8%
+      increase). What a band can buy falls with the row, and at this width there is nothing for
+      one to take — which is why the transformer's decline costs it at most 2.2%, against the
+      15.6% the MLP loses to its own. Data: <code>docs/data/transformer_rows.json</code> with
+      its <code>_s1</code>/<code>_s2</code> twins, means in
+      <code>docs/data/transformer_rows_means.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -4355,7 +4417,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 66.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 67.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -4443,11 +4505,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 67).
+      rule and the same coder (Table 68).
     </p>
     <table>
       <caption>
-        <strong>Table 67.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 68.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -4494,12 +4556,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 68 edits
+      an edit is representable only if it crosses a rounding boundary. Table 69 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 68.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 69.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

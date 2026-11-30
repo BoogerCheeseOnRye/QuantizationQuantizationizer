@@ -811,6 +811,28 @@ Reproduce with `python scripts/local.sh rowguard`; data in
 [`docs/data/row_guard_mlp_means.json`](docs/data/row_guard_mlp_means.json), each seed file
 recording the policy each tensor took under `row_policy`.
 
+### The row layer on a transformer, in both directions (§5.62)
+
+The row layer's last three models all had 784-wide rows. The 2-layer, 96-wide character model
+of §5.31 offers the same 36,864 weights in both row directions: `linear1` is 384×96 and
+`linear2` is 96×384. Trained three times on TinyShakespeare (1,200 steps, FP32 held-out
+2.7724/2.8110/2.8033 bits per character), it is the first transformer the row layer sees.
+
+On `linear2` the rows are a wash. Forced at a 70% budget they save 429 B of deflate (0.3%)
+and the held-out loss is 0.0008 bits/char *lower* than plain K = 16; at 60% they save 2,832 B
+(2.2%) for 0.0009 higher. Both sit inside the plain archive's 0.0183 seed span. At 100% they
+cost 4.9%. Both the bare guard and `auto:0.10:1.00` decline every tensor of the model, and the
+archives are byte-identical to the plain 131,472 B.
+
+On `linear1`, the same weights cut the other way, the rows never repay their tables: 156,713 B
+at 100% (19.2% larger than plain) and still 140,402 B at 60% (6.8%), with the loss no better
+(0.0519 against 0.0475). The paying tensor also has the narrower row spread (1.51 max/min,
+0.088 against 1.76 and 0.103), so spread predicts the wrong one again.
+
+Reproduce with `python scripts/local.sh transformerrows`; data in
+[`docs/data/transformer_rows_means.json`](docs/data/transformer_rows_means.json), each seed
+file recording both tensors' row widths, norm ratios and spreads under `rows`.
+
 Reproduce with `python scripts/layout_cost.py`; data in
 [`docs/data/layout_cost.json`](docs/data/layout_cost.json).
 

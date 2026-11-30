@@ -443,6 +443,13 @@ and keeps only the open items.
   narrow net keeps the plain archive byte for byte. The band is still a measured choice: two
   seeds of the same conv net split at 0.25–0.50, and the MLP reaches only 2/3 at 0.75.
   `docs/data/row_guard*`.
+- **The row layer on a transformer, in both directions** — §5.62, Table 66. The 2-layer,
+  96-wide character model (242,496 weights, three training runs) is the first transformer the
+  row layer is pointed at. On its 384-wide `linear2` the rows are a wash: 429 B (0.3%) at a
+  70% budget for −0.0008 bits/char, 2,832 B (2.2%) at 60% for +0.0009, both inside the
+  0.0183 seed span. On the 96-wide `linear1`, same weights and transposed shape, they make
+  the archive 19.2% larger at 100% and 6.8% at 60%. `auto` and `auto:0.10:1.00` decline every
+  tensor, byte-identically. `docs/data/transformer_rows*`.
 
 
 
