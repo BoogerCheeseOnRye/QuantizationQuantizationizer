@@ -3862,6 +3862,83 @@
       <code>docs/data/layer_frontier_means.json</code>.
     </p>
 
+    <h2>5.55 The field on a model with one big matrix</h2>
+    <p>
+      §5.54's 20% is the strongest claim in this sequence, so the next question is what it
+      depends on. §5.48's conv net is the control: 52,138 parameters in four weight tensors, one
+      of which — <code>fc1</code>, the 784×64 hidden layer — holds 50,176 of the 52,040 weight
+      parameters, 96.4%. The other three (72, 1,152 and 640 weights) are 3.6% between them. The
+      same enumeration costs 19 s to train and 63 s to sweep per seed, so the grid is the same
+      81 assignments at K = 4, 8 or 16, three seeds, and Table 57 is its frontier.
+    </p>
+    <table>
+      <caption><strong>Table 57.</strong> The frontier of the 81 assignments on §5.48's conv net
+      (52,138 parameters, FP32 98.12%), mean of three seeds. Names are
+      conv1/conv2/fc1/fc2; Δ is the held-out change against each seed's baseline with its span.
+      The last two rows are the archives a reader gets without the field.</caption>
+      <thead>
+        <tr><th>conv1/conv2/fc1/fc2</th><th>zip</th><th>deflate</th><th>Δ points</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>4/4/4/4</td><td>17,736</td><td>11,750</td><td>−3.70 (3.62)</td></tr>
+        <tr><td>8/4/4/4</td><td>17,736</td><td>11,790</td><td>−3.27 (3.60)</td></tr>
+        <tr><td>4/4/4/8</td><td>17,800</td><td>11,863</td><td>−2.66 (5.28)</td></tr>
+        <tr><td>8/4/4/8</td><td>17,800</td><td>11,892</td><td>−2.42 (4.78)</td></tr>
+        <tr><td>4/4/4/16</td><td>17,950</td><td>11,990</td><td>−1.88 (3.34)</td></tr>
+        <tr><td>8/4/4/16</td><td>17,950</td><td>12,022</td><td>−1.74 (2.98)</td></tr>
+        <tr><td>16/4/4/16</td><td>17,950</td><td>12,069</td><td>−1.73 (2.82)</td></tr>
+        <tr><td>8/8/4/16</td><td>18,078</td><td>12,205</td><td>−1.71 (3.13)</td></tr>
+        <tr><td>8/16/4/16</td><td>18,206</td><td>12,399</td><td>−1.65 (2.97)</td></tr>
+        <tr><td>16/16/4/16</td><td>18,142</td><td>12,440</td><td>−1.59 (2.98)</td></tr>
+        <tr><td>4/4/8/4</td><td>23,838</td><td>18,306</td><td>−1.57 (0.98)</td></tr>
+        <tr><td>8/4/8/4</td><td>23,838</td><td>18,338</td><td>−1.25 (0.73)</td></tr>
+        <tr><td>4/4/8/8</td><td>23,902</td><td>18,408</td><td>−0.90 (1.32)</td></tr>
+        <tr><td>8/4/8/8</td><td>23,902</td><td>18,436</td><td>−0.75 (1.11)</td></tr>
+        <tr><td>4/4/8/16</td><td>24,051</td><td>18,533</td><td>−0.62 (0.79)</td></tr>
+        <tr><td><strong>8/4/8/16</strong></td><td>24,051</td><td><strong>18,560</strong></td><td>−0.52 (0.62)</td></tr>
+        <tr><td>8/16/8/16</td><td>24,307</td><td>18,904</td><td>−0.45 (0.47)</td></tr>
+        <tr><td>4/4/16/16</td><td>31,432</td><td>26,127</td><td>−0.43 (0.97)</td></tr>
+        <tr><td>8/4/16/16</td><td>31,432</td><td>26,159</td><td>−0.35 (0.68)</td></tr>
+        <tr><td>4/16/16/16</td><td>31,624</td><td>26,457</td><td>−0.33 (0.57)</td></tr>
+        <tr><td><strong>8/16/16/16</strong></td><td>31,624</td><td><strong>26,485</strong></td><td>−0.22 (0.35)</td></tr>
+        <tr><td>uniform K = 8</td><td>24,030</td><td>18,579</td><td>−0.83 (1.49)</td></tr>
+        <tr><td>uniform K = 16</td><td>31,624</td><td>26,524</td><td>−0.28 (0.33)</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The frontier collapses into three steps, one per K of <code>fc1</code>: with the classifier
+      at 4 the rows span 11,750–12,440 B of deflate, at 8 they span 18,306–18,904, and at 16 they
+      span 26,127–26,485. Inside a step the other three tensors — 1,864 weights, 3.6% of the
+      model — move the archive by at most 690 B, and the accuracy by 2.11, 1.12 and 0.21 points
+      respectively: their budget matters most exactly when <code>fc1</code> is starved. One
+      matrix's K moves the archive by 5,866 B between the first two steps, an order of magnitude
+      more than everything else in the model can say.
+    </p>
+    <p>
+      So the field buys almost nothing here. At the K = 8 archive's size the best assignment is
+      <strong>8/4/8/16</strong>, 18,560 B of deflate for −0.52: <code>--codebook-size 8</code>
+      itself is 23,966 B of zip and 18,560 B of deflate — the map's 64 B and 20 B less — for
+      −0.83 with a 1.49 span. The 0.31 points the field adds there are one seed's: −0.78, −0.63
+      and −0.16 against −0.69, −1.65 and −0.16, so the mean moves because one draw was unlucky at
+      K = 8, not because the assignment is better on all three. At the K = 16 size the best is
+      <strong>8/16/16/16</strong>, 26,485 B against the 26,524 B of <code>--codebook-size 16</code>:
+      39 B, 0.15% of the archive, for 0.06 points inside a 0.35 span. The header that names the
+      differing tensors is 64 B in zip and 20 B deflated (§5.52); on this model it is the same
+      order as its entire gain.
+    </p>
+    <p>
+      That does not weaken §5.54, it locates it. The 20.1% came from four tensors holding 0.6%,
+      20%, 60% and 19% of the weights — four budgets of comparable weight to spend unevenly.
+      Hand the same option a model with one 96% matrix and the only lever left is that matrix's K,
+      which is what <code>--codebook-size</code> already sets. A per-tensor field is a small-model
+      tool: 1,632 B at 23,002 weights, 39 B at 52,138. Making it worth more on the larger model
+      needs a granularity finer than a tensor — <code>fc1</code>'s 64 output rows are each a
+      784-weight vector with its own distribution — and that is a different feature, not a
+      different number. Data: <code>docs/data/conv_grid.json</code> and its
+      <code>_s1</code>/<code>_s2</code> twins, means and the frontier in
+      <code>docs/data/conv_grid_means.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -3909,7 +3986,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 57.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 58.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -3997,11 +4074,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 58).
+      rule and the same coder (Table 59).
     </p>
     <table>
       <caption>
-        <strong>Table 58.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 59.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -4048,12 +4125,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 59 edits
+      an edit is representable only if it crosses a rounding boundary. Table 60 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 59.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 60.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

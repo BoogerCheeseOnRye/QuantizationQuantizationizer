@@ -1472,3 +1472,52 @@ def test_the_three_level_grid_retires_the_two_level_frontier():
     assert "Table 56" in section
     for text in ("8/8/8/16", "10,090", "2,534", "20.1%", "16/4/4/8", "7,210", "513 B", "13 points"):
         assert text in section, text
+
+
+def test_the_field_is_worth_little_when_one_matrix_dominates():
+    """§5.55: on the 52k conv net, fc1 is 96.4% of the weights and the field buys almost nothing."""
+    import json
+
+    data = PAPER.parent / "data"
+    means = json.loads((data / "conv_grid_means.json").read_text(encoding="utf-8"))
+    seeds = [json.loads((data / f"conv_grid{tag}.json").read_text(encoding="utf-8"))
+             for tag in ("", "_s1", "_s2")]
+    assert means["model"] == "conv"
+    assert means["weights"] == ["conv1.weight", "conv2.weight", "fc1.weight", "fc2.weight"]
+    assert means["seeds"] == [payload["seed"] for payload in seeds] == [0, 1, 2]
+    assert len(means["rows"]) == 81, "three levels on four tensors"
+    assert len(means["frontier"]) == 21
+    rows = {row["assignment"]: row for row in means["rows"]}
+
+    # The plain archives are measured, not derived: the all-default row is the plain K = 16 one.
+    assert means["plain_k16"]["deflate_bytes"] == rows["16/16/16/16"]["deflate_bytes"]
+    assert means["plain_k8"]["deflate_bytes"] < rows["8/8/8/8"]["deflate_bytes"]
+
+    # fc1 holds 96.4% of the weights, so the frontier steps with its K and nowhere else:
+    # inside the fc1 = 8 step the other three tensors move 690 B, across it 5,866 B.
+    inside = rows["8/16/8/16"]["deflate_bytes"] - rows["4/4/8/4"]["deflate_bytes"]
+    across = rows["4/4/8/4"]["deflate_bytes"] - rows["16/16/4/16"]["deflate_bytes"]
+    assert inside == 598 and across == 5866
+    assert across > 8 * inside
+
+    # At the K = 8 archive's size the field saves nothing in bytes ...
+    best8 = means["best_under_k8_bytes"]
+    assert best8["assignment"] == "8/4/8/16"
+    assert best8["deflate_bytes"] == means["plain_k8"]["deflate_bytes"]
+    # ... and at the K = 16 size it saves 39 B, smaller than its own header.
+    best16 = means["best_under_k16_bytes"]
+    assert best16["assignment"] == "8/16/16/16"
+    saving = means["plain_k16"]["deflate_bytes"] - best16["deflate_bytes"]
+    assert saving == 39
+
+    # Which is why §5.54's 20% does not transfer: 1,632 B there against 39 B here.
+    small = json.loads((data / "layer_frontier_means.json").read_text(encoding="utf-8"))
+    small_saving = small["uniform_k16"]["deflate_bytes"] \
+        - small["rows"][[row["assignment"] for row in small["rows"]].index("8/8/8/16")]["deflate_bytes"]
+    assert small_saving == 2534 and small_saving > 40 * saving
+
+    section = PAPER.read_text(encoding="utf-8").split("5.55 The field on a model with one big matrix")[1]
+    section = section.split("<h2>")[0]
+    assert "Table 57" in section
+    for text in ("50,176", "52,040", "96.4%", "18,560", "26,485", "39 B", "5,866", "690 B", "1,632 B"):
+        assert text in section, text

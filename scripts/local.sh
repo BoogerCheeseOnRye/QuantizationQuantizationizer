@@ -110,6 +110,7 @@ jobs
   mixed      write the per-tensor mixed archive in every container (§5.52)
   search     enumerate every per-tensor assignment at two levels (§5.53)
   grid       the same enumeration with K = 8 allowed per tensor (§5.54)
+  convgrid   the same enumeration on the 52k conv net (§5.55)
   entropy    measure the prefix tax against rANS (paper §5.47)          (~1 min)
   all        test, then conv at seeds 0 1 2, then entropy
   shell      open a shell with the venv active
@@ -405,6 +406,18 @@ job_grid() {
   run grid-means "$REPO" "$PYTHON" scripts/layer_search.py --means --output layer_frontier
 }
 
+job_convgrid() {
+  need_venv
+  local seed tag
+  for seed in $SEEDS; do
+    if [ "$seed" = 0 ]; then tag=""; else tag="_s$seed"; fi
+    run "convgrid-seed$seed" "$REPO" "$PYTHON" scripts/layer_search.py \
+      --model conv --epochs "$EPOCHS" --seed "$seed" --tag "$tag" \
+      --levels 4 8 16 --output conv_grid || return 1
+  done
+  run convgrid-means "$REPO" "$PYTHON" scripts/layer_search.py --means --output conv_grid
+}
+
 job_mixed() {
   need_venv
   local seed tag
@@ -469,6 +482,7 @@ case "$JOB" in
   mixed) preflight; job_mixed ;;
   search) preflight; job_search ;;
   grid) preflight; job_grid ;;
+  convgrid) preflight; job_convgrid ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;
   shell)

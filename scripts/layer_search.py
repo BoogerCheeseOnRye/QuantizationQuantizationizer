@@ -41,13 +41,30 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from conv_dominant import ConvHeavy  # noqa: E402
-from conv_task import cosine, provenance, train  # noqa: E402
-from layer_choice import CACHE, WEIGHTS, scored  # noqa: E402
-from real_task import dataset  # noqa: E402
+from conv_task import SmallCNN, cosine, provenance, train  # noqa: E402
+from real_task import accuracy, dataset  # noqa: E402
 from weight_sharing import ModelCompressor  # noqa: E402
 
 DATA = ROOT / "docs" / "data"
 GREEDY = (4, 4, 4, 16)
+MODELS = {
+    "conv-dominant": {
+        "build": ConvHeavy,
+        "weights": ("conv1.weight", "conv2.weight", "conv3.weight", "fc.weight"),
+        "cache": "layer_choice_state",
+    },
+    "conv": {
+        "build": SmallCNN,
+        "weights": ("conv1.weight", "conv2.weight", "fc1.weight", "fc2.weight"),
+        "cache": "conv_grid_state",
+    },
+}
+
+
+def scored(state, build, x_test, y_test) -> float:
+    model = build()
+    model.load_state_dict(state)
+    return accuracy(model, x_test, y_test)
 
 
 def label(combo) -> str:
@@ -65,14 +82,15 @@ def frontier(rows) -> list:
     return kept
 
 
-def measure(state, x_test, y_test, baseline, fp32_bytes, combo):
+def measure(state, x_test, y_test, baseline, fp32_bytes, combo, weights, build):
     """One assignment: its archive in both containers, and the model it decodes to."""
-    sizes = {name: level for name, level in zip(WEIGHTS, combo) if level != 16}
+    sizes = {name: level for name, level in zip(weights, combo) if level != 16}
     compressor = ModelCompressor(mode="codebook", codebook_size=16, layer_codebook_sizes=sizes)
     result = compressor.compress(state)
     artifact = result["artifact"]
     decoded = compressor.decompress(artifact)
-    score = scored({name: value.float() for name, value in decoded.items()}, x_test, y_test)
+    score = scored({name: value.float() for name, value in decoded.items()}, build,
+                   x_test, y_test)
     return {
         "assignment": label(combo),
         "levels": list(combo),
@@ -80,17 +98,28 @@ def measure(state, x_test, y_test, baseline, fp32_bytes, combo):
         "zip_bytes": int(ModelCompressor.artifact_bytes(artifact, "zip")),
         "deflate_bytes": int(ModelCompressor.artifact_bytes(artifact, "deflate")),
         "payload_bytes": round(sum(int(result["report"]["layers"][name]["payload_bits"])
-                                   for name in WEIGHTS) / 8, 1),
+                                   for name in weights) / 8, 1),
         "accuracy": round(score * 100, 2),
         "delta_points": round((score - baseline) * 100, 2),
         "cosine": round(cosine(state, decoded), 5),
     }
 
 
-def cache_for(seed: int) -> Path:
+def plain_totals(seeds, size: str):
+    """The archive without the field, averaged over the seeds that recorded it."""
+    if not all(payload.get("plain") for payload in seeds):
+        return None
+    zipped = sum(payload["plain"][size]["zip_bytes"] for payload in seeds) / len(seeds)
+    deflated = sum(payload["plain"][size]["deflate_bytes"] for payload in seeds) / len(seeds)
+    return {"zip_bytes": int(round(zipped)), "deflate_bytes": int(round(deflated))}
+
+
+def cache_for(stem: str, seed: int) -> Path:
     """The trained weights do not depend on which grid is being swept."""
-    return CACHE.with_name("layer_choice_state.pt" if seed == 0
-                           else f"layer_choice_state_s{seed}.pt")
+    folder = ROOT / "tmp"
+    if seed == 0:
+        return folder / f"{stem}.pt"
+    return folder / f"{stem}_s{seed}.pt"
 
 
 def main() -> int:
@@ -100,6 +129,10 @@ def main() -> int:
     parser.add_argument("--levels", type=int, nargs="+", default=[4, 16],
                         help="codebook sizes each tensor may take (default: 4 16)")
     parser.add_argument("--output", default="layer_search", help="data file prefix")
+    parser.add_argument("--model", choices=sorted(MODELS), default="conv-dominant",
+                        help="which net to sweep (default: the §5.49 conv-dominant one)")
+    parser.add_argument("--train-only", action="store_true",
+                        help="train and cache the weights, then stop")
     parser.add_argument("--reuse", action="store_true",
                         help="load the trained weights from tmp/ instead of training")
     parser.add_argument("--tag", default="", help="suffix for the data files, e.g. _s1")
@@ -111,33 +144,52 @@ def main() -> int:
         return means(args.output)
 
     levels = tuple(int(level) for level in args.levels)
+    spec = MODELS[args.model]
+    build = spec["build"]
+    weights = tuple(spec["weights"])
     data = dataset()
     for split in ("x_train", "x_test"):
         data[split] = data[split].reshape(-1, 1, 28, 28)
     x_test, y_test = data["x_test"], data["y_test"]
 
-    cache = cache_for(args.seed)
+    cache = cache_for(spec["cache"], args.seed)
     if args.reuse and cache.exists():
         state = torch.load(cache, map_location="cpu", weights_only=True)
         print(f"loaded trained weights from {cache}")
     else:
         torch.manual_seed(args.seed)
-        model = ConvHeavy()
+        model = build()
         train(model, data, args.epochs)
         state = {name: value.detach().clone() for name, value in model.state_dict().items()}
         cache.parent.mkdir(parents=True, exist_ok=True)
         torch.save(state, cache)
+    if args.train_only:
+        print(f"cached trained weights in {cache}")
+        return 0
 
-    weights = sum(value.numel() for value in state.values())
-    fp32_bytes = weights * 4
-    baseline = scored(state, x_test, y_test)
-    print(f"seed {args.seed}: {weights:,} weights, FP32 test accuracy {baseline * 100:.2f}%")
+    parameters = sum(value.numel() for value in state.values())
+    fp32_bytes = parameters * 4
+    baseline = scored(state, build, x_test, y_test)
+    print(f"{args.model} seed {args.seed}: {parameters:,} weights, "
+          f"FP32 test accuracy {baseline * 100:.2f}%")
 
-    rows = [measure(state, x_test, y_test, baseline, fp32_bytes, combo)
-            for combo in itertools.product(levels, repeat=len(WEIGHTS))]
-    uniform = next(row for row in rows if row["assignment"] == label((16,) * len(WEIGHTS)))
+    rows = [measure(state, x_test, y_test, baseline, fp32_bytes, combo, weights, build)
+            for combo in itertools.product(levels, repeat=len(weights))]
+    uniform = next(row for row in rows if row["assignment"] == label((16,) * len(weights)))
     varied = [row for row in rows if row["assignment"] != uniform["assignment"]]
-    uniform_k8 = measure(state, x_test, y_test, baseline, fp32_bytes, (8,) * len(WEIGHTS))
+    uniform_k8 = measure(state, x_test, y_test, baseline, fp32_bytes, (8,) * len(weights),
+                         weights, build)
+    # The archive a reader gets without the field: one --codebook-size, no map.
+    plain = {}
+    for size in (8, 16):
+        compressor = ModelCompressor(mode="codebook", codebook_size=size)
+        artifact = compressor.compress(state)["artifact"]
+        plain[size] = {
+            "zip_bytes": int(ModelCompressor.artifact_bytes(artifact, "zip")),
+            "deflate_bytes": int(ModelCompressor.artifact_bytes(artifact, "deflate")),
+        }
+        print(f"  plain --codebook-size {size:<2} {plain[size]['zip_bytes']:>7,} B zip  "
+              f"{plain[size]['deflate_bytes']:>7,} B deflate")
 
     kept = frontier(rows)
     for row in sorted(varied, key=lambda item: item["deflate_bytes"]):
@@ -169,8 +221,10 @@ def main() -> int:
         "seed": args.seed,
         "epochs": args.epochs,
         "machine": provenance(),
+        "model": args.model,
+        "weights": list(weights),
         "baseline_accuracy": round(baseline * 100, 2),
-        "parameters": int(weights),
+        "parameters": int(parameters),
         "fp32_bytes": int(fp32_bytes),
         "levels": list(levels),
         "note": "every row is a real archive: compressed with that assignment, measured in both "
@@ -178,6 +232,7 @@ def main() -> int:
                 "differs from the archive default of K = 16",
         "rows": rows,
         "frontier": kept,
+        "plain": {str(size): value for size, value in plain.items()},
         "uniform_k8": uniform_k8,
         "greedy": greedy["assignment"],
         "greedy_dominated_by": dominated,
@@ -197,9 +252,10 @@ def means(output: str) -> int:
     files = (f"{output}.json", f"{output}_s1.json", f"{output}_s2.json")
     seeds = [json.loads((DATA / name).read_text(encoding="utf-8")) for name in files]
     levels = seeds[0]["levels"]
+    tensors = len(seeds[0]["rows"][0]["levels"])
 
     rows = []
-    for combo in itertools.product(levels, repeat=len(WEIGHTS)):
+    for combo in itertools.product(levels, repeat=tensors):
         key = label(combo)
         picked = [next(row for row in payload["rows"] if row["assignment"] == key)
                   for payload in seeds]
@@ -217,7 +273,7 @@ def means(output: str) -> int:
 
     def best_at(budget: int):
         candidates = [row for row in rows
-                      if row["assignment"] != label((16,) * len(WEIGHTS))
+                      if row["assignment"] != label((16,) * tensors)
                       and row["deflate_bytes"] <= budget]
         winner = max(candidates, key=lambda row: row["delta_points"])
         return {"assignment": winner["assignment"], "deflate_bytes": winner["deflate_bytes"],
@@ -227,7 +283,7 @@ def means(output: str) -> int:
     by_key = {row["assignment"]: row for row in rows}
     k8 = [payload["uniform_k8"] for payload in seeds]
     k8_row = {
-        "assignment": label((8,) * len(WEIGHTS)),
+        "assignment": label((8,) * tensors),
         "zip_bytes": int(round(sum(row["zip_bytes"] for row in k8) / 3)),
         "deflate_bytes": int(round(sum(row["deflate_bytes"] for row in k8) / 3)),
         "payload_bytes": round(sum(row["payload_bytes"] for row in k8) / 3, 1),
@@ -236,10 +292,10 @@ def means(output: str) -> int:
                             - min(row["delta_points"] for row in k8), 2),
         "delta_by_seed": [row["delta_points"] for row in k8],
     }
-    uniform16 = by_key[label((16,) * len(WEIGHTS))]
+    uniform16 = by_key[label((16,) * tensors)]
     kept = frontier(rows)
     equal = [row for row in rows
-             if row["assignment"] != label((16,) * len(WEIGHTS))
+             if row["assignment"] != label((16,) * tensors)
              and row["delta_points"] >= k8_row["delta_points"] - 0.01]
     cheapest = min(equal, key=lambda row: row["deflate_bytes"]) if equal else None
     greedy = by_key[label(GREEDY)]
@@ -249,7 +305,9 @@ def means(output: str) -> int:
                  and row["assignment"] != greedy["assignment"]]
 
     payload = {
-        "task": "conv-dominant per-tensor codebook assignment, means of three seeds",
+        "task": "per-tensor codebook assignment, means of three seeds",
+        "model": seeds[0].get("model", "conv-dominant"),
+        "weights": seeds[0].get("weights"),
         "seeds": [row["seed"] for row in seeds],
         "machine": provenance(),
         "levels": levels,
@@ -259,6 +317,8 @@ def means(output: str) -> int:
         "rows": rows,
         "frontier": kept,
         "frontier_rows": [by_key[key] for key in kept],
+        "plain_k8": plain_totals(seeds, "8"),
+        "plain_k16": plain_totals(seeds, "16"),
         "uniform_k16": uniform16,
         "uniform_k8": k8_row,
         "greedy": greedy,

@@ -387,6 +387,14 @@ and keeps only the open items.
   retires §5.52's assignment — 16/4/4/8 does its −0.42 in 7,210 B, 513 B less — while the
   budget answer stays 16/4/4/16 at 7,818 B, because only the classifier needs more than four
   entries. `docs/data/layer_frontier*`.
+- **The field on a model with one big matrix** — §5.55, Table 57. The same 81 assignments on
+  §5.48's 52k conv net, where `fc1` is 96.4% of the weight parameters and the other three
+  tensors are 3.6% between them. The frontier steps only with `fc1`'s K — 690 B of movement
+  inside a step, 5,866 B across one — so the field buys nothing the uniform parameter does not:
+  at the K = 8 size the best assignment, 8/4/8/16, is 18,560 B of deflate, the same bytes as
+  `--codebook-size 8`, for −0.52 against −0.83 with a 1.49 span, and at the K = 16 size
+  8/16/16/16 saves 39 B for 0.06 points. That locates §5.54's 20.1%: it needs four tensors of
+  comparable weight (0.6/20.1/60.4/18.9%), not a field. `docs/data/conv_grid*`.
 
 
 

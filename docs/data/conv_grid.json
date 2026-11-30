@@ -1,0 +1,1675 @@
+{
+  "task": "conv-dominant per-tensor codebook assignment, every assignment at the given levels",
+  "seed": 0,
+  "epochs": 3,
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) E-2388G CPU @ 3.20GHz",
+    "threads": 2,
+    "torch": "2.15.0+cpu"
+  },
+  "model": "conv",
+  "weights": [
+    "conv1.weight",
+    "conv2.weight",
+    "fc1.weight",
+    "fc2.weight"
+  ],
+  "baseline_accuracy": 98.12,
+  "parameters": 52138,
+  "fp32_bytes": 208552,
+  "levels": [
+    4,
+    8,
+    16
+  ],
+  "note": "every row is a real archive: compressed with that assignment, measured in both containers, decoded and scored; a tensor is named in the header only when it differs from the archive default of K = 16",
+  "rows": [
+    {
+      "assignment": "4/4/4/4",
+      "levels": [
+        4,
+        4,
+        4,
+        4
+      ],
+      "named_layers": {
+        "conv1.weight": 4,
+        "conv2.weight": 4,
+        "fc1.weight": 4,
+        "fc2.weight": 4
+      },
+      "zip_bytes": 17779,
+      "deflate_bytes": 11798,
+      "payload_bytes": 11471.0,
+      "accuracy": 95.64,
+      "delta_points": -2.48,
+      "cosine": 0.91974
+    },
+    {
+      "assignment": "4/4/4/8",
+      "levels": [
+        4,
+        4,
+        4,
+        8
+      ],
+      "named_layers": {
+        "conv1.weight": 4,
+        "conv2.weight": 4,
+        "fc1.weight": 4,
+        "fc2.weight": 8
+      },
+      "zip_bytes": 17843,
+      "deflate_bytes": 11912,
+      "payload_bytes": 11571.0,
+      "accuracy": 96.57,
+      "delta_points": -1.55,
+      "cosine": 0.92151
+    },
+    {
+      "assignment": "4/4/4/16",
+      "levels": [
+        4,
+        4,
+        4,
+        16
+      ],
+      "named_layers": {
+        "conv1.weight": 4,
+        "conv2.weight": 4,
+        "fc1.weight": 4
+      },
+      "zip_bytes": 17971,
+      "deflate_bytes": 12041,
+      "payload_bytes": 11689.0,
+      "accuracy": 96.67,
+      "delta_points": -1.45,
+      "cosine": 0.92204
+    },
+    {
+      "assignment": "4/4/8/4",
+      "levels": [
+        4,
+        4,
+        8,
+        4
+      ],
+      "named_layers": {
+        "conv1.weight": 4,
+        "conv2.weight": 4,
+        "fc1.weight": 8,
+        "fc2.weight": 4
+      },
+      "zip_bytes": 23923,
+      "deflate_bytes": 18376,
+      "payload_bytes": 17598.0,
+      "accuracy": 96.06,
+      "delta_points": -2.06,
+      "cosine": 0.9665
+    },
+    {
+      "assignment": "4/4/8/8",
+      "levels": [
+        4,
+        4,
+        8,
+        8
+      ],
+      "named_layers": {
+        "conv1.weight": 4,
+        "conv2.weight": 4,
+        "fc1.weight": 8,
+        "fc2.weight": 8
+      },
+      "zip_bytes": 23987,
+      "deflate_bytes": 18481,
+      "payload_bytes": 17698.0,
+      "accuracy": 96.97,
+      "delta_points": -1.15,
+      "cosine": 0.96818
+    },
+    {
+      "assignment": "4/4/8/16",
+      "levels": [
+        4,
+        4,
+        8,
+        16
+      ],
+      "named_layers": {
+        "conv1.weight": 4,
+        "conv2.weight": 4,
+        "fc1.weight": 8
+      },
+      "zip_bytes": 24115,
+      "deflate_bytes": 18603,
+      "payload_bytes": 17816.0,
+      "accuracy": 97.19,
+      "delta_points": -0.93,
+      "cosine": 0.96869
+    },
+    {
+      "assignment": "4/4/16/4",
+      "levels": [
+        4,
+        4,
+        16,
+        4
+      ],
+      "named_layers": {
+        "conv1.weight": 4,
+        "conv2.weight": 4,
+        "fc2.weight": 4
+      },
+      "zip_bytes": 31283,
+      "deflate_bytes": 25947,
+      "payload_bytes": 24995.0,
+      "accuracy": 96.24,
+      "delta_points": -1.88,
+      "cosine": 0.97887
+    },
+    {
+      "assignment": "4/4/16/8",
+      "levels": [
+        4,
+        4,
+        16,
+        8
+      ],
+      "named_layers": {
+        "conv1.weight": 4,
+        "conv2.weight": 4,
+        "fc2.weight": 8
+      },
+      "zip_bytes": 31347,
+      "deflate_bytes": 26049,
+      "payload_bytes": 25095.0,
+      "accuracy": 97.01,
+      "delta_points": -1.11,
+      "cosine": 0.98054
+    },
+    {
+      "assignment": "4/4/16/16",
+      "levels": [
+        4,
+        4,
+        16,
+        16
+      ],
+      "named_layers": {
+        "conv1.weight": 4,
+        "conv2.weight": 4
+      },
+      "zip_bytes": 31475,
+      "deflate_bytes": 26161,
+      "payload_bytes": 25213.0,
+      "accuracy": 97.22,
+      "delta_points": -0.9,
+      "cosine": 0.98104
+    },
+    {
+      "assignment": "4/8/4/4",
+      "levels": [
+        4,
+        8,
+        4,
+        4
+      ],
+      "named_layers": {
+        "conv1.weight": 4,
+        "conv2.weight": 8,
+        "fc1.weight": 4,
+        "fc2.weight": 4
+      },
+      "zip_bytes": 17907,
+      "deflate_bytes": 11985,
+      "payload_bytes": 11627.0,
+      "accuracy": 95.9,
+      "delta_points": -2.22,
+      "cosine": 0.92539
+    },
+    {
+      "assignment": "4/8/4/8",
+      "levels": [
+        4,
+        8,
+        4,
+        8
+      ],
+      "named_layers": {
+        "conv1.weight": 4,
+        "conv2.weight": 8,
+        "fc1.weight": 4,
+        "fc2.weight": 8
+      },
+      "zip_bytes": 17971,
+      "deflate_bytes": 12089,
+      "payload_bytes": 11727.0,
+      "accuracy": 96.57,
+      "delta_points": -1.55,
+      "cosine": 0.92715
+    },
+    {
+      "assignment": "4/8/4/16",
+      "levels": [
+        4,
+        8,
+        4,
+        16
+      ],
+      "named_layers": {
+        "conv1.weight": 4,
+        "conv2.weight": 8,
+        "fc1.weight": 4
+      },
+      "zip_bytes": 18099,
+      "deflate_bytes": 12227,
+      "payload_bytes": 11845.0,
+      "accuracy": 97.07,
+      "delta_points": -1.05,
+      "cosine": 0.92768
+    },
+    {
+      "assignment": "4/8/8/4",
+      "levels": [
+        4,
+        8,
+        8,
+        4
+      ],
+      "named_layers": {
+        "conv1.weight": 4,
+        "conv2.weight": 8,
+        "fc1.weight": 8,
+        "fc2.weight": 4
+      },
+      "zip_bytes": 24051,
+      "deflate_bytes": 18543,
+      "payload_bytes": 17754.0,
+      "accuracy": 96.42,
+      "delta_points": -1.7,
+      "cosine": 0.97188
+    },
+    {
+      "assignment": "4/8/8/8",
+      "levels": [
+        4,
+        8,
+        8,
+        8
+      ],
+      "named_layers": {
+        "conv1.weight": 4,
+        "conv2.weight": 8,
+        "fc1.weight": 8,
+        "fc2.weight": 8
+      },
+      "zip_bytes": 24115,
+      "deflate_bytes": 18640,
+      "payload_bytes": 17854.0,
+      "accuracy": 97.18,
+      "delta_points": -0.94,
+      "cosine": 0.97356
+    },
+    {
+      "assignment": "4/8/8/16",
+      "levels": [
+        4,
+        8,
+        8,
+        16
+      ],
+      "named_layers": {
+        "conv1.weight": 4,
+        "conv2.weight": 8,
+        "fc1.weight": 8
+      },
+      "zip_bytes": 24243,
+      "deflate_bytes": 18758,
+      "payload_bytes": 17972.0,
+      "accuracy": 97.49,
+      "delta_points": -0.63,
+      "cosine": 0.97406
+    },
+    {
+      "assignment": "4/8/16/4",
+      "levels": [
+        4,
+        8,
+        16,
+        4
+      ],
+      "named_layers": {
+        "conv1.weight": 4,
+        "conv2.weight": 8,
+        "fc2.weight": 4
+      },
+      "zip_bytes": 31411,
+      "deflate_bytes": 26120,
+      "payload_bytes": 25151.0,
+      "accuracy": 96.45,
+      "delta_points": -1.67,
+      "cosine": 0.98419
+    },
+    {
+      "assignment": "4/8/16/8",
+      "levels": [
+        4,
+        8,
+        16,
+        8
+      ],
+      "named_layers": {
+        "conv1.weight": 4,
+        "conv2.weight": 8,
+        "fc2.weight": 8
+      },
+      "zip_bytes": 31475,
+      "deflate_bytes": 26212,
+      "payload_bytes": 25251.0,
+      "accuracy": 97.11,
+      "delta_points": -1.01,
+      "cosine": 0.98585
+    },
+    {
+      "assignment": "4/8/16/16",
+      "levels": [
+        4,
+        8,
+        16,
+        16
+      ],
+      "named_layers": {
+        "conv1.weight": 4,
+        "conv2.weight": 8
+      },
+      "zip_bytes": 31603,
+      "deflate_bytes": 26328,
+      "payload_bytes": 25369.0,
+      "accuracy": 97.56,
+      "delta_points": -0.56,
+      "cosine": 0.98635
+    },
+    {
+      "assignment": "4/16/4/4",
+      "levels": [
+        4,
+        16,
+        4,
+        4
+      ],
+      "named_layers": {
+        "conv1.weight": 4,
+        "fc1.weight": 4,
+        "fc2.weight": 4
+      },
+      "zip_bytes": 18035,
+      "deflate_bytes": 12182,
+      "payload_bytes": 11818.0,
+      "accuracy": 95.88,
+      "delta_points": -2.24,
+      "cosine": 0.92689
+    },
+    {
+      "assignment": "4/16/4/8",
+      "levels": [
+        4,
+        16,
+        4,
+        8
+      ],
+      "named_layers": {
+        "conv1.weight": 4,
+        "fc1.weight": 4,
+        "fc2.weight": 8
+      },
+      "zip_bytes": 18099,
+      "deflate_bytes": 12294,
+      "payload_bytes": 11918.0,
+      "accuracy": 96.69,
+      "delta_points": -1.43,
+      "cosine": 0.92865
+    },
+    {
+      "assignment": "4/16/4/16",
+      "levels": [
+        4,
+        16,
+        4,
+        16
+      ],
+      "named_layers": {
+        "conv1.weight": 4,
+        "fc1.weight": 4
+      },
+      "zip_bytes": 18227,
+      "deflate_bytes": 12402,
+      "payload_bytes": 12036.0,
+      "accuracy": 96.98,
+      "delta_points": -1.14,
+      "cosine": 0.92917
+    },
+    {
+      "assignment": "4/16/8/4",
+      "levels": [
+        4,
+        16,
+        8,
+        4
+      ],
+      "named_layers": {
+        "conv1.weight": 4,
+        "fc1.weight": 8,
+        "fc2.weight": 4
+      },
+      "zip_bytes": 24179,
+      "deflate_bytes": 18742,
+      "payload_bytes": 17945.0,
+      "accuracy": 96.52,
+      "delta_points": -1.6,
+      "cosine": 0.9733
+    },
+    {
+      "assignment": "4/16/8/8",
+      "levels": [
+        4,
+        16,
+        8,
+        8
+      ],
+      "named_layers": {
+        "conv1.weight": 4,
+        "fc1.weight": 8,
+        "fc2.weight": 8
+      },
+      "zip_bytes": 24243,
+      "deflate_bytes": 18839,
+      "payload_bytes": 18045.0,
+      "accuracy": 97.18,
+      "delta_points": -0.94,
+      "cosine": 0.97498
+    },
+    {
+      "assignment": "4/16/8/16",
+      "levels": [
+        4,
+        16,
+        8,
+        16
+      ],
+      "named_layers": {
+        "conv1.weight": 4,
+        "fc1.weight": 8
+      },
+      "zip_bytes": 24371,
+      "deflate_bytes": 18948,
+      "payload_bytes": 18163.0,
+      "accuracy": 97.46,
+      "delta_points": -0.66,
+      "cosine": 0.97548
+    },
+    {
+      "assignment": "4/16/16/4",
+      "levels": [
+        4,
+        16,
+        16,
+        4
+      ],
+      "named_layers": {
+        "conv1.weight": 4,
+        "fc2.weight": 4
+      },
+      "zip_bytes": 31539,
+      "deflate_bytes": 26282,
+      "payload_bytes": 25342.0,
+      "accuracy": 96.61,
+      "delta_points": -1.51,
+      "cosine": 0.9856
+    },
+    {
+      "assignment": "4/16/16/8",
+      "levels": [
+        4,
+        16,
+        16,
+        8
+      ],
+      "named_layers": {
+        "conv1.weight": 4,
+        "fc2.weight": 8
+      },
+      "zip_bytes": 31603,
+      "deflate_bytes": 26390,
+      "payload_bytes": 25442.0,
+      "accuracy": 97.27,
+      "delta_points": -0.85,
+      "cosine": 0.98725
+    },
+    {
+      "assignment": "4/16/16/16",
+      "levels": [
+        4,
+        16,
+        16,
+        16
+      ],
+      "named_layers": {
+        "conv1.weight": 4
+      },
+      "zip_bytes": 31667,
+      "deflate_bytes": 26492,
+      "payload_bytes": 25560.0,
+      "accuracy": 97.58,
+      "delta_points": -0.54,
+      "cosine": 0.98775
+    },
+    {
+      "assignment": "8/4/4/4",
+      "levels": [
+        8,
+        4,
+        4,
+        4
+      ],
+      "named_layers": {
+        "conv1.weight": 8,
+        "conv2.weight": 4,
+        "fc1.weight": 4,
+        "fc2.weight": 4
+      },
+      "zip_bytes": 17779,
+      "deflate_bytes": 11840,
+      "payload_bytes": 11500.0,
+      "accuracy": 96.07,
+      "delta_points": -2.05,
+      "cosine": 0.92076
+    },
+    {
+      "assignment": "8/4/4/8",
+      "levels": [
+        8,
+        4,
+        4,
+        8
+      ],
+      "named_layers": {
+        "conv1.weight": 8,
+        "conv2.weight": 4,
+        "fc1.weight": 4,
+        "fc2.weight": 8
+      },
+      "zip_bytes": 17843,
+      "deflate_bytes": 11943,
+      "payload_bytes": 11600.0,
+      "accuracy": 96.71,
+      "delta_points": -1.41,
+      "cosine": 0.92253
+    },
+    {
+      "assignment": "8/4/4/16",
+      "levels": [
+        8,
+        4,
+        4,
+        16
+      ],
+      "named_layers": {
+        "conv1.weight": 8,
+        "conv2.weight": 4,
+        "fc1.weight": 4
+      },
+      "zip_bytes": 17971,
+      "deflate_bytes": 12075,
+      "payload_bytes": 11718.0,
+      "accuracy": 96.81,
+      "delta_points": -1.31,
+      "cosine": 0.92306
+    },
+    {
+      "assignment": "8/4/8/4",
+      "levels": [
+        8,
+        4,
+        8,
+        4
+      ],
+      "named_layers": {
+        "conv1.weight": 8,
+        "conv2.weight": 4,
+        "fc1.weight": 8,
+        "fc2.weight": 4
+      },
+      "zip_bytes": 23923,
+      "deflate_bytes": 18416,
+      "payload_bytes": 17627.0,
+      "accuracy": 96.55,
+      "delta_points": -1.57,
+      "cosine": 0.96746
+    },
+    {
+      "assignment": "8/4/8/8",
+      "levels": [
+        8,
+        4,
+        8,
+        8
+      ],
+      "named_layers": {
+        "conv1.weight": 8,
+        "conv2.weight": 4,
+        "fc1.weight": 8,
+        "fc2.weight": 8
+      },
+      "zip_bytes": 23987,
+      "deflate_bytes": 18509,
+      "payload_bytes": 17727.0,
+      "accuracy": 97.21,
+      "delta_points": -0.91,
+      "cosine": 0.96915
+    },
+    {
+      "assignment": "8/4/8/16",
+      "levels": [
+        8,
+        4,
+        8,
+        16
+      ],
+      "named_layers": {
+        "conv1.weight": 8,
+        "conv2.weight": 4,
+        "fc1.weight": 8
+      },
+      "zip_bytes": 24115,
+      "deflate_bytes": 18632,
+      "payload_bytes": 17845.0,
+      "accuracy": 97.34,
+      "delta_points": -0.78,
+      "cosine": 0.96965
+    },
+    {
+      "assignment": "8/4/16/4",
+      "levels": [
+        8,
+        4,
+        16,
+        4
+      ],
+      "named_layers": {
+        "conv1.weight": 8,
+        "conv2.weight": 4,
+        "fc2.weight": 4
+      },
+      "zip_bytes": 31283,
+      "deflate_bytes": 25983,
+      "payload_bytes": 25024.0,
+      "accuracy": 96.58,
+      "delta_points": -1.54,
+      "cosine": 0.97983
+    },
+    {
+      "assignment": "8/4/16/8",
+      "levels": [
+        8,
+        4,
+        16,
+        8
+      ],
+      "named_layers": {
+        "conv1.weight": 8,
+        "conv2.weight": 4,
+        "fc2.weight": 8
+      },
+      "zip_bytes": 31347,
+      "deflate_bytes": 26075,
+      "payload_bytes": 25124.0,
+      "accuracy": 97.23,
+      "delta_points": -0.89,
+      "cosine": 0.98149
+    },
+    {
+      "assignment": "8/4/16/16",
+      "levels": [
+        8,
+        4,
+        16,
+        16
+      ],
+      "named_layers": {
+        "conv1.weight": 8,
+        "conv2.weight": 4
+      },
+      "zip_bytes": 31475,
+      "deflate_bytes": 26192,
+      "payload_bytes": 25242.0,
+      "accuracy": 97.44,
+      "delta_points": -0.68,
+      "cosine": 0.98199
+    },
+    {
+      "assignment": "8/8/4/4",
+      "levels": [
+        8,
+        8,
+        4,
+        4
+      ],
+      "named_layers": {
+        "conv1.weight": 8,
+        "conv2.weight": 8,
+        "fc1.weight": 4,
+        "fc2.weight": 4
+      },
+      "zip_bytes": 17907,
+      "deflate_bytes": 12013,
+      "payload_bytes": 11656.0,
+      "accuracy": 96.26,
+      "delta_points": -1.86,
+      "cosine": 0.92639
+    },
+    {
+      "assignment": "8/8/4/8",
+      "levels": [
+        8,
+        8,
+        4,
+        8
+      ],
+      "named_layers": {
+        "conv1.weight": 8,
+        "conv2.weight": 8,
+        "fc1.weight": 4,
+        "fc2.weight": 8
+      },
+      "zip_bytes": 17971,
+      "deflate_bytes": 12116,
+      "payload_bytes": 11756.0,
+      "accuracy": 96.89,
+      "delta_points": -1.23,
+      "cosine": 0.92816
+    },
+    {
+      "assignment": "8/8/4/16",
+      "levels": [
+        8,
+        8,
+        4,
+        16
+      ],
+      "named_layers": {
+        "conv1.weight": 8,
+        "conv2.weight": 8,
+        "fc1.weight": 4
+      },
+      "zip_bytes": 18099,
+      "deflate_bytes": 12247,
+      "payload_bytes": 11874.0,
+      "accuracy": 97.16,
+      "delta_points": -0.96,
+      "cosine": 0.92868
+    },
+    {
+      "assignment": "8/8/8/4",
+      "levels": [
+        8,
+        8,
+        8,
+        4
+      ],
+      "named_layers": {
+        "conv1.weight": 8,
+        "conv2.weight": 8,
+        "fc1.weight": 8,
+        "fc2.weight": 4
+      },
+      "zip_bytes": 24051,
+      "deflate_bytes": 18556,
+      "payload_bytes": 17783.0,
+      "accuracy": 96.86,
+      "delta_points": -1.26,
+      "cosine": 0.97284
+    },
+    {
+      "assignment": "8/8/8/8",
+      "levels": [
+        8,
+        8,
+        8,
+        8
+      ],
+      "named_layers": {
+        "conv1.weight": 8,
+        "conv2.weight": 8,
+        "fc1.weight": 8,
+        "fc2.weight": 8
+      },
+      "zip_bytes": 24115,
+      "deflate_bytes": 18647,
+      "payload_bytes": 17883.0,
+      "accuracy": 97.43,
+      "delta_points": -0.69,
+      "cosine": 0.97452
+    },
+    {
+      "assignment": "8/8/8/16",
+      "levels": [
+        8,
+        8,
+        8,
+        16
+      ],
+      "named_layers": {
+        "conv1.weight": 8,
+        "conv2.weight": 8,
+        "fc1.weight": 8
+      },
+      "zip_bytes": 24243,
+      "deflate_bytes": 18773,
+      "payload_bytes": 18001.0,
+      "accuracy": 97.69,
+      "delta_points": -0.43,
+      "cosine": 0.97502
+    },
+    {
+      "assignment": "8/8/16/4",
+      "levels": [
+        8,
+        8,
+        16,
+        4
+      ],
+      "named_layers": {
+        "conv1.weight": 8,
+        "conv2.weight": 8,
+        "fc2.weight": 4
+      },
+      "zip_bytes": 31411,
+      "deflate_bytes": 26135,
+      "payload_bytes": 25180.0,
+      "accuracy": 96.86,
+      "delta_points": -1.26,
+      "cosine": 0.98514
+    },
+    {
+      "assignment": "8/8/16/8",
+      "levels": [
+        8,
+        8,
+        16,
+        8
+      ],
+      "named_layers": {
+        "conv1.weight": 8,
+        "conv2.weight": 8,
+        "fc2.weight": 8
+      },
+      "zip_bytes": 31475,
+      "deflate_bytes": 26225,
+      "payload_bytes": 25280.0,
+      "accuracy": 97.42,
+      "delta_points": -0.7,
+      "cosine": 0.9868
+    },
+    {
+      "assignment": "8/8/16/16",
+      "levels": [
+        8,
+        8,
+        16,
+        16
+      ],
+      "named_layers": {
+        "conv1.weight": 8,
+        "conv2.weight": 8
+      },
+      "zip_bytes": 31603,
+      "deflate_bytes": 26341,
+      "payload_bytes": 25398.0,
+      "accuracy": 97.83,
+      "delta_points": -0.29,
+      "cosine": 0.9873
+    },
+    {
+      "assignment": "8/16/4/4",
+      "levels": [
+        8,
+        16,
+        4,
+        4
+      ],
+      "named_layers": {
+        "conv1.weight": 8,
+        "fc1.weight": 4,
+        "fc2.weight": 4
+      },
+      "zip_bytes": 18035,
+      "deflate_bytes": 12212,
+      "payload_bytes": 11847.0,
+      "accuracy": 96.21,
+      "delta_points": -1.91,
+      "cosine": 0.9279
+    },
+    {
+      "assignment": "8/16/4/8",
+      "levels": [
+        8,
+        16,
+        4,
+        8
+      ],
+      "named_layers": {
+        "conv1.weight": 8,
+        "fc1.weight": 4,
+        "fc2.weight": 8
+      },
+      "zip_bytes": 18099,
+      "deflate_bytes": 12312,
+      "payload_bytes": 11947.0,
+      "accuracy": 96.92,
+      "delta_points": -1.2,
+      "cosine": 0.92965
+    },
+    {
+      "assignment": "8/16/4/16",
+      "levels": [
+        8,
+        16,
+        4,
+        16
+      ],
+      "named_layers": {
+        "conv1.weight": 8,
+        "fc1.weight": 4
+      },
+      "zip_bytes": 18227,
+      "deflate_bytes": 12441,
+      "payload_bytes": 12065.0,
+      "accuracy": 97.09,
+      "delta_points": -1.03,
+      "cosine": 0.93018
+    },
+    {
+      "assignment": "8/16/8/4",
+      "levels": [
+        8,
+        16,
+        8,
+        4
+      ],
+      "named_layers": {
+        "conv1.weight": 8,
+        "fc1.weight": 8,
+        "fc2.weight": 4
+      },
+      "zip_bytes": 24179,
+      "deflate_bytes": 18758,
+      "payload_bytes": 17974.0,
+      "accuracy": 96.96,
+      "delta_points": -1.16,
+      "cosine": 0.97426
+    },
+    {
+      "assignment": "8/16/8/8",
+      "levels": [
+        8,
+        16,
+        8,
+        8
+      ],
+      "named_layers": {
+        "conv1.weight": 8,
+        "fc1.weight": 8,
+        "fc2.weight": 8
+      },
+      "zip_bytes": 24243,
+      "deflate_bytes": 18857,
+      "payload_bytes": 18074.0,
+      "accuracy": 97.46,
+      "delta_points": -0.66,
+      "cosine": 0.97594
+    },
+    {
+      "assignment": "8/16/8/16",
+      "levels": [
+        8,
+        16,
+        8,
+        16
+      ],
+      "named_layers": {
+        "conv1.weight": 8,
+        "fc1.weight": 8
+      },
+      "zip_bytes": 24371,
+      "deflate_bytes": 18970,
+      "payload_bytes": 18192.0,
+      "accuracy": 97.61,
+      "delta_points": -0.51,
+      "cosine": 0.97644
+    },
+    {
+      "assignment": "8/16/16/4",
+      "levels": [
+        8,
+        16,
+        16,
+        4
+      ],
+      "named_layers": {
+        "conv1.weight": 8,
+        "fc2.weight": 4
+      },
+      "zip_bytes": 31539,
+      "deflate_bytes": 26311,
+      "payload_bytes": 25371.0,
+      "accuracy": 97.04,
+      "delta_points": -1.08,
+      "cosine": 0.98654
+    },
+    {
+      "assignment": "8/16/16/8",
+      "levels": [
+        8,
+        16,
+        16,
+        8
+      ],
+      "named_layers": {
+        "conv1.weight": 8,
+        "fc2.weight": 8
+      },
+      "zip_bytes": 31603,
+      "deflate_bytes": 26409,
+      "payload_bytes": 25471.0,
+      "accuracy": 97.45,
+      "delta_points": -0.67,
+      "cosine": 0.9882
+    },
+    {
+      "assignment": "8/16/16/16",
+      "levels": [
+        8,
+        16,
+        16,
+        16
+      ],
+      "named_layers": {
+        "conv1.weight": 8
+      },
+      "zip_bytes": 31667,
+      "deflate_bytes": 26520,
+      "payload_bytes": 25589.0,
+      "accuracy": 97.82,
+      "delta_points": -0.3,
+      "cosine": 0.98869
+    },
+    {
+      "assignment": "16/4/4/4",
+      "levels": [
+        16,
+        4,
+        4,
+        4
+      ],
+      "named_layers": {
+        "conv2.weight": 4,
+        "fc1.weight": 4,
+        "fc2.weight": 4
+      },
+      "zip_bytes": 17779,
+      "deflate_bytes": 11896,
+      "payload_bytes": 11549.0,
+      "accuracy": 95.86,
+      "delta_points": -2.26,
+      "cosine": 0.92102
+    },
+    {
+      "assignment": "16/4/4/8",
+      "levels": [
+        16,
+        4,
+        4,
+        8
+      ],
+      "named_layers": {
+        "conv2.weight": 4,
+        "fc1.weight": 4,
+        "fc2.weight": 8
+      },
+      "zip_bytes": 17843,
+      "deflate_bytes": 11997,
+      "payload_bytes": 11649.0,
+      "accuracy": 96.66,
+      "delta_points": -1.46,
+      "cosine": 0.92279
+    },
+    {
+      "assignment": "16/4/4/16",
+      "levels": [
+        16,
+        4,
+        4,
+        16
+      ],
+      "named_layers": {
+        "conv2.weight": 4,
+        "fc1.weight": 4
+      },
+      "zip_bytes": 17971,
+      "deflate_bytes": 12116,
+      "payload_bytes": 11767.0,
+      "accuracy": 96.73,
+      "delta_points": -1.39,
+      "cosine": 0.92332
+    },
+    {
+      "assignment": "16/4/8/4",
+      "levels": [
+        16,
+        4,
+        8,
+        4
+      ],
+      "named_layers": {
+        "conv2.weight": 4,
+        "fc1.weight": 8,
+        "fc2.weight": 4
+      },
+      "zip_bytes": 23923,
+      "deflate_bytes": 18470,
+      "payload_bytes": 17676.0,
+      "accuracy": 96.4,
+      "delta_points": -1.72,
+      "cosine": 0.96772
+    },
+    {
+      "assignment": "16/4/8/8",
+      "levels": [
+        16,
+        4,
+        8,
+        8
+      ],
+      "named_layers": {
+        "conv2.weight": 4,
+        "fc1.weight": 8,
+        "fc2.weight": 8
+      },
+      "zip_bytes": 23987,
+      "deflate_bytes": 18570,
+      "payload_bytes": 17776.0,
+      "accuracy": 97.12,
+      "delta_points": -1.0,
+      "cosine": 0.9694
+    },
+    {
+      "assignment": "16/4/8/16",
+      "levels": [
+        16,
+        4,
+        8,
+        16
+      ],
+      "named_layers": {
+        "conv2.weight": 4,
+        "fc1.weight": 8
+      },
+      "zip_bytes": 24115,
+      "deflate_bytes": 18690,
+      "payload_bytes": 17894.0,
+      "accuracy": 97.28,
+      "delta_points": -0.84,
+      "cosine": 0.96991
+    },
+    {
+      "assignment": "16/4/16/4",
+      "levels": [
+        16,
+        4,
+        16,
+        4
+      ],
+      "named_layers": {
+        "conv2.weight": 4,
+        "fc2.weight": 4
+      },
+      "zip_bytes": 31283,
+      "deflate_bytes": 26021,
+      "payload_bytes": 25073.0,
+      "accuracy": 96.48,
+      "delta_points": -1.64,
+      "cosine": 0.98008
+    },
+    {
+      "assignment": "16/4/16/8",
+      "levels": [
+        16,
+        4,
+        16,
+        8
+      ],
+      "named_layers": {
+        "conv2.weight": 4,
+        "fc2.weight": 8
+      },
+      "zip_bytes": 31347,
+      "deflate_bytes": 26121,
+      "payload_bytes": 25173.0,
+      "accuracy": 97.14,
+      "delta_points": -0.98,
+      "cosine": 0.98174
+    },
+    {
+      "assignment": "16/4/16/16",
+      "levels": [
+        16,
+        4,
+        16,
+        16
+      ],
+      "named_layers": {
+        "conv2.weight": 4
+      },
+      "zip_bytes": 31411,
+      "deflate_bytes": 26229,
+      "payload_bytes": 25291.0,
+      "accuracy": 97.34,
+      "delta_points": -0.78,
+      "cosine": 0.98224
+    },
+    {
+      "assignment": "16/8/4/4",
+      "levels": [
+        16,
+        8,
+        4,
+        4
+      ],
+      "named_layers": {
+        "conv2.weight": 8,
+        "fc1.weight": 4,
+        "fc2.weight": 4
+      },
+      "zip_bytes": 17907,
+      "deflate_bytes": 12072,
+      "payload_bytes": 11705.0,
+      "accuracy": 96.23,
+      "delta_points": -1.89,
+      "cosine": 0.92666
+    },
+    {
+      "assignment": "16/8/4/8",
+      "levels": [
+        16,
+        8,
+        4,
+        8
+      ],
+      "named_layers": {
+        "conv2.weight": 8,
+        "fc1.weight": 4,
+        "fc2.weight": 8
+      },
+      "zip_bytes": 17971,
+      "deflate_bytes": 12166,
+      "payload_bytes": 11805.0,
+      "accuracy": 96.87,
+      "delta_points": -1.25,
+      "cosine": 0.92842
+    },
+    {
+      "assignment": "16/8/4/16",
+      "levels": [
+        16,
+        8,
+        4,
+        16
+      ],
+      "named_layers": {
+        "conv2.weight": 8,
+        "fc1.weight": 4
+      },
+      "zip_bytes": 18099,
+      "deflate_bytes": 12297,
+      "payload_bytes": 11923.0,
+      "accuracy": 97.09,
+      "delta_points": -1.03,
+      "cosine": 0.92895
+    },
+    {
+      "assignment": "16/8/8/4",
+      "levels": [
+        16,
+        8,
+        8,
+        4
+      ],
+      "named_layers": {
+        "conv2.weight": 8,
+        "fc1.weight": 8,
+        "fc2.weight": 4
+      },
+      "zip_bytes": 24051,
+      "deflate_bytes": 18615,
+      "payload_bytes": 17832.0,
+      "accuracy": 96.87,
+      "delta_points": -1.25,
+      "cosine": 0.9731
+    },
+    {
+      "assignment": "16/8/8/8",
+      "levels": [
+        16,
+        8,
+        8,
+        8
+      ],
+      "named_layers": {
+        "conv2.weight": 8,
+        "fc1.weight": 8,
+        "fc2.weight": 8
+      },
+      "zip_bytes": 24115,
+      "deflate_bytes": 18703,
+      "payload_bytes": 17932.0,
+      "accuracy": 97.42,
+      "delta_points": -0.7,
+      "cosine": 0.97477
+    },
+    {
+      "assignment": "16/8/8/16",
+      "levels": [
+        16,
+        8,
+        8,
+        16
+      ],
+      "named_layers": {
+        "conv2.weight": 8,
+        "fc1.weight": 8
+      },
+      "zip_bytes": 24243,
+      "deflate_bytes": 18828,
+      "payload_bytes": 18050.0,
+      "accuracy": 97.7,
+      "delta_points": -0.42,
+      "cosine": 0.97527
+    },
+    {
+      "assignment": "16/8/16/4",
+      "levels": [
+        16,
+        8,
+        16,
+        4
+      ],
+      "named_layers": {
+        "conv2.weight": 8,
+        "fc2.weight": 4
+      },
+      "zip_bytes": 31411,
+      "deflate_bytes": 26185,
+      "payload_bytes": 25229.0,
+      "accuracy": 96.91,
+      "delta_points": -1.21,
+      "cosine": 0.98539
+    },
+    {
+      "assignment": "16/8/16/8",
+      "levels": [
+        16,
+        8,
+        16,
+        8
+      ],
+      "named_layers": {
+        "conv2.weight": 8,
+        "fc2.weight": 8
+      },
+      "zip_bytes": 31475,
+      "deflate_bytes": 26272,
+      "payload_bytes": 25329.0,
+      "accuracy": 97.46,
+      "delta_points": -0.66,
+      "cosine": 0.98705
+    },
+    {
+      "assignment": "16/8/16/16",
+      "levels": [
+        16,
+        8,
+        16,
+        16
+      ],
+      "named_layers": {
+        "conv2.weight": 8
+      },
+      "zip_bytes": 31539,
+      "deflate_bytes": 26389,
+      "payload_bytes": 25447.0,
+      "accuracy": 97.8,
+      "delta_points": -0.32,
+      "cosine": 0.98755
+    },
+    {
+      "assignment": "16/16/4/4",
+      "levels": [
+        16,
+        16,
+        4,
+        4
+      ],
+      "named_layers": {
+        "fc1.weight": 4,
+        "fc2.weight": 4
+      },
+      "zip_bytes": 18035,
+      "deflate_bytes": 12258,
+      "payload_bytes": 11896.0,
+      "accuracy": 96.21,
+      "delta_points": -1.91,
+      "cosine": 0.92816
+    },
+    {
+      "assignment": "16/16/4/8",
+      "levels": [
+        16,
+        16,
+        4,
+        8
+      ],
+      "named_layers": {
+        "fc1.weight": 4,
+        "fc2.weight": 8
+      },
+      "zip_bytes": 18099,
+      "deflate_bytes": 12360,
+      "payload_bytes": 11996.0,
+      "accuracy": 96.8,
+      "delta_points": -1.32,
+      "cosine": 0.92992
+    },
+    {
+      "assignment": "16/16/4/16",
+      "levels": [
+        16,
+        16,
+        4,
+        16
+      ],
+      "named_layers": {
+        "fc1.weight": 4
+      },
+      "zip_bytes": 18163,
+      "deflate_bytes": 12486,
+      "payload_bytes": 12114.0,
+      "accuracy": 97.07,
+      "delta_points": -1.05,
+      "cosine": 0.93044
+    },
+    {
+      "assignment": "16/16/8/4",
+      "levels": [
+        16,
+        16,
+        8,
+        4
+      ],
+      "named_layers": {
+        "fc1.weight": 8,
+        "fc2.weight": 4
+      },
+      "zip_bytes": 24179,
+      "deflate_bytes": 18810,
+      "payload_bytes": 18023.0,
+      "accuracy": 96.95,
+      "delta_points": -1.17,
+      "cosine": 0.97452
+    },
+    {
+      "assignment": "16/16/8/8",
+      "levels": [
+        16,
+        16,
+        8,
+        8
+      ],
+      "named_layers": {
+        "fc1.weight": 8,
+        "fc2.weight": 8
+      },
+      "zip_bytes": 24243,
+      "deflate_bytes": 18910,
+      "payload_bytes": 18123.0,
+      "accuracy": 97.45,
+      "delta_points": -0.67,
+      "cosine": 0.97619
+    },
+    {
+      "assignment": "16/16/8/16",
+      "levels": [
+        16,
+        16,
+        8,
+        16
+      ],
+      "named_layers": {
+        "fc1.weight": 8
+      },
+      "zip_bytes": 24307,
+      "deflate_bytes": 19024,
+      "payload_bytes": 18241.0,
+      "accuracy": 97.6,
+      "delta_points": -0.52,
+      "cosine": 0.97669
+    },
+    {
+      "assignment": "16/16/16/4",
+      "levels": [
+        16,
+        16,
+        16,
+        4
+      ],
+      "named_layers": {
+        "fc2.weight": 4
+      },
+      "zip_bytes": 31475,
+      "deflate_bytes": 26359,
+      "payload_bytes": 25420.0,
+      "accuracy": 97.02,
+      "delta_points": -1.1,
+      "cosine": 0.98679
+    },
+    {
+      "assignment": "16/16/16/8",
+      "levels": [
+        16,
+        16,
+        16,
+        8
+      ],
+      "named_layers": {
+        "fc2.weight": 8
+      },
+      "zip_bytes": 31539,
+      "deflate_bytes": 26457,
+      "payload_bytes": 25520.0,
+      "accuracy": 97.46,
+      "delta_points": -0.66,
+      "cosine": 0.98845
+    },
+    {
+      "assignment": "16/16/16/16",
+      "levels": [
+        16,
+        16,
+        16,
+        16
+      ],
+      "named_layers": {},
+      "zip_bytes": 31667,
+      "deflate_bytes": 26555,
+      "payload_bytes": 25638.0,
+      "accuracy": 97.77,
+      "delta_points": -0.35,
+      "cosine": 0.98894
+    }
+  ],
+  "frontier": [
+    "4/4/4/4",
+    "8/4/4/4",
+    "4/4/4/8",
+    "8/4/4/8",
+    "8/4/4/16",
+    "8/8/4/8",
+    "4/8/4/16",
+    "8/8/4/16",
+    "8/4/8/8",
+    "8/4/8/16",
+    "8/8/8/8",
+    "4/8/8/16",
+    "8/8/8/16",
+    "16/8/8/16",
+    "8/8/16/16"
+  ],
+  "plain": {
+    "8": {
+      "zip_bytes": 24051,
+      "deflate_bytes": 18629
+    },
+    "16": {
+      "zip_bytes": 31667,
+      "deflate_bytes": 26555
+    }
+  },
+  "uniform_k8": {
+    "assignment": "8/8/8/8",
+    "levels": [
+      8,
+      8,
+      8,
+      8
+    ],
+    "named_layers": {
+      "conv1.weight": 8,
+      "conv2.weight": 8,
+      "fc1.weight": 8,
+      "fc2.weight": 8
+    },
+    "zip_bytes": 24115,
+    "deflate_bytes": 18647,
+    "payload_bytes": 17883.0,
+    "accuracy": 97.43,
+    "delta_points": -0.69,
+    "cosine": 0.97452
+  },
+  "greedy": "4/4/4/16",
+  "greedy_dominated_by": [
+    "8/4/4/8"
+  ],
+  "best_under_k8_bytes": "8/8/8/8",
+  "best_under_k16_bytes": "8/8/16/16",
+  "cheapest_as_good_as_k8": "8/8/8/8"
+}

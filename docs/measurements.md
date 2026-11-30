@@ -683,6 +683,22 @@ Reproduce with `python scripts/layer_search.py --levels 4 8 16 --output layer_fr
 [`docs/data/layer_frontier.json`](docs/data/layer_frontier.json) and its seeds, means and
 frontier in [`docs/data/layer_frontier_means.json`](docs/data/layer_frontier_means.json).
 
+### The field on a model with one big matrix (§5.55)
+
+The same 81 assignments on §5.48's conv net, where `fc1` is 50,176 of the 52,040 weight
+parameters (96.4%). The frontier collapses into three steps, one per K of `fc1` (11,750–12,440 B
+of deflate at 4, 18,306–18,904 at 8, 26,127–26,485 at 16); inside a step the other three
+tensors move at most 690 B, across one step 5,866 B. So at the K = 8 archive's size the best
+assignment, 8/4/8/16, is 18,560 B of deflate — exactly what `--codebook-size 8` costs — for
+−0.52 against −0.83 with a 1.49 span, and at the K = 16 size the best, 8/16/16/16, saves 39 B
+(0.15%) for 0.06 points. §5.54's 20.1% was the geometry of a model whose four tensors hold
+0.6/20.1/60.4/18.9% of the weights, not a property of the field.
+
+Reproduce with `python scripts/layer_search.py --model conv --epochs 3 --levels 4 8 16
+--output conv_grid` (`--seed 0/1/2`, then `--means --output conv_grid`); data in
+[`docs/data/conv_grid.json`](docs/data/conv_grid.json) and its seeds, means and frontier in
+[`docs/data/conv_grid_means.json`](docs/data/conv_grid_means.json).
+
 Reproduce with `python scripts/layout_cost.py`; data in
 [`docs/data/layout_cost.json`](docs/data/layout_cost.json).
 
