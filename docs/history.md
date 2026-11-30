@@ -474,6 +474,15 @@ and keeps only the open items.
   −0.25), but the low end moves: 8 blocks at 0.7 is 30,665 B for −0.94 against K = 8's
   31,852 for −0.72. Encode is ~3× slower (three fits per block); decode is unchanged.
   `docs/data/block_budget_conv*`, `docs/data/block_budget_narrow*`.
+- **Where the budgeted block layer pays** — §5.66, Tables 72–74. The 784 win replicates on a
+  second architecture: the digit MLP's 128×784 `fc1` goes from 50,334 to 47,230 B at 16
+  blocks/0.9 (6.2%) and 0.07 points better, and to 41,437 B at 0.8 (17.7%) for 0.02 points. On
+  the transformer the global flag loses 0.035–0.078 bpc while saving 0.7–10.7% of deflate
+  bytes. One tensor at a time says why: a 384-wide projection is 14.1% smaller for +0.0006
+  bpc, a 96-wide 384-row projection 13.9% for +0.0037, but the 65×96 token matrix grows 18%
+  for +0.0152, because 16 books of 64 B are a third of its payload. The deciding quantity is
+  weights behind each book, not width; a per-tensor policy is the next build. `docs/data/
+  block_digit*`, `block_widths*`, `block_single*`.
 
 
 

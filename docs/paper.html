@@ -4645,6 +4645,114 @@
       <code>_s1</code>/<code>_s2</code> twins and a <code>_means.json</code>.
     </p>
 
+    <h2>5.66 Where it pays: the 784 line, and the tensors below it</h2>
+    <p>
+      §5.65 measured one 784-wide tensor on a conv net, which is one architecture's evidence.
+      Table 72 repeats the same configuration, chosen before the run, on the digit MLP, whose
+      <code>fc1</code> is 128 rows of 784: twice the conv net's row count, a different family,
+      and a different training set of the same digits. The result replicates. 16 blocks at 0.9
+      are 47,230 B against 50,334 (6.2% smaller) and 0.07 points better; 16 at 0.8 are
+      41,437 B, 17.7% smaller, for 0.02 points, inside both the 0.10 and 0.08 spans. The 784
+      line is a width effect, not the conv net's.
+    </p>
+    <table>
+      <caption><strong>Table 72.</strong> The 784-wide configuration on two architectures, mean
+      of three seeds, decoded and scored. The conv rows are Table 70's; the digit rows are
+      128×784 and a new set of three trainings. Δ is the held-out accuracy change with its span.
+      </caption>
+      <thead>
+        <tr><th>Model</th><th>Archive</th><th>zip</th><th>deflate</th><th>Δ points</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>conv (64×784)</td><td>one codebook, K = 16</td><td>31,624</td><td>26,524</td><td>−0.28 (0.33)</td></tr>
+        <tr><td>conv (64×784)</td><td>blocks 16, budget 0.8</td><td>34,072</td><td>24,141</td><td>−0.27 (0.41)</td></tr>
+        <tr><td>digit MLP (128×784)</td><td>one codebook, K = 16</td><td>54,477</td><td>50,334</td><td>−0.18 (0.08)</td></tr>
+        <tr><td>digit MLP (128×784)</td><td>blocks 16, budget 0.9</td><td>53,107</td><td>47,230</td><td>−0.11 (0.11)</td></tr>
+        <tr><td>digit MLP (128×784)</td><td>blocks 16, budget 0.8</td><td>47,624</td><td>41,437</td><td>−0.20 (0.10)</td></tr>
+        <tr><td>digit MLP (128×784)</td><td>blocks 16, budget 0.7</td><td>42,227</td><td>35,539</td><td>−0.35 (0.39)</td></tr>
+        <tr><td>digit MLP (128×784)</td><td>blocks 32, budget 0.8</td><td>49,352</td><td>43,021</td><td>−0.17 (0.20)</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The same flag on the transformer loses, and Table 73 separates the two currencies. The
+      plain archive gives up 0.0475 bits per character against FP32. 16 blocks at 0.9 save
+      906 B and lose 0.035; at 0.8 save 14,123 B (10.7%) and lose 0.078; 32 at 0.8 save 3,509 B
+      and lose 0.058. On the two digit models a byte win came with accuracy that barely moved;
+      here the coding cost is two to eight times the byte win, measured in the model's own
+      held-out units. The zip column also grows where deflate shrinks: at 16 blocks the zip
+      archive goes from 147,039 to 161,286 B, because a block layer is seven tensor objects
+      where a plain layer is one, and <code>torch.save</code> pays framing per object (§5.15).
+      The deflate column is the one that would ship in the packed container.
+    </p>
+    <table>
+      <caption><strong>Table 73.</strong> The block option applied to the whole transformer, as
+      the CLI does it, mean of three seeds, decoded and scored in bits per character. Δ is
+      against the FP32 model with its span; lower is better.</caption>
+      <thead>
+        <tr><th>Archive</th><th>zip</th><th>deflate</th><th>Δ bpc</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>plain, K = 16</td><td>147,039</td><td>131,472</td><td>+0.0475 (0.0183)</td></tr>
+        <tr><td>blocks 16, budget 0.9</td><td>161,286</td><td>130,566</td><td>+0.0820 (0.0206)</td></tr>
+        <tr><td>blocks 16, budget 0.8</td><td>148,017</td><td>117,349</td><td>+0.1252 (0.0175)</td></tr>
+        <tr><td>blocks 32, budget 0.8</td><td>163,163</td><td>127,963</td><td>+0.1053 (0.0093)</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Isolating one tensor at a time says the projections are not the problem. The 384-wide
+      <code>linear2</code> goes from 18,319 B of payload to 15,735, 14.1% smaller, for +0.0006
+      bpc — inside its 0.0054 span, so free by this measurement. The 96-wide
+      <code>linear1</code>, with 384 rows, goes from 18,347 to 15,807 B, 13.9% smaller, for
+      +0.0037 bpc, which is a real cost at its 0.0030 span. The two 96-wide matrices the global
+      flag also touches are worse: <code>out_proj</code> grows 5% for +0.0010 bpc, and the token
+      matrix grows 18% for +0.0152.
+    </p>
+    <table>
+      <caption><strong>Table 74.</strong> One tensor at a time: encode it alone, substitute the
+      reconstruction into the full model, score the held-out bits per character against the
+      same tensor coded by the plain K = 16 codebook. Payload is that tensor's encoded bits;
+      Δ is the bpc change with its span across seeds.</caption>
+      <thead>
+        <tr><th>Tensor</th><th>Width</th><th>Archive</th><th>payload B</th><th>Δ bpc</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>linear2</code></td><td>384</td><td>plain, K = 16</td><td>18,319</td><td>0.0000 (0.0000)</td></tr>
+        <tr><td><code>linear2</code></td><td>384</td><td>blocks 16, budget 0.9</td><td>17,712</td><td>−0.0004 (0.0063)</td></tr>
+        <tr class="highlight"><td><code>linear2</code></td><td>384</td><td>blocks 16, budget 0.8</td><td>15,735</td><td>+0.0006 (0.0054)</td></tr>
+        <tr><td><code>linear1</code></td><td>96</td><td>plain, K = 16</td><td>18,347</td><td>0.0000 (0.0000)</td></tr>
+        <tr><td><code>linear1</code></td><td>96</td><td>blocks 16, budget 0.9</td><td>17,762</td><td>+0.0023 (0.0015)</td></tr>
+        <tr><td><code>linear1</code></td><td>96</td><td>blocks 16, budget 0.8</td><td>15,807</td><td>+0.0037 (0.0030)</td></tr>
+        <tr><td><code>token</code></td><td>96</td><td>plain, K = 16</td><td>3,166</td><td>0.0000 (0.0000)</td></tr>
+        <tr><td><code>token</code></td><td>96</td><td>blocks 16, budget 0.9</td><td>4,153</td><td>+0.0088 (0.0066)</td></tr>
+        <tr><td><code>token</code></td><td>96</td><td>blocks 16, budget 0.8</td><td>3,740</td><td>+0.0152 (0.0053)</td></tr>
+        <tr><td><code>out_proj</code></td><td>96</td><td>plain, K = 16</td><td>4,645</td><td>0.0000 (0.0000)</td></tr>
+        <tr><td><code>out_proj</code></td><td>96</td><td>blocks 16, budget 0.9</td><td>5,416</td><td>+0.0001 (0.0017)</td></tr>
+        <tr><td><code>out_proj</code></td><td>96</td><td>blocks 16, budget 0.8</td><td>4,892</td><td>+0.0010 (0.0012)</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The token matrix explains the archive. It is 65 rows of 96, 6,240 weights, and 16 blocks
+      pay 16 codebooks of 64 B — 1,024 B — against a 3,166 B payload, so the books are a third
+      of its archive and the layer can only grow it. <code>linear1</code> has 384 rows and
+      36,864 weights, so the same 1,024 B is 5.5% of its 18 kB. The quantity that decides is not
+      width alone but weights per block: 24 rows a block at 96 wide is 2,304 weights per book;
+      4 rows a block at 96 wide is 384, and 64 B does not amortise over that. <code>out_proj</code>
+      sits at 576 and grows 5%; the token matrix at 390 grows 18%. The conv net's 784-wide
+      tensor has 4 rows a block too, but those rows are 784 wide, so a block is 3,136 weights
+      and the book is 2% of it — which is why the same 16-block setting wins there and loses
+      here.
+    </p>
+    <p>
+      The rule the data supports is a per-tensor one: block a tensor only when enough weights
+      sit behind each book to leave the 64-byte codebook a small share of the payload. The flag
+      is global, so on this model it puts 16 books on ten matrices and includes the two
+      smallest, and the archive loses accuracy it did not need to lose. A per-tensor block
+      policy — the analogue of the row layer's named targets and <code>auto</code> — is the next
+      build and is not in this round. Data: <code>docs/data/block_digit.json</code>,
+      <code>docs/data/block_widths.json</code> and <code>docs/data/block_single.json</code>, each
+      with its <code>_s1</code>/<code>_s2</code> twins and a <code>_means.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -4692,7 +4800,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 72.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 75.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -4780,11 +4888,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 73).
+      rule and the same coder (Table 76).
     </p>
     <table>
       <caption>
-        <strong>Table 73.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 76.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -4831,12 +4939,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 74 edits
+      an edit is representable only if it crosses a rounding boundary. Table 77 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 74.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 77.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

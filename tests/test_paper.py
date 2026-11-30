@@ -1947,3 +1947,40 @@ def test_the_budgeted_block_layer_beats_both_references_at_784():
     assert "Table 70" in section and "Table 71" in section
     for text in ("24,141", "21,341", "17,196", "30,665", "3,072"):
         assert text in section, text
+
+
+def test_the_budgeted_block_layer_is_a_wide_tensor_win():
+    """§5.66: it replicates at 784 and loses where a book outgrows its payload."""
+    import json
+
+    data = PAPER.parent / "data"
+    digit = json.loads((data / "block_digit_means.json").read_text(encoding="utf-8"))
+    widths = json.loads((data / "block_widths_means.json").read_text(encoding="utf-8"))
+    single = json.loads((data / "block_single_means.json").read_text(encoding="utf-8"))
+
+    by = {row["label"]: row for row in digit["archives"]}
+    assert (by["plain, K = 16"]["deflate_bytes"], by["plain, K = 16"]["delta_points"]) == (
+        50334, -0.18)
+    better = by["blocks 16, budget 0.9"]
+    assert (better["deflate_bytes"], better["delta_points"]) == (47230, -0.11)
+    assert better["deflate_bytes"] < 50334 and better["delta_points"] >= -0.18
+    assert by["blocks 16, budget 0.8"]["deflate_bytes"] == 41437
+
+    wide = {row["label"]: row for row in widths["archives"]}
+    assert wide["plain, K = 16"]["deflate_bytes"] == 131472
+    assert wide["blocks 16, budget 0.8"]["deflate_bytes"] == 117349
+    assert (wide["blocks 16, budget 0.8"]["delta_bpc"]
+            > wide["plain, K = 16"]["delta_bpc"])
+
+    isolated = {(row["target"].split(".")[-2], row["label"]): row
+                for row in single["archives"]}
+    token = isolated[("token", "blocks 16, budget 0.8")]
+    assert token["payload_bytes"] > isolated[("token", "plain, K = 16")]["payload_bytes"]
+    assert token["delta_bpc"] > 0
+    linear2 = isolated[("linear2", "blocks 16, budget 0.8")]
+    assert linear2["payload_bytes"] < isolated[("linear2", "plain, K = 16")]["payload_bytes"]
+    assert 0 < linear2["delta_bpc"] < 0.005
+
+    section = PAPER.read_text(encoding="utf-8").split("5.66 Where it pays")[1].split("<h2>")[0]
+    for text in ("Table 72", "Table 73", "Table 74", "6,240", "1,024", "3,166"):
+        assert text in section, text

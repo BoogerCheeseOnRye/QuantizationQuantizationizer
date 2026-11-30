@@ -121,6 +121,8 @@ jobs
   narrowrows the row layer at 1,024 rows of 64 (§5.63)
   blockrows  grouped codebooks on the conv and narrow nets (§5.64)
   blockbudget grouped codebooks with a per-block K budget (§5.65)
+  blockwidths the budgeted blocks at 384 and 96 weights a row (§5.66)
+  blockdigit the budgeted blocks on a second 784-wide tensor (§5.66)
   entropy    measure the prefix tax against rANS (paper §5.47)          (~1 min)
   all        test, then conv at seeds 0 1 2, then entropy
   shell      open a shell with the venv active
@@ -567,6 +569,34 @@ job_blockbudget() {
   done
 }
 
+job_blockwidths() {
+  need_venv
+  local seed tag
+  for seed in $SEEDS; do
+    if [ "$seed" = 0 ]; then tag=""; else tag="_s$seed"; fi
+    run "blockwidths$seed" "$REPO" "$PYTHON" scripts/block_widths.py \
+      --seed "$seed" --tag "$tag" --reuse || return 1
+  done
+  run blockwidths-means "$REPO" "$PYTHON" scripts/block_widths.py --means || return 1
+  for seed in $SEEDS; do
+    if [ "$seed" = 0 ]; then tag=""; else tag="_s$seed"; fi
+    run "blocksingle$seed" "$REPO" "$PYTHON" scripts/block_single.py \
+      --seed "$seed" --tag "$tag" --reuse || return 1
+  done
+  run blocksingle-means "$REPO" "$PYTHON" scripts/block_single.py --means
+}
+
+job_blockdigit() {
+  need_venv
+  local seed tag
+  for seed in $SEEDS; do
+    if [ "$seed" = 0 ]; then tag=""; else tag="_s$seed"; fi
+    run "blockdigit$seed" "$REPO" "$PYTHON" scripts/block_digit.py \
+      --seed "$seed" --tag "$tag" --reuse || return 1
+  done
+  run blockdigit-means "$REPO" "$PYTHON" scripts/block_digit.py --means
+}
+
 job_rows() {
   need_venv
   local seed tag
@@ -653,6 +683,8 @@ case "$JOB" in
   narrowrows) preflight; job_narrowrows ;;
   blockrows) preflight; job_blockrows ;;
   blockbudget) preflight; job_blockbudget ;;
+  blockwidths) preflight; job_blockwidths ;;
+  blockdigit) preflight; job_blockdigit ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;
   shell)
