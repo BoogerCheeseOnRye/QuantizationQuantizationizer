@@ -30,6 +30,7 @@
 #   ./scripts/local.sh price               all nine machines priced against connections, §5.89 (~15 s)
 #   ./scripts/local.sh check               four held-out circuits against that price, §5.90 (~10 s)
 #   ./scripts/local.sh centre              a second held-out set and the bias correction, §5.91 (~10 s)
+#   ./scripts/local.sh width               a width sweep at fixed weights, and the price, §5.92 (~10 s)
 #   ./scripts/local.sh memory             a machine with memory, §5.85 (~30 s)
 #   ./scripts/local.sh all                test, then conv at seeds 0 1 2, then entropy
 #   ./scripts/local.sh drives             which disks are mounted and writable (start here
@@ -768,6 +769,11 @@ job_centre() {
   run centre "$REPO" "$PYTHON" scripts/price_centre.py
 }
 
+job_width() {
+  need_venv
+  run width "$REPO" "$PYTHON" scripts/price_width.py
+}
+
 job_memory() {
   need_venv
   run memory "$REPO" "$PYTHON" scripts/gate_memory.py
@@ -894,6 +900,7 @@ case "$JOB" in
   price) preflight; job_price ;;
   check) preflight; job_check ;;
   centre) preflight; job_centre ;;
+  width) preflight; job_width ;;
   memory) preflight; job_memory ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;

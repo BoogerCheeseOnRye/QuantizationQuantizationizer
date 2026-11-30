@@ -6391,6 +6391,72 @@
       <code>docs/data/price_centre.json</code>.
     </p>
 
+    <h2>5.92 The layout term, measured: under a byte per thousand entries</h2>
+    <p>
+      §5.89 read a width effect off its residuals and could only interpret it; §5.90 and §5.91 then
+      priced circuits with that gap open. It closes by making the sweep itself the experiment. The
+      8-bit adder of §5.79 keeps its 166 connections, its 53 rows and every one of its weights, and
+      is given unused input wires: the netlist is rebuilt with a wider input space, so every index
+      shifts and nothing about the computation changes. Only the number of columns a row spans moves
+      — 72 to 2,008, a factor of 28.
+    </p>
+    <table>
+      <caption><strong>Table 102.</strong> One circuit at five widths. Connections, rows and weights
+      are identical in every row; only the width changes, and with it the entry count. <em>bytes</em>
+      is the ternary archive, and the last column is what each added column cost on average over the
+      interval from the row above.</caption>
+      <thead>
+        <tr><th>width</th><th>entries</th><th>connections</th><th>bytes</th>
+        <th>B per added column</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>72</td><td>3,816</td><td>166</td><td>620</td><td>—</td></tr>
+        <tr><td>136</td><td>7,208</td><td>166</td><td>638</td><td>0.28</td></tr>
+        <tr><td>328</td><td>17,384</td><td>166</td><td>661</td><td>0.12</td></tr>
+        <tr><td>1,096</td><td>58,088</td><td>166</td><td>702</td><td>0.053</td></tr>
+        <tr><td>2,008</td><td>106,424</td><td>166</td><td>718</td><td>0.0175</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Unused columns are not free, and they are cheap: 28 times the width costs 98 B, 16% of the
+      archive, and the marginal price of a column falls from 0.28 B at the narrow end to 0.018 B at
+      the wide end, so the growth is sublinear in entries rather than linear in columns. That is the
+      honest size of the effect §5.89 inferred — and it is an order of magnitude too small to explain
+      the residuals that prompted the inference, which needed about 2,700 B for the unrolled clock.
+      The interpretation was wrong in its variable, not in its existence: what the machines' residuals
+      were paying for is the <em>entry count</em>, which the sweep also moves and which varies
+      enormously between circuits — 23 entries per connection for the adder, 846 for the clock.
+    </p>
+    <p>
+      With the entry count in the price, one model covers the whole arc. Fitted on the nine machines
+      of Table 99 alone — <span class="math">433 + 1.41 × connections + 0.846 × entries/1000</span> —
+      it prices this sweep within 7.5% at every width, from 670 B predicted at 72 columns against
+      620 measured to 757 B at 2,008 against 718: those coefficients never saw the sweep. Fitted on
+      all seventeen circuits priced so far, the three terms
+      <span class="math">398 + 1.44 × connections + 0.816 × entries/1000</span> are within 11.5%
+      everywhere and within 7% on sixteen of the seventeen, with the 4-to-16 decoder worst at
+      −11.5%; held out one at a time, the worst is 13.0%, again the decoder. The unrolled clock lands
+      at 0.01% in sample and 11.6% held out, where the archive came in 29% and 22% above the
+      connection-only prices of §5.89 and §5.91.
+    </p>
+    <p>
+      The two coefficients have the shape of what the coder does. About 0.8 B per thousand entries is
+      six and a half millibits per entry, which is the zero map: mostly-empty rows cost almost
+      nothing per cell and not nothing. About 1.44 B per connection is the weight stream plus the
+      index of each column, which is why widening a circuit raises the per-connection price slightly
+      — the sweep's 166 connections went from 3.735 to 4.325 B each while the width grew 28-fold,
+      close to the five extra bits an index would need.
+    </p>
+    <p>
+      Limits. Three parameters over seventeen circuits is a fit, not a law; the held-out number of
+      13.0% is the one to quote, and it comes from the smallest circuit, where the fitted 398 B fixed
+      cost is the largest share. Every circuit is from this paper's generator and one codec, and the
+      entry term means the model charges for padding: a netlist rounded up to a power-of-two width
+      pays for zeros it never reads, which the sweep measures rather than assumes.
+      <code>python scripts/price_width.py</code> reproduces both. Data:
+      <code>docs/data/price_width.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -6438,7 +6504,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 102.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 103.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -6526,11 +6592,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 103).
+      rule and the same coder (Table 104).
     </p>
     <table>
       <caption>
-        <strong>Table 103.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 104.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -6577,12 +6643,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 104 edits
+      an edit is representable only if it crosses a rounding boundary. Table 105 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 104.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 105.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

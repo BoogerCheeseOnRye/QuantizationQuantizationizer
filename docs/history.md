@@ -740,3 +740,13 @@ and keeps only the open items.
   one centres it at **−0.67%**, worst 4.88%, with two circuits inside 1.5%. The decoder, 84
   connections, is the most expensive circuit per connection in the paper at 5.476 B. Data:
   `docs/data/price_centre.json`.
+- **§5.92** — The layout term, measured. The 8-bit adder is rebuilt with unused input wires so its
+  width goes 72 → 2,008 at fixed 166 connections, 53 rows and identical weights: the archive grows
+  only 620 → 718 B, so unused columns are real but cheap and the marginal price of a column falls
+  from 0.28 B to 0.018 B. §5.89's width reading was therefore right in direction, far too small in
+  size, and wrong in its variable — what the machines pay for is the **entry count** (23 entries per
+  connection for the adder, 846 for the clock). Three terms then cover the arc: fitted on the nine
+  machines alone, 433 + 1.41 × connections + 0.846 × entries/1000 prices the sweep to 7.5%; fitted on
+  all seventeen circuits, 398 + 1.44 × connections + 0.816 × entries/1000 is within 11.5% in sample
+  and **13.0%** held out, with the unrolled clock at 0.01% in sample and 11.6% held out where the
+  connection-only rules were 29% and 22% low. Data: `docs/data/price_width.json`.

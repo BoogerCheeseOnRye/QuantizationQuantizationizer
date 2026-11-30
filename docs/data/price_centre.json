@@ -24,6 +24,7 @@
     {
       "name": "24-bit adder",
       "rows": 165,
+      "entries": 35640,
       "connections": 518,
       "ceiling": 1386,
       "centre": 1256,
@@ -37,6 +38,7 @@
     {
       "name": "12-bit incrementer",
       "rows": 45,
+      "entries": 2700,
       "connections": 133,
       "ceiling": 616,
       "centre": 583,
@@ -50,6 +52,7 @@
     {
       "name": "5-bit multiplier",
       "rows": 318,
+      "entries": 105258,
       "connections": 940,
       "ceiling": 2230,
       "centre": 1995,
@@ -63,6 +66,7 @@
     {
       "name": "4-to-16 decoder",
       "rows": 20,
+      "entries": 540,
       "connections": 84,
       "ceiling": 518,
       "centre": 497,

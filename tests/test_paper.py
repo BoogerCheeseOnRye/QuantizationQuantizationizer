@@ -2981,3 +2981,39 @@ def test_the_bias_transfers_to_a_second_held_out_set():
     section = section.split("<h2>")[0]
     for text in ("Table 101", "−12.98%", "−6.11%", "−0.67%", "0.8761", "5.476"):
         assert text in section, text
+
+
+def test_the_layout_term_is_measured_with_a_width_sweep():
+    """§5.92: unused columns cost something, and the entry term is what the machines pay for."""
+    payload = json.loads((PAPER.parent / "data" / "price_width.json").read_text(
+        encoding="utf-8"))
+    sweep = payload["sweep"]
+    assert [row["width"] for row in sweep] == [72, 136, 328, 1096, 2008]
+    assert {row["connections"] for row in sweep} == {166}
+    assert {row["rows"] for row in sweep} == {53}
+    assert [row["bytes"] for row in sweep] == [620, 638, 661, 702, 718]
+    assert abs(payload["sweep_slope_bytes_per_1000_columns"] - 50.62) < 0.01
+    # Marginal cost per column falls as the sweep widens, so no single per-column rate fits it.
+    marginal = [(sweep[index]["bytes"] - sweep[index - 1]["bytes"])
+                / (sweep[index]["width"] - sweep[index - 1]["width"]) for index in range(1, 5)]
+    assert marginal == sorted(marginal, reverse=True)
+    # Coefficients fitted on the nine machines alone price a sweep they never saw.
+    machines = payload["machines_only_fit"]
+    assert (round(machines["fixed"]), round(machines["per_connection"], 2),
+            round(machines["per_thousand_entries"], 3)) == (433, 1.41, 0.846)
+    assert machines["worst_sweep_percent"] < 8
+    assert machines["per_thousand_entries"] > 0
+    model = payload["model"]
+    assert (round(model["layout"]["fixed"]), round(model["layout"]["per_connection"], 2),
+            round(model["layout"]["per_thousand_entries"], 3)) == (398, 1.44, 0.816)
+    assert model["layout"]["worst_percent"] < 12
+    assert model["layout"]["held_out_worst_percent"] < 14
+    assert model["simple"]["worst_percent"] > 90
+    assert len(payload["circuits"]) == 17 and payload["within_seven_percent"] == 16
+    clock = [row for row in payload["circuits"] if row["name"] == "clock unrolled five times"][0]
+    assert abs(clock["layout_error_percent"]) < 0.1
+
+    section = PAPER.read_text(encoding="utf-8").split("5.92 The layout term")[1]
+    section = section.split("<h2>")[0]
+    for text in ("Table 102", "2,008", "98 B", "0.816", "11.5%", "13.0%"):
+        assert text in section, text

@@ -239,6 +239,14 @@ where the correction belongs (§5.91). The bias reproduces on a disjoint sample 
 Scaling the slope by it only halves the error (−6.11%), because the fixed 350 B is left high; scaling
 the whole prediction by the ratio 0.8761 measured on set one centres it at −0.67%, worst 4.88%. The
 usable form is *a*(350 + 2.0 × connections) with *a* ≈ 0.876. `scripts/price_centre.py`.
+
+What the layout actually costs is measured by padding one circuit with unused input wires: the
+8-bit adder keeps 166 connections, 53 rows and every weight while its width goes 72 → 2,008, and the
+archive grows 620 → 718 B (§5.92). Unused columns are cheap — 0.28 B each at the narrow end, 0.018 B
+at the wide end — and far too cheap to explain the machine residuals; what those pay for is the
+**entry count** (23 per connection for the adder, 846 for the clock). Three terms then cover all
+seventeen circuits: 398 + 1.44 × connections + 0.816 × entries/1000 is within 11.5% in sample and
+13.0% held out, against 94% for the connection-only fit. `scripts/price_width.py`.
 `recovery.py` trains after decompression through a plain `loss_fn(state)` callback:
 
 ```python

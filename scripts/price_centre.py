@@ -95,6 +95,7 @@ def main() -> int:
             rows.append({
                 "name": name,
                 "rows": len(net.rows),
+                "entries": int(matrix.numel()),
                 "connections": connections,
                 "ceiling": round(ceiling),
                 "centre": round(centre),
