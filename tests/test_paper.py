@@ -1907,3 +1907,43 @@ def test_the_shared_table_layer_buys_accuracy_but_not_bytes():
     assert "Table 68" in section and "Table 69" in section
     for text in ("27,005", "23,042", "42,240", "13.1%", "per weight"):
         assert text in section, text
+
+
+def test_the_budgeted_block_layer_beats_both_references_at_784():
+    """§5.65: per-block K turns the block layer into the smallest archive at 784."""
+    import json
+
+    data = PAPER.parent / "data"
+    conv = json.loads((data / "block_budget_conv_means.json").read_text(encoding="utf-8"))
+    narrow = json.loads((data / "block_budget_narrow_means.json").read_text(encoding="utf-8"))
+    assert conv["budgets"] == narrow["budgets"] == [1.0, 0.9, 0.8, 0.7, 0.6]
+    assert conv["blocks"] == narrow["blocks"] == [8, 16, 32]
+    assert all(row["container_round_trip"] for row in conv["archives"] + narrow["archives"])
+
+    by = {row["label"]: row for row in conv["archives"]}
+    plain = by["one codebook, K = 16"]
+    assert (plain["deflate_bytes"], plain["delta_points"]) == (26524, -0.28)
+    smaller = by["blocks 16, budget 0.8"]
+    assert (smaller["deflate_bytes"], smaller["delta_points"]) == (24141, -0.27)
+    assert smaller["deflate_bytes"] < plain["deflate_bytes"]
+    assert smaller["delta_points"] >= plain["delta_points"]
+    rows = by["rows fc1.weight at 70%"]
+    assert (rows["deflate_bytes"], rows["delta_points"]) == (23042, -0.31)
+    beat_rows = by["blocks 16, budget 0.7"]
+    assert beat_rows["deflate_bytes"] < rows["deflate_bytes"]
+    assert beat_rows["delta_points"] >= rows["delta_points"] - 0.02
+    low = by["blocks 8, budget 0.6"]
+    assert low["deflate_bytes"] < by["one codebook, K = 8"]["deflate_bytes"]
+    assert low["delta_points"] > by["one codebook, K = 8"]["delta_points"]
+    assert all(by[label]["kind"] == "codebook-blocks" for label in by if label.startswith("blocks"))
+
+    narrow_by = {row["label"]: row for row in narrow["archives"]}
+    assert narrow_by["blocks 8, budget 0.7"]["deflate_bytes"] == 30665
+    assert (narrow_by["blocks 8, budget 0.7"]["deflate_bytes"]
+            < narrow_by["one codebook, K = 8"]["deflate_bytes"])
+
+    section = PAPER.read_text(encoding="utf-8").split("5.65 The block layer with a budget")[1]
+    section = section.split("<h2>")[0]
+    assert "Table 70" in section and "Table 71" in section
+    for text in ("24,141", "21,341", "17,196", "30,665", "3,072"):
+        assert text in section, text

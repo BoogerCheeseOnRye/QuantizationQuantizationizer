@@ -465,6 +465,15 @@ and keeps only the open items.
   sits 0.6–12.5% above plain. The row layer at 70% is still 23,042 B, 3,963 B under the
   cheapest block archive, because what pays is the per-row K (23 rows at 4, 21 at 8, 20 at
   16 on seed 0), not the shared table. `docs/data/block_conv*`, `docs/data/block_narrow*`.
+- **The block layer with a budget** — §5.65, Tables 70–71. `--block-share F` gives every
+  block its own K through the row layer's walk, with the tables still shared. On the conv net
+  that dominates both references: 16 blocks at 0.8 are 24,141 B for −0.27 points against
+  plain's 26,524 B for −0.28, and 16 at 0.7 are 21,341 B for −0.32 against the row layer's
+  23,042 B for −0.31; 8 at 0.6 is 17,196 B for −0.70 against plain K = 8's 18,560 for −0.83.
+  On the 1,024×64 net the high-rate side is unchanged (39,379 B for −0.37 against 41,980 for
+  −0.25), but the low end moves: 8 blocks at 0.7 is 30,665 B for −0.94 against K = 8's
+  31,852 for −0.72. Encode is ~3× slower (three fits per block); decode is unchanged.
+  `docs/data/block_budget_conv*`, `docs/data/block_budget_narrow*`.
 
 
 

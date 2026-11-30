@@ -86,7 +86,8 @@ def _canonical_row_share(share) -> object:
     return f"auto:{saving:g}:{band:g}"
 
 
-def _check_codebook_blocks(blocks: int, mode: str, row_shares: Dict[str, object]) -> None:
+def _check_codebook_blocks(blocks: int, share: float, mode: str,
+                           row_shares: Dict[str, object]) -> None:
     """Reject a block count that cannot be a set of row groups, or that clashes."""
     if blocks and not 2 <= blocks <= 4096:
         raise ValueError(f"codebook_blocks must be 0 (off) or in [2, 4096], got {blocks!r}")
@@ -94,6 +95,10 @@ def _check_codebook_blocks(blocks: int, mode: str, row_shares: Dict[str, object]
         raise ValueError("block codebooks are a codebook-mode feature")
     if blocks and row_shares:
         raise ValueError("codebook_blocks and row_codebook_shares are alternatives")
+    if not 0.0 < share <= 1.0:
+        raise ValueError(f"block_share must be in (0, 1], got {share!r}")
+    if share != 1.0 and not blocks:
+        raise ValueError("block_share needs codebook_blocks")
 
 
 def _check_row_codebook_shares(shares: Dict[str, object]) -> None:
@@ -957,6 +962,7 @@ class ModelCompressor:
         layer_codebook_sizes: Optional[Dict[str, int]] = None,
         row_codebook_shares: Optional[Dict[str, float]] = None,
         codebook_blocks: int = 0,
+        block_share: float = 1.0,
     ):
         if mode not in self.MODES:
             raise ValueError(f"mode must be one of {self.MODES}, got {mode!r}")
@@ -1029,7 +1035,9 @@ class ModelCompressor:
         if self.row_codebook_shares and mode != "codebook":
             raise ValueError("row codebooks are a codebook-mode feature")
         self.codebook_blocks = int(codebook_blocks)
-        _check_codebook_blocks(self.codebook_blocks, mode, self.row_codebook_shares)
+        self.block_share = float(block_share)
+        _check_codebook_blocks(self.codebook_blocks, self.block_share, mode,
+                               self.row_codebook_shares)
         self.sparse_coder = SparseIndexCoder(self.sparsity)
 
     # -- helpers ---------------------------------------------------------
@@ -1201,38 +1209,65 @@ class ModelCompressor:
         The per-row layer pays one table per row, which at 64 weights a row is more than
         the weights cost (§5.63). Here the rows are cut into ``codebook_blocks`` groups and
         the group shares one table, so adaptivity is bought in N tables instead of one per
-        row. Blocks differ only in size by at most one row.
+        row. Blocks differ only in size by at most one row. ``block_share`` gives every
+        block its own K through the same budget walk the row layer uses: at 1.0 each block
+        takes the full codebook and the layer is §5.64's, byte for byte.
         """
         rows = int(weight.shape[0])
         blocks = min(int(self.codebook_blocks), rows)
         bounds = [(rows * index) // blocks for index in range(blocks + 1)]
-        codebooks, lengths, data, sizes, nbits, counts, nbytes = [], [], [], [], [], [], []
-        top = 0
-        for index in range(blocks):
+        counts = [bounds[index + 1] - bounds[index] for index in range(blocks)]
+        levels = self._row_levels()
+        options = self._block_options(weight, bounds, levels)
+        chosen = self._row_plan(options, float(self.block_share))
+        return self._assemble_blocks(options, chosen, levels, counts)
+
+    def _block_options(self, weight: torch.Tensor, bounds, levels) -> list:
+        """Fit every block at every level once, with the row walk's cost and error."""
+        options = []
+        for index in range(len(bounds) - 1):
             piece = weight[bounds[index]: bounds[index + 1]]
-            comp = self.sharer.compress_layer(piece)
-            codebook = np.asarray(comp["codebook"], dtype=np.float32).reshape(-1)
-            table = np.asarray(comp["code_lengths"], dtype=np.uint8).reshape(-1)
-            stream = np.asarray(comp["data"], dtype=np.uint8).reshape(-1)
-            codebooks.append(codebook)
-            lengths.append(table)
-            data.append(stream)
-            sizes.append(int(codebook.size))
-            nbits.append(int(comp["nbits"]))
-            counts.append(int(piece.shape[0]))
-            nbytes.append(int(stream.size))
-            top = max(top, int(codebook.size), int(table.size))
-        padded = np.zeros((blocks, top), dtype=np.uint8)
-        for index, table in enumerate(lengths):
-            padded[index, : table.size] = table
+            flat = piece.reshape(-1).to(torch.float64)
+            choices = []
+            for level in levels:
+                comp = StructuredWeightSharing(level).compress_layer(piece)
+                codebook = np.asarray(comp["codebook"], dtype=np.float32).reshape(-1)
+                data = np.asarray(comp["data"], dtype=np.uint8).reshape(-1)
+                lengths = np.asarray(comp["code_lengths"], dtype=np.uint8).reshape(-1)
+                indices = torch.as_tensor(comp["indices"]).reshape(-1).to(torch.int64)
+                restored = torch.from_numpy(codebook).to(torch.float64)[indices]
+                choices.append({
+                    "codebook": codebook,
+                    "data": data,
+                    "lengths": lengths,
+                    "nbits": int(comp["nbits"]),
+                    "bits": (int(data.size) * 8 + int(lengths.size) * 8
+                             + int(codebook.size) * BITS_PER_FP32),
+                    "error": float((flat - restored).pow(2).mean()),
+                })
+            options.append(choices)
+        return options
+
+    @staticmethod
+    def _assemble_blocks(options, chosen, levels, counts):
+        blocks = len(options)
+        picked = [options[index][chosen[index]] for index in range(blocks)]
+        sizes = [int(levels[chosen[index]]) for index in range(blocks)]
+        padded = np.zeros((blocks, max(sizes)), dtype=np.uint8)
+        for index, option in enumerate(picked):
+            padded[index, : option["lengths"].size] = option["lengths"]
         entry = {
             "kind": "codebook-blocks",
-            "block_codebooks": torch.from_numpy(np.concatenate(codebooks)),
+            "block_codebooks": torch.from_numpy(
+                np.concatenate([option["codebook"] for option in picked])),
             "block_lengths": torch.from_numpy(padded),
-            "block_data": torch.from_numpy(np.concatenate(data)),
+            "block_data": torch.from_numpy(
+                np.concatenate([option["data"] for option in picked])),
             "block_sizes": torch.from_numpy(np.asarray(sizes, dtype=np.int32)),
-            "block_nbits": torch.from_numpy(np.asarray(nbits, dtype=np.int32)),
-            "block_bytes": torch.from_numpy(np.asarray(nbytes, dtype=np.int32)),
+            "block_nbits": torch.from_numpy(
+                np.asarray([option["nbits"] for option in picked], dtype=np.int32)),
+            "block_bytes": torch.from_numpy(
+                np.asarray([option["data"].size for option in picked], dtype=np.int32)),
             "block_rows": torch.from_numpy(np.asarray(counts, dtype=np.int32)),
             "zeros": 0,
             "channels": blocks,
@@ -1623,6 +1658,8 @@ class ModelCompressor:
             self._record_codebook_map(artifact, artifact["layers"])
         if self.codebook_blocks:
             artifact["config"]["codebook_blocks"] = self.codebook_blocks
+        if self.block_share != 1.0:
+            artifact["config"]["block_share"] = self.block_share
 
     def _record_codebook_map(self, artifact: Dict[str, object],
                              layers: Dict[str, Dict[str, object]]) -> None:

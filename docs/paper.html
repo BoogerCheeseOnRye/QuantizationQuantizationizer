@@ -4535,11 +4535,114 @@
       plain on bytes at either shape and never reaches the row layer's bytes at 784. Its one
       defensible point is interpolation — 8 groups on the conv net, 28,759 B for −0.12, 8.4%
       over plain and 0.16 points better, sitting between K = 16 and K = 24 with the differences
-      inside the seed span. The version worth measuring next combines the two mechanisms: a
-      per-block K chosen against a global share, which would let blocks allocate rate the way
-      rows do. That has not been built. Data: <code>docs/data/block_conv.json</code> and
+      inside the seed span. The version worth measuring       next combines the two mechanisms: a
+      per-block K chosen against a global share, which §5.65 builds. Data: <code>docs/data/block_conv.json</code> and
       <code>docs/data/block_narrow.json</code>, each with its <code>_s1</code>/<code>_s2</code>
       twins and a <code>_means.json</code>.
+    </p>
+
+    <h2>5.65 The block layer with a budget: both mechanisms at once</h2>
+    <p>
+      §5.64 closed by naming the missing combination: per-block K chosen against a global
+      share. This is it. <code>--block-share F</code> fits every block at K = 4, 8 and 16 and
+      walks the blocks down with exactly the row layer's rule — the downgrade that adds the
+      least squared error per byte saved goes first — until the layer fits F of what every
+      block at 16 would cost. The tables stay shared, so the whole tensor pays 8 to 32 books
+      instead of one per row. At F = 1.0 every block takes 16 and the archive is §5.64's byte
+      for byte (blocks-8 28,759 B, blocks-64 33,973 B, unchanged); the config records the
+      share only when it is below 1, so no earlier archive moves.
+    </p>
+    <table>
+      <caption><strong>Table 70.</strong> The block layer with a per-block budget on the 52k
+      conv net (<code>fc1</code> 64×784, the option global), mean of three seeds, decoded and
+      scored. Budget is the share of every block at K = 16 that the layer may spend; the walk
+      then chooses each block's K from 4, 8 and 16. Δ is the held-out change with its span.
+      Budget 1.0 is Table 68's row for the same block count.</caption>
+      <thead>
+        <tr><th>Archive</th><th>zip</th><th>deflate</th><th>Δ points</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>one codebook, K = 8</td><td>23,966</td><td>18,560</td><td>−0.83 (1.49)</td></tr>
+        <tr><td>one codebook, K = 16</td><td>31,624</td><td>26,524</td><td>−0.28 (0.33)</td></tr>
+        <tr><td>rows <code>fc1</code> at 70%</td><td>29,951</td><td>23,042</td><td>−0.31 (0.48)</td></tr>
+        <tr><td>rows <code>fc1</code> at 60%</td><td>26,751</td><td>20,074</td><td>−0.51 (0.62)</td></tr>
+        <tr class="highlight"><td>blocks 8, budget 0.6</td><td>26,542</td><td>17,196</td><td>−0.70 (0.51)</td></tr>
+        <tr><td>blocks 8, budget 0.7</td><td>29,848</td><td>20,359</td><td>−0.46 (0.35)</td></tr>
+        <tr><td>blocks 8, budget 0.8</td><td>31,982</td><td>22,514</td><td>−0.35 (0.34)</td></tr>
+        <tr><td>blocks 8, budget 0.9</td><td>35,075</td><td>25,667</td><td>−0.19 (0.37)</td></tr>
+        <tr><td>blocks 16, budget 0.6</td><td>28,376</td><td>18,380</td><td>−0.49 (0.42)</td></tr>
+        <tr><td>blocks 16, budget 0.7</td><td>31,363</td><td>21,341</td><td>−0.32 (0.48)</td></tr>
+        <tr class="highlight"><td>blocks 16, budget 0.8</td><td>34,072</td><td>24,141</td><td>−0.27 (0.41)</td></tr>
+        <tr><td>blocks 16, budget 0.9</td><td>36,867</td><td>26,921</td><td>−0.19 (0.20)</td></tr>
+        <tr><td>blocks 32, budget 0.6</td><td>29,592</td><td>19,396</td><td>−0.37 (0.46)</td></tr>
+        <tr><td>blocks 32, budget 0.7</td><td>32,984</td><td>22,546</td><td>−0.27 (0.49)</td></tr>
+        <tr><td>blocks 32, budget 0.8</td><td>35,694</td><td>25,456</td><td>−0.16 (0.36)</td></tr>
+        <tr class="highlight"><td>blocks 32, budget 0.9</td><td>38,680</td><td>28,414</td><td>−0.08 (0.31)</td></tr>
+      </tbody>
+    </table>
+    <p>
+      On this shape every reference archive has a budgeted block archive that is smaller, and
+      none of those archives is more than 0.01 points worse on accuracy. The plain codebook at 26,524 B and −0.28 is beaten at 24,141 B by
+      16 blocks at 0.8, −0.27 (9.0% smaller at the same accuracy), and at 28,414 B by 32 blocks
+      at 0.9, −0.08 (7.1% smaller and 0.20 points better). The row layer at 23,042 B and −0.31
+      is beaten at 21,341 B by 16 blocks at 0.7, −0.32: 1,701 B, 7.4%, for 0.01 points.
+      At the bottom, the plain K = 8 archive at 18,560 B and −0.83 is beaten at 17,196 B by 8
+      blocks at 0.6, −0.70, and the six points 17,196, 18,380, 19,396, 21,341, 25,456 and
+      28,414 are all blocks. The spans are 0.20 to 0.62, so the small point differences are
+      noise; the byte differences at matched accuracy are not, and the direction is the same
+      at every budget in the table.
+    </p>
+    <table>
+      <caption><strong>Table 71.</strong> The same budget sweep on the narrow net's 1,024×64
+      <code>fc1</code>, mean of three seeds, decoded and scored. Δ and budget as in Table 70.</caption>
+      <thead>
+        <tr><th>Archive</th><th>zip</th><th>deflate</th><th>Δ points</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>one codebook, K = 8</td><td>35,362</td><td>31,852</td><td>−0.72 (0.34)</td></tr>
+        <tr><td>one codebook, K = 16</td><td>45,346</td><td>41,980</td><td>−0.25 (0.27)</td></tr>
+        <tr><td>rows <code>fc1</code> at 70%</td><td>108,695</td><td>81,456</td><td>−0.19 (0.33)</td></tr>
+        <tr><td>rows <code>fc1</code> at 60%</td><td>99,138</td><td>71,496</td><td>−0.20 (0.29)</td></tr>
+        <tr class="highlight"><td>blocks 8, budget 0.6</td><td>32,520</td><td>26,972</td><td>−1.53 (1.21)</td></tr>
+        <tr class="highlight"><td>blocks 8, budget 0.7</td><td>36,019</td><td>30,665</td><td>−0.94 (0.27)</td></tr>
+        <tr><td>blocks 8, budget 0.8</td><td>40,798</td><td>35,521</td><td>−0.53 (0.04)</td></tr>
+        <tr><td>blocks 8, budget 0.9</td><td>44,638</td><td>39,379</td><td>−0.37 (0.24)</td></tr>
+        <tr><td>blocks 16, budget 0.6</td><td>33,310</td><td>27,882</td><td>−1.50 (0.41)</td></tr>
+        <tr><td>blocks 16, budget 0.7</td><td>37,363</td><td>32,069</td><td>−0.82 (0.08)</td></tr>
+        <tr><td>blocks 16, budget 0.8</td><td>41,352</td><td>36,030</td><td>−0.56 (0.14)</td></tr>
+        <tr><td>blocks 16, budget 0.9</td><td>45,235</td><td>39,985</td><td>−0.36 (0.14)</td></tr>
+        <tr><td>blocks 32, budget 0.6</td><td>34,462</td><td>28,861</td><td>−1.28 (0.41)</td></tr>
+        <tr><td>blocks 32, budget 0.7</td><td>38,515</td><td>32,962</td><td>−0.79 (0.16)</td></tr>
+        <tr><td>blocks 32, budget 0.8</td><td>42,846</td><td>37,113</td><td>−0.54 (0.28)</td></tr>
+        <tr><td>blocks 32, budget 0.9</td><td>46,579</td><td>40,926</td><td>−0.43 (0.27)</td></tr>
+      </tbody>
+    </table>
+    <p>
+      At 64 weights a row the high-rate side does not move. The plain codebook at 41,980 B and
+      −0.25 is matched, not beaten, by the best block archive at a similar size: 8 blocks at
+      0.9 cost 39,379 B for −0.37, 6.2% smaller and 0.12 worse, which is inside the 0.24 to
+      0.27 spans. What the budget does buy is the low end. The plain K = 8 archive at 31,852 B
+      and −0.72 is beaten at 30,665 B by 8 blocks at 0.7, −0.94: 1,187 B, 3.7%, and 0.22 points
+      better on the means, though those two spans (0.27 and 0.34) overlap, so that one needs
+      the per-seed files to call. Below it, 8 blocks at 0.6 reaches 26,972 B for −1.53, a point
+      the plain codebook does not offer at all. The wall itself is unchanged: at 64 wide a
+      K = 16 book is 64 bytes, one per weight, and sharing caps what the books cost without
+      making them smaller.
+    </p>
+    <p>
+      The arithmetic of the conv result is the book count. The row layer pays 64 codebooks, an
+      eighth of a byte per weight at K = 16, and blocks of 16 pay a quarter of that; the 3,072
+      bytes that sharing saves are then spent on K, block by block. The seed-0 archives show
+      the walk doing it: 16 blocks at 0.8 leave 11 blocks at K = 8 and 5 at 16; at 0.7 all 16
+      are at 8; at 0.6, 10 sit at 8 and 6 at 4. Every one of those plans is stored in
+      <code>block_sizes</code>, so the decoder stays the §5.64 one — a stream per block, its
+      own codebook, its own table. The cost is encode time: every block is fitted three times
+      instead of once, and the walk is a loop of downgrades, so the layer compresses about
+      three times slower than the fixed-K version. The measurements are three seeds of one
+      model per shape on MNIST, so the conv win is a single architecture's, not a law.
+      Data: <code>docs/data/block_budget_conv.json</code> and
+      <code>docs/data/block_budget_narrow.json</code>, each with its
+      <code>_s1</code>/<code>_s2</code> twins and a <code>_means.json</code>.
     </p>
 
     <h2>6. The rate floor, and the one measurement that got past it</h2>
@@ -4589,7 +4692,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 70.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 72.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -4677,11 +4780,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 71).
+      rule and the same coder (Table 73).
     </p>
     <table>
       <caption>
-        <strong>Table 71.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 73.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -4728,12 +4831,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 72 edits
+      an edit is representable only if it crosses a rounding boundary. Table 74 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 72.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 74.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

@@ -120,6 +120,7 @@ jobs
   transformerrows the row layer on a transformer, both row directions (§5.62)
   narrowrows the row layer at 1,024 rows of 64 (§5.63)
   blockrows  grouped codebooks on the conv and narrow nets (§5.64)
+  blockbudget grouped codebooks with a per-block K budget (§5.65)
   entropy    measure the prefix tax against rANS (paper §5.47)          (~1 min)
   all        test, then conv at seeds 0 1 2, then entropy
   shell      open a shell with the venv active
@@ -552,6 +553,20 @@ job_blockrows() {
   done
 }
 
+job_blockbudget() {
+  need_venv
+  local seed tag model
+  for model in conv narrow; do
+    for seed in $SEEDS; do
+      if [ "$seed" = 0 ]; then tag=""; else tag="_s$seed"; fi
+      run "blockbudget-$model$seed" "$REPO" "$PYTHON" scripts/block_budget.py \
+        --model "$model" --seed "$seed" --tag "$tag" --train || return 1
+    done
+    run "blockbudget-$model-means" "$REPO" "$PYTHON" scripts/block_budget.py \
+      --model "$model" --means --output "block_budget_$model" || return 1
+  done
+}
+
 job_rows() {
   need_venv
   local seed tag
@@ -637,6 +652,7 @@ case "$JOB" in
   transformerrows) preflight; job_transformerrows ;;
   narrowrows) preflight; job_narrowrows ;;
   blockrows) preflight; job_blockrows ;;
+  blockbudget) preflight; job_blockbudget ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;
   shell)

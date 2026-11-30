@@ -285,6 +285,34 @@ def test_the_cli_takes_block_codebooks(tmp_path):
     assert bad.exit_code != 0 and "codebook_blocks" in bad.output
 
 
+def test_the_cli_budgets_the_block_layer(tmp_path):
+    """§5.65: --block-share walks each block's K down and stores the plan."""
+    model = make_model()
+    model_path = tmp_path / "model.pt"
+    torch.save({"state_dict": model.state_dict()}, model_path)
+    archive = tmp_path / "budget.thebat"
+    result = CliRunner().invoke(cli, [
+        "compress", str(model_path), "-o", str(archive), "--mode", "codebook",
+        "--codebook-size", "16", "--codebook-blocks", "8", "--block-share", "0.6",
+    ])
+    assert result.exit_code == 0, result.output
+    artifact = ModelCompressor.load(str(archive))
+    layer = artifact["layers"]["2.weight"]
+    assert artifact["config"]["codebook_blocks"] == 8
+    assert artifact["config"]["block_share"] == 0.6
+    assert layer["kind"] == "codebook-blocks"
+    assert max(layer["block_sizes"].tolist()) <= 16
+    assert len(layer["block_sizes"]) == min(8, model[2].weight.shape[0])
+    restored = ModelCompressor(mode="codebook", codebook_size=16).decompress(artifact)
+    assert restored["2.weight"].shape == model[2].weight.shape
+
+    no_blocks = CliRunner().invoke(cli, [
+        "compress", str(model_path), "-o", str(tmp_path / "nope.thebat"),
+        "--mode", "codebook", "--block-share", "0.8",
+    ])
+    assert no_blocks.exit_code != 0 and "block_share" in no_blocks.output
+
+
 def test_the_auto_row_policy_decides_from_the_tensor_alone():
     """§5.59: 'auto' takes rows on a wide, heterogeneous tensor and declines a narrow one."""
     from bat import parse_row_codebook

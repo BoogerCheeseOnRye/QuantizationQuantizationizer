@@ -116,7 +116,7 @@ def build_compressor(
     mode, threshold, codebook_size, block_size, prune_ratio, sparsity=0.95,
     scale="mean", container="deflate", code_values=False, side_dtype="fp32",
     entropy="huffman", flat=False, layer_codebook_sizes=None, row_codebook_shares=None,
-    codebook_blocks=0,
+    codebook_blocks=0, block_share=1.0,
 ) -> ModelCompressor:
     if isinstance(threshold, str) and threshold != "auto":
         try:
@@ -140,6 +140,7 @@ def build_compressor(
             layer_codebook_sizes=layer_codebook_sizes,
             row_codebook_shares=row_codebook_shares,
             codebook_blocks=codebook_blocks,
+            block_share=block_share,
         )
     except ValueError as exc:
         raise click.BadParameter(str(exc)) from exc
@@ -199,6 +200,18 @@ def compressor_options(function):
                 "Cut every encoded 2-D tensor into N contiguous blocks of rows, one codebook "
                 "and Huffman table per block, so a group of rows shares the tables the "
                 "per-row layer gives each of them (paper §5.64). 0 is off."
+            ),
+        ),
+        click.option(
+            "--block-share",
+            "block_share",
+            default=1.0,
+            show_default=True,
+            metavar="F",
+            help=(
+                "Budget for the block layer's per-block K, as a fraction of every block at "
+                "the full codebook; below 1 each block is walked down the same levels the "
+                "row layer uses (paper §5.65). Needs --codebook-blocks."
             ),
         ),
         click.option("--block-size", default=8, show_default=True, help="Output channels per prune block."),
@@ -306,6 +319,7 @@ def compress(
     layer_codebook,
     row_codebook,
     codebook_blocks,
+    block_share,
 ):
     """Compress a model into a .thebat archive."""
     reject_batch_suffix(output)
@@ -319,6 +333,7 @@ def compress(
     compressor = build_compressor(
         mode, threshold, codebook_size, block_size, prune_ratio, sparsity, scale_mode,
         container, code_values, side_dtype, entropy, flat, per_layer, per_row, codebook_blocks,
+        block_share,
     )
     click.echo(
         f"   mode={mode} threshold={threshold} codebook={codebook_size} "
@@ -415,7 +430,7 @@ def analyze(model_path, threshold, limit):
 def estimate(
     model_path, mode, threshold, codebook_size, block_size, prune_ratio, sparsity,
     scale_mode, container, code_values, side_dtype, entropy, layer_codebook, row_codebook,
-    codebook_blocks,
+    codebook_blocks, block_share,
 ):
     """Encode in memory and report the measured compression (no file written)."""
     state = load_tensors(model_path)
@@ -423,6 +438,7 @@ def estimate(
         mode, threshold, codebook_size, block_size, prune_ratio, sparsity, scale_mode,
         container, code_values, side_dtype, entropy, False,
         parse_layer_codebook(layer_codebook), parse_row_codebook(row_codebook), codebook_blocks,
+        block_share,
     )
     report = compressor.compress(state)["report"]
 
@@ -455,7 +471,7 @@ def estimate(
 def verify(
     model_path, mode, threshold, codebook_size, block_size, prune_ratio, sparsity,
     scale_mode, container, code_values, side_dtype, entropy, layer_codebook, row_codebook,
-    codebook_blocks,
+    codebook_blocks, block_share,
 ):
     """Compress, decompress and compare against the original weights."""
     state = load_tensors(model_path)
@@ -463,6 +479,7 @@ def verify(
         mode, threshold, codebook_size, block_size, prune_ratio, sparsity, scale_mode,
         container, code_values, side_dtype, entropy, False,
         parse_layer_codebook(layer_codebook), parse_row_codebook(row_codebook), codebook_blocks,
+        block_share,
     )
     artifact = compressor.compress(state)["artifact"]
     metrics = compressor.verify(artifact, state)

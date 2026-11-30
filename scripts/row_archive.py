@@ -276,6 +276,7 @@ def means(output: str) -> int:
         "rows": seeds[0]["rows"],
         "levels": seeds[0]["levels"],
         "blocks": seeds[0].get("blocks"),
+        "budgets": seeds[0].get("budgets"),
         "seeds": [payload["seed"] for payload in seeds],
         "machine": provenance(),
         "baselines": baselines,
