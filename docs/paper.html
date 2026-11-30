@@ -3231,8 +3231,11 @@
       venv and pip cache on an ext4 microSD) — and every arm landed within <strong>2.37
       points</strong> of the reference draw: codebook 16 by 0.07, the trained ternary arm by 0.82,
       the trained sparse arm by 2.37. The exception is post-training ternary at τ = 0.1, which
-      moved 5.41 points the better way, −20.75 to −15.34, and is the noisiest arm in the
-      table on both machines. Archive sizes moved by 64 bytes on four arms, 8 bytes on the full
+      moved 5.41 points the better way, −20.75 to −15.34 — less than that arm's own
+      spread across the three reference seeds, 18.07 points (−20.75, −19.90, −2.68), and
+      less than τ = 0.3's 19.49. The threshold arms are where this model is unstable on any
+      machine, so the Atom's disagreement is a draw inside the noise this section already
+      quotes rather than a different result. Archive sizes moved by 64 bytes on four arms, 8 bytes on the full
       stack and not at all on the other seven. The sparse negative reproduces where it matters:
       post-training 0.95 keeps 9.19% there against 10.99% here, both chance, and the full stack
       still buys 38.45× by deleting the model. What that means for a reader who re-runs the script

@@ -397,8 +397,11 @@ Seed 0 was re-run on an ASUS E200HA: Intel Atom x5-Z8350, two threads, torch 2.1
 pip cache on an ext4 microSD, 212 s against roughly 120 s on the reference machine. Every arm
 landed within 2.37 points of the reference draw — codebook 16 by 0.07, trained ternary by 0.82,
 trained sparse by 2.37 — except post-training ternary at τ = 0.1, which moved 5.41 points the
-better way (−20.75 to −15.34). Archive sizes moved by 64 bytes on four arms, 8 bytes on the
-full stack, and were otherwise identical.
+better way (−20.75 to −15.34), which is less than that arm's own spread across the three
+reference seeds — 18.07 points, from −20.75 to −2.68 — and less than the 19.49-point
+spread of τ = 0.3. Archive sizes moved by 64 bytes on four arms, 8 bytes on the full stack,
+and were otherwise identical. The threshold arms are the unstable ones on every machine, so
+the second CPU's disagreement sits inside seed noise the section already quotes.
 
 The sparse negative reproduces: post-training 0.95 keeps 9.19% at 16.49× and the full stack 9.21%
 at 38.45×, against 10.99% and 11.00% on the reference machine, chance on both. Training is

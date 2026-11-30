@@ -815,7 +815,27 @@ def test_the_conv_section_reports_its_cross_machine_run():
         kept = payload["baseline_accuracy"] + rows["sparse 0.95, full stack"]["delta_points"]
         assert kept < 15.0, "the sparse negative has to stay a negative on both machines"
 
+    seeds = [
+        json.loads((data / name).read_text(encoding="utf-8"))
+        for name in ("conv_task.json", "conv_task_s1.json", "conv_task_s2.json")
+    ]
+
+    def spread(arm):
+        values = [{r["setting"]: r for r in p["rows"]}[arm]["delta_points"] for p in seeds]
+        return min(values), max(values)
+
+    low, high = spread("ternary 0.1")
+    assert round(high - low, 2) == 18.07, "the paragraph quotes this span"
+    atom = alt["ternary 0.1"]["delta_points"]
+    assert low <= atom <= high, (
+        "the second CPU's move has to fit inside this arm's own seed spread, or the section's "
+        "'inside the noise' claim is wrong"
+    )
+    low3, high3 = spread("ternary 0.3")
+    assert round(high3 - low3, 2) == 19.49, "the wider threshold arm is quoted too"
+
     section = PAPER.read_text(encoding="utf-8").split("5.48 A conv net")[1].split("<h2>")[0]
+    assert "18.07" in section and "19.49" in section
     assert "Atom x5-Z8350" in section
     assert "2.37" in section and "5.41" in section, "the paragraph quotes its own moves"
     assert "9.19%" in section
