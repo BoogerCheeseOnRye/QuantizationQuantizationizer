@@ -607,6 +607,15 @@ Reproduce with `python scripts/codebook_sweep.py --seed 0/1/2`; data in
 [`docs/data/codebook_sweep.json`](docs/data/codebook_sweep.json) and
 [`docs/data/codebook_sweep_means.json`](docs/data/codebook_sweep_means.json).
 
+### The same sweep on a second machine
+
+Seed 0 re-run on the ASUS E200HA of the §5.48 cross-machine note (Atom x5-Z8350, two threads,
+torch 2.15.0+cpu). Ratios reproduce within 0.06× on every row — 9.72× against 9.74× at K = 8,
+7.29× against 7.30× at K = 16 — and the accuracy draw moves by 0.71 points at K = 4 and by 0.11
+or less from K = 8 up, inside the 0.35–0.49-point seed spreads those rows already carry. The knee
+is where it was: 95.60% at K = 4, 98.46% at K = 8, 98.59% at K = 16, against a 98.79% baseline of
+its own. Data: [`docs/data/sweep_hardware.json`](docs/data/sweep_hardware.json).
+
 Reproduce with `python scripts/layout_cost.py`; data in
 [`docs/data/layout_cost.json`](docs/data/layout_cost.json).
 

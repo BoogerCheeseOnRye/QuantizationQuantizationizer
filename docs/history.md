@@ -346,12 +346,18 @@ and keeps only the open items.
   applied by default, because both move every new archive's bytes and the recorded tables
   were measured with this header; they are the case for a version 4 with positional fields.
   `docs/data/layout_cost.json`.
-- **The payload knee** — §5.50, Table 55. One model, three seeds, five codebook sizes.
+- **The payload knee** — §5.50, Table 52. One model, three seeds, five codebook sizes.
   Accuracy is flat from K = 8 up (−0.21 and −0.04 points, both inside the seed span) and
   vertical at K = 4 (−1.91 mean, −3.90 worst seed) for 14.15× against K = 16's 7.29×. K = 8
   is the highest ratio worth quoting, K = 16 stays the default. The means reproduce §5.49's
   recorded numbers exactly, which is the cross-check that lets sections be compared.
   `docs/data/codebook_sweep{,_s1,_s2,_means}.json`.
+- **The knee on a second machine** — §5.50. Seed 0 repeated on the ASUS E200HA: ratios within
+  0.06× on every row (9.72× against 9.74× at K = 8, 7.29× against 7.30× at K = 16) and the
+  accuracy draw moving 0.71 points at K = 4, 0.11 or less from K = 8 up, inside each row's own
+  seed span. 95.60%, 98.46%, 98.59% against a 98.79% baseline of its own: same collapse, same
+  flat stretch, same order, so the knee is a property of the model and the exact digits are a
+  property of the run. `docs/data/sweep_hardware.json`.
 
 
 

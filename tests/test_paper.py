@@ -1205,3 +1205,44 @@ def test_the_conv_section_quotes_its_runs():
     assert minus(sum(trained) / len(trained)) in section
     assert "worst one" in section, "the section must carry the single-seed correction"
     assert "Table 47" in section and "Table 48" in section
+
+
+def test_the_codebook_sweep_reproduces_on_a_second_machine():
+    """§5.50: a laptop reproduces the ratios and the knee, not every digit of the draw."""
+    import json
+
+    data = PAPER.parent / "data"
+    reference = json.loads((data / "codebook_sweep.json").read_text(encoding="utf-8"))
+    other = json.loads((data / "sweep_hardware.json").read_text(encoding="utf-8"))
+    assert other["seed"] == reference["seed"] == 0
+    assert other["epochs"] == reference["epochs"]
+    assert other["parameters"] == reference["parameters"]
+    assert "Atom" in other["device"], "the data file has to name the machine"
+
+    ref = {row["codebook_size"]: row for row in reference["rows"]}
+    alt = {row["codebook_size"]: row for row in other["rows"]}
+    assert ref.keys() == alt.keys()
+    for size in ref:
+        assert abs(alt[size]["accuracy"] - other["baseline_accuracy"]
+                   - alt[size]["delta_points"]) < 0.02, "deltas are against this machine's baseline"
+        assert round(abs(ref[size]["ratio"] - alt[size]["ratio"]), 2) <= 0.06, size
+        assert round(abs(ref[size]["deflate_ratio"] - alt[size]["deflate_ratio"]), 2) <= 0.06, size
+
+    means = json.loads((data / "codebook_sweep_means.json").read_text(encoding="utf-8"))
+    spans = {row["codebook_size"]: row["delta_span"] for row in means["rows"]}
+    moves = {size: abs(ref[size]["delta_points"] - alt[size]["delta_points"]) for size in ref}
+    assert max(moves.values()) <= 0.75, moves
+    for size, move in moves.items():
+        assert move <= spans[size], (size, move, spans[size])
+    assert moves[4] > max(v for k, v in moves.items() if k != 4), "the knee is the row that moves most"
+    assert alt[4]["accuracy"] < 96.0
+    assert alt[8]["accuracy"] > alt[4]["accuracy"] + 2.0, "the cliff between K = 4 and K = 8 is the claim"
+
+    twin = (data / "sweep_hardware.js").read_text(encoding="utf-8")
+    assert twin == "window.BAT_SWEEP_HARDWARE = " + json.dumps(other) + ";\n"
+
+    section = PAPER.read_text(encoding="utf-8").split("5.50 The payload knee")[1].split("<h2>")[0]
+    assert "docs/data/sweep_hardware.json" in section
+    assert "Atom x5-Z8350" in section
+    assert "9.72" in section and "0.71" in section, "the paragraph quotes its own moves"
+    assert "98.79%" in section

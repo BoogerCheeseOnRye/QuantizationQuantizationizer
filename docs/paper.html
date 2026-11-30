@@ -3541,6 +3541,19 @@
       <code>docs/data/codebook_sweep.json</code> and its <code>_s1</code>/<code>_s2</code> twins,
       means in <code>docs/data/codebook_sweep_means.json</code>.
     </p>
+    <p>
+      <strong>The same sweep on a second machine.</strong> Seed 0 was re-run on the ASUS E200HA
+      (Intel Atom x5-Z8350, two threads) the §5.48 note uses to check that the knee is a
+      property of the model and not of this CPU. It is the model's. The ratios land within 0.06× on every row — 9.72× against 9.74×
+      at K = 8, 7.29× against 7.30× at K = 16 — and the accuracy draw moves by 0.71 points at
+      K = 4 and by 0.11 or less from K = 8 up, which is inside the 0.35-to-0.49-point seed
+      spread those rows already carry. Against its own 98.79% baseline the laptop reads
+      95.60%, 98.46%, 98.59%, 98.68%, 98.75%: the same collapse at K = 4, the same flat stretch
+      above K = 8, the same order. What changes across machines is the accuracy a run happens
+      to draw, not the shape of the curve, so the knee is quoted as a three-seed mean and read
+      as approximate rather than as a digit to reproduce. Data:
+      <code>docs/data/sweep_hardware.json</code>.
+    </p>
     <figure>
       <div class="chart" id="figure-frontier" style="background:#fff; border:1px solid var(--line); border-radius:10px; padding:0.5rem;"></div>
       <figcaption>
