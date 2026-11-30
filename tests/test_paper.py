@@ -2248,3 +2248,30 @@ def test_the_lossless_mode_is_measured_and_exact():
     section = section.split("<h2>")[0]
     for text in ("Table 82", "1.193", "1.151", "7.85", "8.08", "0.0", "6.6"):
         assert text in section, text
+
+
+def test_the_lossless_floor_is_measured_and_below_the_shipped_size():
+    """The ceiling the paper quotes has to be the bound the bytes actually carry."""
+    payload = json.loads((PAPER.parent / "data" / "lossless_floor.json").read_text(encoding="utf-8"))
+    rows = payload["models"]
+    assert len(rows) == 5
+    assert any("transformer" in row["name"] for row in rows)
+    for row in rows:
+        bound = sum(row["plane_bits"])
+        assert abs(row["entropy_bits_per_weight"] - bound) < 0.002
+        assert abs(row["ideal_ratio"] - 32 / bound) < 0.002
+        # The shipped archive is exact, so it cannot be below the entropy bound.
+        assert row["shipped_bits_per_weight"] > bound
+        assert row["xz_bits_per_weight"] <= row["shipped_bits_per_weight"]
+        assert 0.0 < row["gap_percent"] < 10.0
+        # The mantissa bytes are where a lossless coder has nothing to find.
+        assert min(row["plane_bits"][:3]) > 7.5
+        assert row["plane_bits"][3] < 3.0
+    assert 26.0 < min(row["entropy_bits_per_weight"] for row in rows) < 27.0
+    assert 1.19 < min(row["ideal_ratio"] for row in rows)
+    assert max(row["ideal_ratio"] for row in rows) < 1.24
+
+    section = PAPER.read_text(encoding="utf-8").split("5.74 The lossless floor")[1]
+    section = section.split("<h2>")[0]
+    for text in ("Table 83", "26.11", "1.225", "1.145", "5.07%", "1.23×"):
+        assert text in section, text

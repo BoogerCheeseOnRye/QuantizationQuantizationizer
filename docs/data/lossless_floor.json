@@ -1,0 +1,111 @@
+{
+  "task": "the order-0 entropy floor of a lossless archive",
+  "note": "plane_bits are the four byte-plane entropies in bits per weight (plane 0 is the low mantissa byte, plane 3 carries sign and exponent); ideal_ratio is 32 bits over their sum, the best a memoryless coder could do on these bytes",
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) E-2388G CPU @ 3.20GHz",
+    "threads": 2,
+    "torch": "2.15.0+cpu"
+  },
+  "models": [
+    {
+      "name": "deep MLP",
+      "parameters": 526080,
+      "tensors": 8,
+      "fp32_bytes": 2104320,
+      "plane_bits": [
+        7.668,
+        7.99,
+        7.844,
+        2.611
+      ],
+      "mantissa_bits": 7.834,
+      "entropy_bits_per_weight": 26.113,
+      "shipped_bits_per_weight": 26.829,
+      "xz_bits_per_weight": 26.699,
+      "ideal_ratio": 1.225,
+      "shipped_ratio": 1.193,
+      "xz_ratio": 1.199,
+      "gap_percent": 2.67
+    },
+    {
+      "name": "MNIST MLP, 96 wide",
+      "parameters": 76330,
+      "tensors": 4,
+      "fp32_bytes": 305320,
+      "plane_bits": [
+        7.992,
+        7.992,
+        7.96,
+        2.684
+      ],
+      "mantissa_bits": 7.981,
+      "entropy_bits_per_weight": 26.628,
+      "shipped_bits_per_weight": 27.126,
+      "xz_bits_per_weight": 26.703,
+      "ideal_ratio": 1.202,
+      "shipped_ratio": 1.18,
+      "xz_ratio": 1.198,
+      "gap_percent": 1.84
+    },
+    {
+      "name": "MNIST MLP, 1024 wide",
+      "parameters": 814090,
+      "tensors": 4,
+      "fp32_bytes": 3256360,
+      "plane_bits": [
+        7.999,
+        7.999,
+        7.97,
+        2.695
+      ],
+      "mantissa_bits": 7.989,
+      "entropy_bits_per_weight": 26.664,
+      "shipped_bits_per_weight": 27.049,
+      "xz_bits_per_weight": 26.825,
+      "ideal_ratio": 1.2,
+      "shipped_ratio": 1.183,
+      "xz_ratio": 1.193,
+      "gap_percent": 1.43
+    },
+    {
+      "name": "MNIST CNN",
+      "parameters": 52138,
+      "tensors": 8,
+      "fp32_bytes": 208552,
+      "plane_bits": [
+        7.962,
+        7.98,
+        7.944,
+        2.764
+      ],
+      "mantissa_bits": 7.962,
+      "entropy_bits_per_weight": 26.649,
+      "shipped_bits_per_weight": 27.794,
+      "xz_bits_per_weight": 27.265,
+      "ideal_ratio": 1.201,
+      "shipped_ratio": 1.151,
+      "xz_ratio": 1.174,
+      "gap_percent": 4.12
+    },
+    {
+      "name": "transformer, 242k",
+      "parameters": 242496,
+      "tensors": 29,
+      "fp32_bytes": 969984,
+      "plane_bits": [
+        7.978,
+        7.979,
+        7.941,
+        2.633
+      ],
+      "mantissa_bits": 7.966,
+      "entropy_bits_per_weight": 26.531,
+      "shipped_bits_per_weight": 27.948,
+      "xz_bits_per_weight": 27.359,
+      "ideal_ratio": 1.206,
+      "shipped_ratio": 1.145,
+      "xz_ratio": 1.17,
+      "gap_percent": 5.07
+    }
+  ]
+}

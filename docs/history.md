@@ -558,3 +558,12 @@ and keeps only the open items.
   0.46–1.58%, so the back end is exhausted. Exactness costs 6.6–6.8× beside codebook K = 16's
   7.85–8.08× at 3.96–4.08 bits per weight; pruning, fp16 side channels and every codebook option
   raise in this mode rather than quietly breaking the promise. Data: `docs/data/lossless.json`.
+
+- **The lossless floor** — §5.74, Table 83. §5.73's ratio is not a coder artifact: the four
+  byte planes of a trained float32 model carry 26.11–26.66 bits per weight of order-0 entropy
+  (the three mantissa bytes sit at 7.83–7.99 of 8; only the sign/exponent byte has structure,
+  2.61–2.76 bits), so an ideal memoryless coder tops out at **1.200–1.225×** against the shipped
+  container's 1.145–1.193× — a 1.4–5.1% gap, part of which LZMA already takes. A char
+  transformer (242k, 29 tensors) lands at 1.145× shipped and 1.170× through xz, so the ceiling is
+  architectural, not MLP-specific: past ~1.23× only storing fewer bits per weight helps, and
+  every such technique in this paper costs fidelity. Data: `docs/data/lossless_floor.json`.

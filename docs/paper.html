@@ -5164,6 +5164,67 @@
       <code>docs/data/lossless.json</code>.
     </p>
 
+    <h2>5.74 The lossless floor is 26 bits per weight</h2>
+    <p>
+      §5.73 left two questions open: whether 1.15–1.19× is a property of those four models, and
+      whether a better back end would move it. This section answers both from the bytes
+      themselves. For every tensor it measures the order-0 entropy of each of its four byte
+      planes — the sign/exponent byte alone, then the three mantissa bytes — sums them into
+      bits per weight, and puts that bound beside the shipped archive and beside LZMA over the
+      same planes. A memoryless coder cannot beat the bound, so how close the shipped container
+      comes says how much there is left to win. A char transformer (242k parameters, 29 tensors,
+      attention and embeddings) joins the four models, which also fills the architectural gap
+      §5.73 named.
+    </p>
+    <table>
+      <caption><strong>Table 83.</strong> The order-0 entropy floor of a lossless archive, one
+      seed. <em>sign/exp</em> and <em>mantissa</em> are the byte planes' entropies in bits per
+      weight (mantissa is the mean of the three low bytes). <em>H0</em> is their sum and
+      <em>ideal</em> is 32 bits over H0, the best a memoryless coder could reach. <em>shipped</em>
+      and <em>ratio</em> are §5.73's archive, LZMA is the same planes through xz, and <em>gap</em>
+      is how far the shipped size sits above the bound.</caption>
+      <thead>
+        <tr><th>model</th><th>params</th><th>sign/exp</th><th>mantissa</th><th>H0</th>
+        <th>ideal</th><th>shipped</th><th>ratio</th><th>LZMA</th><th>gap</th></tr>
+      </thead>
+      <tbody>
+        <tr class="highlight"><td>deep MLP</td><td>526,080</td><td>2.61</td><td>7.83</td><td>26.11</td><td>1.225×</td><td>26.83</td><td>1.193×</td><td>1.199×</td><td>2.67%</td></tr>
+        <tr><td>MNIST MLP, 96 wide</td><td>76,330</td><td>2.68</td><td>7.98</td><td>26.63</td><td>1.202×</td><td>27.13</td><td>1.180×</td><td>1.198×</td><td>1.84%</td></tr>
+        <tr><td>MNIST MLP, 1024 wide</td><td>814,090</td><td>2.70</td><td>7.99</td><td>26.66</td><td>1.200×</td><td>27.05</td><td>1.183×</td><td>1.193×</td><td>1.43%</td></tr>
+        <tr><td>MNIST CNN</td><td>52,138</td><td>2.76</td><td>7.96</td><td>26.65</td><td>1.201×</td><td>27.79</td><td>1.151×</td><td>1.174×</td><td>4.12%</td></tr>
+        <tr><td>transformer, 242k</td><td>242,496</td><td>2.63</td><td>7.97</td><td>26.53</td><td>1.206×</td><td>27.95</td><td>1.145×</td><td>1.170×</td><td>5.07%</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The bound barely moves between models: 26.11–26.66 bits per weight, or 1.200–1.225×, from
+      a 52k-parameter CNN to an 814k MLP to a transformer. The reason is in the plane split. The
+      three mantissa bytes sit at 7.83–7.99 bits out of 8, so nearly all of a trained weight's
+      23 mantissa bits are already uniform, and only the byte carrying the sign and the exponent
+      has structure, at 2.61–2.76 bits. That is the whole redundancy of a dense float32
+      checkpoint: about six bits per weight, in the exponent.
+    </p>
+    <p>
+      The shipped container reaches 1.145–1.193×, 1.4–5.1% above the bound. The gap is smallest
+      on the largest MLP and largest where the archive is small or many-tensored — the
+      transformer's 29 layers pay the per-layer JSON header, and LZMA recovers 1.9–2.1% of the
+      shipped size on exactly those two models. So an ideal coder converts at most 1.15–1.19×
+      into 1.20–1.23×: the remaining 1.4–5.1% is the entire prize for replacing deflate with an
+      arithmetic coder, and LZMA already takes part of it. What that means for the question this
+      part of the paper started from is blunt — no lossless coder, arithmetic, context-modelled
+      or learned, moves this ratio far, because the bytes it would code are almost uniform
+      already. The only route past ~1.23× is storing fewer bits per weight, and every technique
+      that does so (ternary, codebook, sparse, fp16 side channels) appears in §5 with its
+      fidelity cost measured beside it. <strong>1.23× is where exactness stops.</strong>
+    </p>
+    <p>
+      The caveats. H0 is a memoryless bound: a context model could in principle beat it if
+      neighbouring mantissa bytes were dependent, and the fact that deflate's LZ77 and LZMA both
+      land within 0.3–3.1% of the bound is evidence that they are not, not proof. Five models,
+      one seed, dense float32 checkpoints — a sparse or half-precision checkpoint is a different
+      byte stream. And the plane order fixes little-endian. Data:
+      <code>docs/data/lossless_floor.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -5211,7 +5272,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 83.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 84.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -5299,11 +5360,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 84).
+      rule and the same coder (Table 85).
     </p>
     <table>
       <caption>
-        <strong>Table 84.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 85.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -5350,12 +5411,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 85 edits
+      an edit is representable only if it crosses a rounding boundary. Table 86 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 85.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 86.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the
