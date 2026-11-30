@@ -254,3 +254,27 @@ def test_the_cli_takes_row_codebooks(tmp_path):
     assert torch.equal(restored["2.weight"], ModelCompressor(
         mode="codebook", codebook_size=8, row_codebook_shares={"2.weight": 0.8},
     ).decompress(artifact)["2.weight"])
+
+
+def test_the_auto_row_policy_decides_from_the_tensor_alone():
+    """§5.59: 'auto' takes rows on a wide, heterogeneous tensor and declines a narrow one."""
+    from bat import parse_row_codebook
+
+    assert parse_row_codebook(("fc.weight=auto",)) == {"fc.weight": "auto"}
+    with pytest.raises(click.BadParameter):
+        parse_row_codebook(("fc.weight=half",))
+
+    torch.manual_seed(0)
+    scales = torch.arange(1, 33, dtype=torch.float32).reshape(-1, 1)
+    state = {"w.weight": torch.randn(32, 784) * scales * 0.02,
+             "v.weight": torch.randn(32, 96)}
+    compressor = ModelCompressor(mode="codebook", codebook_size=16,
+                                 row_codebook_shares={"w.weight": "auto", "v.weight": "auto"})
+    artifact = compressor.compress(state)["artifact"]
+    assert artifact["layers"]["w.weight"]["kind"] == "codebook-rows"
+    assert artifact["layers"]["v.weight"]["kind"] == "codebook", "a 96-weight row does not pay"
+    assert artifact["config"]["row_codebook_shares"] == {"w.weight": "auto"}, (
+        "a declined tensor is not recorded, so asking costs nothing")
+    restored = compressor.decompress(artifact)
+    assert set(restored) == set(state)
+    assert restored["w.weight"].shape == state["w.weight"].shape

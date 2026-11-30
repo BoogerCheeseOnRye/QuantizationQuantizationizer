@@ -76,10 +76,14 @@ def parse_row_codebook(pairs) -> dict:
         name, _, raw = str(pair).rpartition("=")
         if not name or not raw:
             raise click.BadParameter(f"--row-codebook takes LAYER=SHARE, got {pair!r}")
+        if raw.lower() == "auto":
+            shares[name] = "auto"
+            continue
         try:
             shares[name] = float(raw)
         except ValueError as exc:
-            raise click.BadParameter(f"--row-codebook {pair!r}: SHARE must be a number") from exc
+            raise click.BadParameter(
+                f"--row-codebook {pair!r}: SHARE must be a number or 'auto'") from exc
     return shares
 
 

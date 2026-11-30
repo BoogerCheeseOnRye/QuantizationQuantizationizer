@@ -89,6 +89,8 @@ def main() -> int:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--tag", default="", help="cache suffix, e.g. _s1")
     parser.add_argument("--reuse", action="store_true", help="load the cached weights")
+    parser.add_argument("--auto-only", action="store_true",
+                        help="measure the 'auto' policy instead of the budget sweep")
     parser.add_argument("--means", action="store_true", help="average the three seed files")
     parser.add_argument("--output", default="row_archive", help="data file prefix")
     args = parser.parse_args()
@@ -121,11 +123,12 @@ def main() -> int:
         rows.append(measure(state, build, x_test, y_test, compressor,
                             f"one codebook, K = {level}", targets[0]))
     for target in targets:
-        for share in SHARES:
+        plans = ("auto",) if args.auto_only else SHARES
+        for share in plans:
             compressor = ModelCompressor(mode="codebook", codebook_size=16,
                                          row_codebook_shares={target: share})
-            rows.append(measure(state, build, x_test, y_test, compressor,
-                                f"rows {target} at {share:.0%}", target))
+            label = f"rows {target} auto" if share == "auto" else f"rows {target} at {share:.0%}"
+            rows.append(measure(state, build, x_test, y_test, compressor, label, target))
     for row in rows:
         row["delta_points"] = round(row["accuracy"] - baseline * 100, 2)
         print(f"  {row['label']:<26} {row['zip_bytes']:>7,} B zip {row['deflate_bytes']:>7,} B "
@@ -136,7 +139,7 @@ def main() -> int:
         "model": args.model,
         "seed": args.seed,
         "targets": list(targets),
-        "shares": list(SHARES),
+        "shares": ["auto"] if args.auto_only else list(SHARES),
         "levels": list(LEVELS),
         "machine": provenance(),
         "parameters": int(parameters),

@@ -420,6 +420,13 @@ and keeps only the open items.
   the same way — 2.6% at 432 weights a row for 0.29 points, 3.6% at 288 for 0.01, and at 144
   the row layer is 614 B bigger than `--codebook-size 16` and 0.06 points worse. §5.57's 13.1%
   is a wide-row result, not a property of the layer. `docs/data/row_small*`.
+- **Letting the archive choose** — §5.59, Table 61. `--row-codebook LAYER=auto` decides per
+  tensor from the tensor alone: fit the single codebook, give the row walk its payload, keep
+  rows only at lower reconstruction error. On the 52k net it takes fc1 (26,036 B of deflate
+  against 26,524 B, 488 B or 1.8%, 0.01 points) on two of three seeds and declines the third;
+  on the 23k net it declines all three tensors on all three seeds and the archives are
+  byte-identical to the plain ones. A decline records nothing, so asking for the policy costs
+  nothing. `docs/data/row_auto*`.
 
 
 

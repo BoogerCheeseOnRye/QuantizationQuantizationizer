@@ -4094,6 +4094,53 @@
       <code>docs/data/row_small_means.json</code>.
     </p>
 
+    <h2>5.59 Letting the archive choose</h2>
+    <p>
+      §5.57 and §5.58 leave the reader with a decision they should not have to make: the row
+      layer pays 13.1% on a 784-weight row and costs 3.6 bits per weight on a 144-weight one.
+      So the option takes <code>auto</code> as its budget:
+      <code>--row-codebook fc1.weight=auto</code>. The policy uses nothing outside the tensor.
+      It fits the single codebook the archive would have written, gives the row walk exactly
+      that layer's payload minus the per-row bookkeeping, and keeps the rows only if their
+      summed reconstruction error is lower. The kind is stored in the layer, so a decoder never
+      re-runs the comparison; when the policy declines, the header records nothing, so asking
+      for it is never more expensive than not asking.
+    </p>
+    <table>
+      <caption><strong>Table 61.</strong> The <code>auto</code> policy on both nets, mean of
+      three seeds, every archive measured and decoded and its container round-tripped. The row
+      counts are the first seed's; on the 23k net all three seeds decline every tensor, and on
+      the 52k net the third seed declines the one tensor the other two accept.</caption>
+      <thead>
+        <tr><th>Archive</th><th>zip</th><th>deflate</th><th>Δ points</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>52k net, one codebook, K = 16</td><td>31,624</td><td>26,524</td><td>−0.28 (0.33)</td></tr>
+        <tr><td><strong>52k net, fc1 at auto</strong></td><td><strong>32,344</strong></td><td><strong>26,036</strong></td><td><strong>−0.27 (0.31)</strong></td></tr>
+        <tr><td>23k net, one codebook, K = 16</td><td>17,715</td><td>12,624</td><td>−0.04 (0.49)</td></tr>
+        <tr><td><strong>23k net, fc / conv3 / conv2 at auto</strong></td><td><strong>17,715</strong></td><td><strong>12,624</strong></td><td><strong>−0.04 (0.49)</strong></td></tr>
+      </tbody>
+    </table>
+    <p>
+      On the 52k net the policy takes the rows: 26,036 B of deflate against
+      <code>--codebook-size 16</code>'s 26,524 B, 488 B or 1.8% smaller, for 0.01 points better
+      on the mean — less than the 703 B a hand-picked 80% budget finds, and found without a
+      measurement to tune against. On the 23k net it declines all three tensors on all three
+      seeds and the archives are byte-identical to the plain ones: 12,624 B, −0.04, the same
+      span. Making the option safe where the row does not pay costs nothing.
+    </p>
+    <p>
+      The policy is a guard, not an oracle, and the evidence says where it is thin: on the 52k
+      net it accepts on two of the three draws and declines on the third, where the row plan's
+      error no longer beats the single codebook's at equal payload. It compares squared error at
+      matched payload, which is a proxy §5.58 already showed can be inside the seed noise, and
+      it decides per tensor, not per model. What it does guarantee is the two things a user
+      needs from an unmeasured model: the archive it declines is exactly the one the option
+      would have written, and the archive it accepts is no larger. Data:
+      <code>docs/data/row_auto.json</code> and <code>docs/data/row_auto_small.json</code> with
+      their seeds, means in the matching <code>_means.json</code> files.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -4141,7 +4188,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 61.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 62.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -4229,11 +4276,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 62).
+      rule and the same coder (Table 63).
     </p>
     <table>
       <caption>
-        <strong>Table 62.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 63.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -4280,12 +4327,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 63 edits
+      an edit is representable only if it crosses a rounding boundary. Table 64 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 63.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 64.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

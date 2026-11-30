@@ -746,6 +746,23 @@ Reproduce with `python scripts/row_archive.py --model conv-dominant
 [`docs/data/row_small.json`](docs/data/row_small.json) and its seeds, means in
 [`docs/data/row_small_means.json`](docs/data/row_small_means.json).
 
+### Letting the archive choose (§5.59)
+
+`--row-codebook LAYER=auto` fits the single codebook the archive would have written, gives the
+row walk exactly its payload minus the per-row bookkeeping, and keeps the rows only if their
+summed reconstruction error is lower — no data outside the tensor, and nothing recorded when it
+declines. On the 52k net it takes fc1: 26,036 B of deflate against 26,524 B, 488 B or 1.8%
+smaller for 0.01 points, accepting on two of three seeds and declining on the third. On the 23k
+net it declines fc, conv3 and conv2 on all three seeds and the archives are byte-identical to
+the plain 12,624 B. So the option is safe on an unmeasured model: a decline costs nothing, an
+accept is never larger.
+
+Reproduce with `python scripts/row_archive.py --auto-only --seed 0/1/2 --reuse` (add
+`--model conv-dominant --targets fc.weight,conv3.weight,conv2.weight --output row_auto_small`
+for the 23k net), then `--means`; data in
+[`docs/data/row_auto_means.json`](docs/data/row_auto_means.json) and
+[`docs/data/row_auto_small_means.json`](docs/data/row_auto_small_means.json).
+
 Reproduce with `python scripts/layout_cost.py`; data in
 [`docs/data/layout_cost.json`](docs/data/layout_cost.json).
 

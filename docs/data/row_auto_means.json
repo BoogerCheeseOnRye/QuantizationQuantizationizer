@@ -1,0 +1,71 @@
+{
+  "task": "the row-grained codebook layer as an archive, means of three seeds",
+  "model": "conv",
+  "targets": [
+    "fc1.weight"
+  ],
+  "shares": [
+    "auto"
+  ],
+  "levels": [
+    8,
+    16
+  ],
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) E-2388G CPU @ 3.20GHz",
+    "threads": 2,
+    "torch": "2.15.0+cpu"
+  },
+  "baselines": [
+    98.12,
+    97.8,
+    97.85
+  ],
+  "archives": [
+    {
+      "label": "one codebook, K = 8",
+      "target": "fc1.weight",
+      "kind": "codebook",
+      "rows_at": null,
+      "zip_bytes": 23966,
+      "deflate_bytes": 18560,
+      "layer_payload_bytes": 16991.3,
+      "delta_points": -0.83,
+      "delta_span": 1.49,
+      "container_round_trip": true
+    },
+    {
+      "label": "one codebook, K = 16",
+      "target": "fc1.weight",
+      "kind": "codebook",
+      "rows_at": null,
+      "zip_bytes": 31624,
+      "deflate_bytes": 26524,
+      "layer_payload_bytes": 24427.0,
+      "delta_points": -0.28,
+      "delta_span": 0.33,
+      "container_round_trip": true
+    },
+    {
+      "label": "rows fc1.weight auto",
+      "target": "fc1.weight",
+      "kind": "codebook-rows",
+      "rows_at": {
+        "4": 22,
+        "8": 4,
+        "16": 38
+      },
+      "zip_bytes": 32344,
+      "deflate_bytes": 26036,
+      "layer_payload_bytes": 24566.0,
+      "delta_points": -0.27,
+      "delta_span": 0.31,
+      "container_round_trip": true
+    }
+  ]
+}

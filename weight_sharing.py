@@ -52,9 +52,11 @@ def _check_layer_codebook_sizes(sizes: Dict[str, int]) -> None:
             )
 
 
-def _check_row_codebook_shares(shares: Dict[str, float]) -> None:
-    """Reject a row budget that is not a fraction of the all-rows-at-K cost."""
+def _check_row_codebook_shares(shares: Dict[str, object]) -> None:
+    """Reject a row budget that is not a fraction of the all-rows-at-K cost, or 'auto'."""
     for name, share in shares.items():
+        if share == "auto":
+            continue
         if not 0.0 < float(share) <= 1.0:
             raise ValueError(
                 f"row_codebook_shares[{name!r}] must be in (0, 1], got {share}"
@@ -975,7 +977,8 @@ class ModelCompressor:
         }
         _check_layer_codebook_sizes(self.layer_codebook_sizes)
         self.row_codebook_shares = {
-            str(name): float(share) for name, share in (row_codebook_shares or {}).items()
+            str(name): ("auto" if str(share) == "auto" else float(share))
+            for name, share in (row_codebook_shares or {}).items()
         }
         _check_row_codebook_shares(self.row_codebook_shares)
         if self.row_codebook_shares and mode != "codebook":
@@ -1082,10 +1085,11 @@ class ModelCompressor:
         else:
             share = self.row_codebook_shares.get(name)
             if share is not None:
-                entry, row_bits = self._encode_rows(weight, share)
-                base.update(entry)
-                base["payload_bits"] = int(row_bits)
-                return base
+                entry, row_bits = self._encode_row_arm(weight, share)
+                if entry is not None:
+                    base.update(entry)
+                    base["payload_bits"] = int(row_bits)
+                    return base
             sharer = self.sharer
             size = self.layer_codebook_sizes.get(name)
             if size is not None and size != self.codebook_size:
@@ -1125,18 +1129,10 @@ class ModelCompressor:
         levels = {max(MIN_CODEBOOK_SIZE, k // 4), max(MIN_CODEBOOK_SIZE, k // 2), k}
         return tuple(sorted(level for level in levels if level <= MAX_CODEBOOK_SIZE))
 
-    def _encode_rows(self, weight: torch.Tensor, share: float):
-        """One codebook per row, each row's K chosen by a budget walk.
-
-        ``share`` is a fraction of what every row at the full K would cost. Each row is
-        fitted at every level in :meth:`_row_levels`; a row is then downgraded one level at a
-        time, cheapest squared error added per byte saved first, until the layer fits the
-        budget. The chosen size of every row is stored, so decoding never re-runs the policy.
-        """
-        rows = int(weight.shape[0])
-        levels = self._row_levels()
+    def _row_options(self, weight: torch.Tensor, levels) -> list:
+        """Fit every row at every level once; the walk and the auto policy share the fits."""
         options = []
-        for index in range(rows):
+        for index in range(int(weight.shape[0])):
             row = weight[index: index + 1]
             flat = row.reshape(-1).to(torch.float64)
             choices = []
@@ -1157,8 +1153,59 @@ class ModelCompressor:
                     "error": float((flat - restored).pow(2).mean()),
                 })
             options.append(choices)
-        chosen = self._row_plan(options, share)
+        return options
 
+    def _encode_row_arm(self, weight: torch.Tensor, share):
+        """The layer the row arm writes, or ``(None, 0)`` when 'auto' declines it."""
+        if share == "auto":
+            return self._row_auto(weight)
+        return self._encode_rows(weight, share)
+
+    def _encode_rows(self, weight: torch.Tensor, share: float):
+        """One codebook per row, each row's K chosen by a budget walk.
+
+        ``share`` is a fraction of what every row at the full K would cost. Each row is
+        fitted at every level in :meth:`_row_levels`; a row is then downgraded one level at a
+        time, cheapest squared error added per byte saved first, until the layer fits the
+        budget. The chosen size of every row is stored, so decoding never re-runs the policy.
+        """
+        levels = self._row_levels()
+        options = self._row_options(weight, levels)
+        chosen = self._row_plan(options, float(share))
+        return self._assemble_rows(options, chosen, levels)
+
+    def _row_auto(self, weight: torch.Tensor):
+        """Rows only where they fit one codebook's payload and reconstruct better.
+
+        The decision uses no data outside the tensor: fit the single codebook this archive
+        would have written, give the row walk exactly its payload, and keep the rows only if
+        the reconstruction error is lower. A tensor of short rows pays one codebook per row
+        and loses this test; a wide one wins it. The kind is stored in the layer, so a
+        decoder never re-runs the comparison.
+        """
+        levels = self._row_levels()
+        comp = StructuredWeightSharing(self.codebook_size).compress_layer(weight)
+        codebook = np.asarray(comp["codebook"], dtype=np.float32).reshape(-1)
+        single_bits = (int(np.asarray(comp["data"]).size) * 8
+                       + int(np.asarray(comp["code_lengths"]).size) * 8
+                       + int(codebook.size) * BITS_PER_FP32)
+        indices = torch.as_tensor(comp["indices"]).reshape(-1).to(torch.int64)
+        single_error = float((weight.reshape(-1).to(torch.float64)
+                              - torch.from_numpy(codebook).to(torch.float64)[indices]
+                              ).pow(2).mean())
+        options = self._row_options(weight, levels)
+        rows = len(options)
+        top = sum(row[-1]["bits"] for row in options)
+        budget = max(int(single_bits) - rows * (8 + 32 + 32), 1)
+        chosen = self._row_plan(options, min(1.0, budget / max(top, 1)))
+        row_error = sum(row[index]["error"] for row, index in zip(options, chosen)) / rows
+        if row_error >= single_error:
+            return None, 0
+        return self._assemble_rows(options, chosen, levels)
+
+    @staticmethod
+    def _assemble_rows(options, chosen, levels):
+        rows = len(options)
         picked = [options[index][chosen[index]] for index in range(rows)]
         sizes = [int(levels[chosen[index]]) for index in range(rows)]
         lengths = np.zeros((rows, max(sizes)), dtype=np.uint8)
@@ -1431,7 +1478,12 @@ class ModelCompressor:
                 "row_codebook_shares names tensors stored raw (below the encoding "
                 f"floor): {raw}"
             )
-        artifact["config"]["row_codebook_shares"] = dict(self.row_codebook_shares)
+        effective = {name: share for name, share in self.row_codebook_shares.items()
+                     if layers[name].get("kind") == "codebook-rows"}
+        # 'auto' may decline every tensor: record nothing then, so asking for the policy is
+        # never more expensive than not asking for it.
+        if effective:
+            artifact["config"]["row_codebook_shares"] = effective
 
     @staticmethod
     def _least_squares_scale(

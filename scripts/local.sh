@@ -114,6 +114,7 @@ jobs
   rows       per-row codebooks inside fc1 of that net (§5.56)
   rowarchive the row layer measured as real archives (§5.57)
   rowsmall   the same sweep where rows are 432, 288 and 144 weights (§5.58)
+  rowauto    the 'auto' policy on both nets (§5.59)
   entropy    measure the prefix tax against rANS (paper §5.47)          (~1 min)
   all        test, then conv at seeds 0 1 2, then entropy
   shell      open a shell with the venv active
@@ -453,6 +454,22 @@ job_rowsmall() {
   run rowsmall-means "$REPO" "$PYTHON" scripts/row_archive.py --means --output row_small
 }
 
+job_rowauto() {
+  need_venv
+  local seed tag
+  for seed in $SEEDS; do
+    if [ "$seed" = 0 ]; then tag=""; else tag="_s$seed"; fi
+    run "rowauto-big$seed" "$REPO" "$PYTHON" scripts/row_archive.py --auto-only \
+      --output row_auto --seed "$seed" --tag "$tag" --reuse || return 1
+    run "rowauto-small$seed" "$REPO" "$PYTHON" scripts/row_archive.py --model conv-dominant \
+      --targets fc.weight,conv3.weight,conv2.weight --auto-only --output row_auto_small \
+      --seed "$seed" --tag "$tag" --reuse || return 1
+  done
+  run rowauto-big-means "$REPO" "$PYTHON" scripts/row_archive.py --means --output row_auto
+  run rowauto-small-means "$REPO" "$PYTHON" scripts/row_archive.py --means \
+    --output row_auto_small
+}
+
 job_rows() {
   need_venv
   local seed tag
@@ -532,6 +549,7 @@ case "$JOB" in
   rows) preflight; job_rows ;;
   rowarchive) preflight; job_rowarchive ;;
   rowsmall) preflight; job_rowsmall ;;
+  rowauto) preflight; job_rowauto ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;
   shell)

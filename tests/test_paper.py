@@ -1638,3 +1638,44 @@ def test_the_row_layer_is_priced_by_row_width():
     assert "Table 60" in section
     for text in ("13.1%", "2.6%", "3.6%", "614 B", "0.65 bits", "3.56"):
         assert text in section, text
+
+
+def test_the_auto_policy_declines_without_a_cost():
+    """§5.59: auto takes the rows on the wide matrix and costs 0 B where it declines."""
+    import json
+
+    data = PAPER.parent / "data"
+    big = json.loads((data / "row_auto_means.json").read_text(encoding="utf-8"))
+    small = json.loads((data / "row_auto_small_means.json").read_text(encoding="utf-8"))
+    big_seeds = [json.loads((data / f"row_auto{tag}.json").read_text(encoding="utf-8"))
+                 for tag in ("", "_s1", "_s2")]
+    small_seeds = [json.loads((data / f"row_auto_small{tag}.json").read_text(encoding="utf-8"))
+                   for tag in ("", "_s1", "_s2")]
+    assert big["shares"] == small["shares"] == ["auto"]
+    assert big_seeds[0]["seed"] == small_seeds[0]["seed"] == 0
+    assert all(row["container_round_trip"] for row in big["archives"] + small["archives"])
+
+    big_plain = next(row for row in big["archives"] if row["label"] == "one codebook, K = 16")
+    big_auto = next(row for row in big["archives"] if row["label"] == "rows fc1.weight auto")
+    assert big_auto["kind"] == "codebook-rows"
+    assert big_plain["deflate_bytes"] - big_auto["deflate_bytes"] == 488
+    assert big_auto["delta_points"] >= big_plain["delta_points"] - 0.01
+
+    # The guard: never larger than the archive it would have written, on any seed.
+    for payload in big_seeds + small_seeds:
+        plain = payload["archives"][1]
+        for row in payload["archives"][2:]:
+            assert row["deflate_bytes"] <= plain["deflate_bytes"], (payload["model"], row["label"])
+
+    # Where the row does not pay the policy declines, and the archive is the plain one.
+    assert small["archives"][1]["kind"] == "codebook"
+    for row in small["archives"][2:]:
+        assert row["kind"] == "codebook"
+        assert row["deflate_bytes"] == small["archives"][1]["deflate_bytes"] == 12_624
+        assert row["delta_points"] == small["archives"][1]["delta_points"]
+
+    section = PAPER.read_text(encoding="utf-8").split("5.59 Letting the archive choose")[1]
+    section = section.split("<h2>")[0]
+    assert "Table 61" in section
+    for text in ("488 B", "1.8%", "two of the three", "byte-identical"):
+        assert text in section, text
