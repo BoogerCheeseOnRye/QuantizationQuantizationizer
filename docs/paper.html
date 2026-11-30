@@ -5795,6 +5795,70 @@
       reproduces the highlighted row. Data: <code>docs/data/gate_alu.json</code>.
     </p>
 
+    <h2>5.83 Lossless on grids it did not choose</h2>
+    <p>
+      §5.73–§5.75 measured the lossless mode on trained float32 weights, where the only structure
+      it can find is byte significance. But the checker a reader actually has is often already
+      quantised, pruned or rounded, so the question the product claim has to answer is narrower:
+      when the tensor already sits on someone else's grid, how many bytes does exactness cost?
+      Six tensors derived from one committed checkpoint — <code>test_model.pt</code>, 526,080
+      parameters, 2,104,320 B of float32 — each archived with <code>--mode lossless</code>,
+      decoded and compared tensor by tensor.
+    </p>
+    <table>
+      <caption><strong>Table 93.</strong> One checkpoint, six grids, the same exact codec. Every
+      row decodes back to the tensor that was archived, <code>torch.equal</code>, so the
+      <em>max |Δ|</em> column is what the grid cost the weights, not what the codec cost them.
+      <em>ratio</em> is against the 2,104,320 B float32 checkpoint.</caption>
+      <thead>
+        <tr><th>variant</th><th>zeros</th><th>bytes</th><th>ratio</th><th>bits/weight</th>
+        <th>max |Δ| vs trained</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>fp32 as trained</td><td>0.05%</td><td>1,724,103</td><td>1.22×</td><td>26.218</td><td>0</td></tr>
+        <tr><td>fp16 grid</td><td>0.05%</td><td>920,097</td><td>2.29×</td><td>13.992</td><td>1.53e−5</td></tr>
+        <tr><td>int8 grid</td><td>0.44%</td><td>1,367,102</td><td>1.54×</td><td>20.789</td><td>2.46e−4</td></tr>
+        <tr class="highlight"><td>ternary grid</td><td>0.05%</td><td>67,079</td><td>31.37×</td><td>1.020</td><td>3.27e−2</td></tr>
+        <tr><td>90% zeros</td><td>89.96%</td><td>332,568</td><td>6.33×</td><td>5.057</td><td>5.81e−2</td></tr>
+        <tr><td>97% zeros</td><td>96.95%</td><td>129,127</td><td>16.30×</td><td>1.964</td><td>6.07e−2</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The ternary row is the surprise: 1.020 bits per weight is below the 1.585 that a
+      three-symbol alphabet costs, and that is not a coding error. log<sub>2</sub> 3 is the price
+      of <em>independent</em> symbols; these are not. Within a tensor every non-zero value is the
+      same magnitude, so the magnitude planes are constant and deflate removes them, and what is
+      left is the sign plane at about one bit per weight. The alphabet floor is a floor for a
+      memoryless source, and a weight matrix is not one.
+    </p>
+    <p>
+      The int8 row is the mirror image, and the useful warning. Rounding to 255 values per tensor
+      lands at 20.789 bits per weight, 1.54× — barely better than storing the float32 weights.
+      Rounding changes the float32 bytes only where they tie, and the coder is never told the
+      scale, so "already quantised" is not by itself compressible. What makes an archive small is
+      a grid whose <em>bytes</em> repeat (fp16, 13.992 bits per weight) or whose values collapse
+      (ternary, 1.020) — not a grid on which the values merely cluster.
+    </p>
+    <p>
+      Pruning sits between the two and is priced accordingly: 90% zeros stores at 5.057 bits per
+      weight and 97% at 1.964. At comparable cost the comparison is unflattering to it — 97%
+      zeros (1.964 bits) loses to ternary (1.020 bits) with no zeros at all, because the survivors
+      of a pruned float32 tensor still cost their full float32 bytes, while a coarse alphabet
+      costs one bit and nothing else. Sparsity buys bytes by deleting numbers; a grid buys them by
+      making every number cheap.
+    </p>
+    <p>
+      Four limits. It is one checkpoint, so the ordering is a fact about this corpus rather than
+      about floats. The fp16, int8 and ternary variants are grids applied to trained weights, not
+      models trained on those grids, so the fidelity column is what the grid cost, and buying that
+      fidelity back is §5.31's and §5.39's problem. Every byte column includes the container
+      header, which §5.50 prices as a fixed cost per archive. And the ternary variant uses one
+      scale per tensor, which is exactly what makes its magnitude plane constant; a per-channel
+      scale would not, and §5.43 measured that cut as a different programme.
+      <code>python bat.py compress tmp/grid_ternary.pt --mode lossless</code> reproduces the
+      highlighted row at 31.37×. Data: <code>docs/data/lossless_grids.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -5842,7 +5906,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 93.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 94.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -5930,11 +5994,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 94).
+      rule and the same coder (Table 95).
     </p>
     <table>
       <caption>
-        <strong>Table 94.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 95.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -5981,12 +6045,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 95 edits
+      an edit is representable only if it crosses a rounding boundary. Table 96 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 95.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 96.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

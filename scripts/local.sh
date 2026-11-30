@@ -22,6 +22,7 @@
 #   ./scripts/local.sh machine            a machine with a clock, §5.80 (~10 s)
 #   ./scripts/local.sh program            code and datapath, §5.81 (~10 s)
 #   ./scripts/local.sh alu                the program as data, §5.82 (~20 s)
+#   ./scripts/local.sh grids              lossless on other people's grids, §5.83 (~40 s)
 #   ./scripts/local.sh all                test, then conv at seeds 0 1 2, then entropy
 #   ./scripts/local.sh drives             which disks are mounted and writable (start here
 #                                         if --home is refused)
@@ -719,6 +720,11 @@ job_alu() {
   run alu "$REPO" "$PYTHON" scripts/gate_alu.py
 }
 
+job_grids() {
+  need_venv
+  run grids "$REPO" "$PYTHON" scripts/lossless_grids.py
+}
+
 job_toolrx() {
   need_venv
   run toolrx "$REPO" "$PYTHON" scripts/toolrx_weights.py
@@ -832,6 +838,7 @@ case "$JOB" in
   machine) preflight; job_machine ;;
   program) preflight; job_program ;;
   alu) preflight; job_alu ;;
+  grids) preflight; job_grids ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;
   shell)

@@ -2618,3 +2618,47 @@ def test_the_program_is_data_and_one_tensor_runs_three_of_them():
     section = section.split("<h2>")[0]
     for text in ("Table 92", "1,572", "2,494", "263 rows", "705 connections", "3A", "−3A"):
         assert text in section, text
+
+
+def test_the_lossless_mode_prices_the_grid_the_caller_chose():
+    """Exact on six grids, and the bytes are a property of the grid, not of the fidelity."""
+    payload = json.loads((PAPER.parent / "data" / "lossless_grids.json").read_text(
+        encoding="utf-8"))
+    model = payload["model"]
+    assert model["parameters"] == 526080
+    assert model["fp32_bytes"] == 2104320
+    rows = {row["variant"]: row for row in payload["variants"]}
+    assert list(rows) == ["fp32 as trained", "fp16 grid", "int8 grid", "ternary grid",
+                          "90% zeros", "97% zeros"]
+    # Exactness is the point: every variant decodes back to itself.
+    for row in rows.values():
+        assert row["exact"] is True, row["variant"]
+        assert row["bytes"] < model["fp32_bytes"]
+        assert 0.0 <= row["zeros_percent"] <= 100.0
+    # The ternary grid beats the three-symbol alphabet, which is only a floor for i.i.d. symbols.
+    ternary = rows["ternary grid"]
+    assert ternary["bits_per_weight"] < 1.585
+    assert ternary["bits_per_weight"] > 0.9
+    assert ternary["ratio"] > 30.0
+    # A grid the coder is not told about buys almost nothing.
+    assert rows["int8 grid"]["ratio"] < 1.6
+    assert rows["fp16 grid"]["ratio"] > rows["int8 grid"]["ratio"]
+    # Sparsity at comparable cost loses to a coarse alphabet.
+    assert rows["97% zeros"]["bits_per_weight"] > ternary["bits_per_weight"]
+    assert rows["90% zeros"]["zeros_percent"] > 85.0
+    # The fidelity column is the grid's cost and must stay ordered with the grid's coarseness.
+    assert rows["fp32 as trained"]["max_error"] == 0.0
+    assert rows["fp16 grid"]["max_error"] < rows["int8 grid"]["max_error"]
+    assert rows["int8 grid"]["max_error"] < rows["ternary grid"]["max_error"]
+    # The alphabet cost is not a bound in either direction: the coder beats it when whole byte
+    # planes collapse (fp16, ternary) and misses it when the grid is invisible to deflate (int8).
+    alphabet = payload["alphabet_bits"]
+    assert alphabet["ternary grid"] == 1.585
+    for name in ("fp16 grid", "ternary grid"):
+        assert rows[name]["bits_per_weight"] < alphabet[name], name
+    assert rows["int8 grid"]["bits_per_weight"] > alphabet["int8 grid"]
+
+    section = PAPER.read_text(encoding="utf-8").split("5.83 Lossless on grids")[1]
+    section = section.split("<h2>")[0]
+    for text in ("Table 93", "67,079", "1.020", "20.789", "1.585", "526,080"):
+        assert text in section, text

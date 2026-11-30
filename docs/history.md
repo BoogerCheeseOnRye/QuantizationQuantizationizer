@@ -652,3 +652,15 @@ and keeps only the open items.
   so its 1,365 B is an exact archive, not a lossy one. New measurement: one damaged tensor fails
   per program — K = 2 (1,046 B) gives 3A 1/256, −3A 1/256, 2A 0/256, because the three programs
   reach the same wrong row at different slots. Data: `docs/data/gate_alu.json`.
+
+- **Lossless on grids it did not choose** — §5.83, Table 93. The lossless mode had only ever been
+  measured on trained float32 weights. Six tensors derived from one committed checkpoint (526,080
+  parameters, 2,104,320 B) are archived with `--mode lossless` and decoded tensor for tensor: fp32
+  1,724,103 B (1.22×, 26.218 bits/weight), an fp16 grid 920,097 B (2.29×, 13.992), an int8 grid
+  1,367,102 B (**1.54×, 20.789** — a grid is not redundancy), a ternary grid 67,079 B (**31.37×,
+  1.020 bits/weight, below the 1.585 alphabet floor** because a constant magnitude plane collapses
+  and only the sign costs a bit), 90% zeros 332,568 B (6.33×, 5.057) and 97% zeros 129,127 B
+  (16.30×, 1.964). All six exact. At comparable cost, sparsity loses to a coarse alphabet: 97%
+  zeros costs 1.964 bits/weight while ternary costs 1.020 with no zeros at all. Data:
+  `docs/data/lossless_grids.json`; `python bat.py compress tmp/grid_ternary.pt --mode lossless`
+  reproduces the highlighted row.

@@ -167,6 +167,13 @@ program counter and muxes an ALU on those bits (`NOP`, `ADD`, `SUB`, `XOR`, four
 ternary archive keeps all three programs (1,572 B) because the program is data and only the 225
 fetch and execute rows are at risk; at 99.08% zeros a 99% sparse budget prunes nothing, so that
 row is exact too. `python bat.py compress tmp/gate_alu.pt --mode ternary --threshold 0`.
+
+Exactness does not decide size when the tensor already sits on a grid. `scripts/lossless_grids.py`
+archives one committed checkpoint six ways with `--mode lossless`: fp32 1.22×, an fp16 grid 2.29×,
+an int8 grid only 1.54× (the coder is not told the scale), a ternary grid 31.37× at 1.020
+bits/weight — below the 1.585 alphabet floor, because a constant magnitude plane collapses and
+only the sign costs a bit — and 90% / 97% zeros at 6.33× and 16.30× (§5.83).
+`python bat.py compress tmp/grid_ternary.pt --mode lossless`.
 `recovery.py` trains after decompression through a plain `loss_fn(state)` callback:
 
 ```python
