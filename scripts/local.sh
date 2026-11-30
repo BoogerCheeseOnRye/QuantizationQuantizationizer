@@ -124,6 +124,7 @@ jobs
   blockwidths the budgeted blocks at 384 and 96 weights a row (§5.66)
   blockdigit the budgeted blocks on a second 784-wide tensor (§5.66)
   blockauto  the per-tensor block policy on four models (§5.67)
+  blockbands the auto guard's error band swept on four models (§5.68)
   entropy    measure the prefix tax against rANS (paper §5.47)          (~1 min)
   all        test, then conv at seeds 0 1 2, then entropy
   shell      open a shell with the venv active
@@ -618,6 +619,20 @@ job_blockauto() {
   run blockparts-means "$REPO" "$PYTHON" scripts/block_parts.py --means
 }
 
+job_blockbands() {
+  need_venv
+  local seed tag model
+  for model in conv digit narrow transformer; do
+    for seed in $SEEDS; do
+      if [ "$seed" = 0 ]; then tag=""; else tag="_s$seed"; fi
+      run "blockbands-$model$seed" "$REPO" "$PYTHON" scripts/block_auto.py \
+        --model "$model" --seed "$seed" --tag "$tag" --reuse --bands || return 1
+    done
+    run "blockbands-$model-means" "$REPO" "$PYTHON" scripts/block_auto.py \
+      --model "$model" --bands --means || return 1
+  done
+}
+
 job_rows() {
   need_venv
   local seed tag
@@ -707,6 +722,7 @@ case "$JOB" in
   blockwidths) preflight; job_blockwidths ;;
   blockdigit) preflight; job_blockdigit ;;
   blockauto) preflight; job_blockauto ;;
+  blockbands) preflight; job_blockbands ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;
   shell)

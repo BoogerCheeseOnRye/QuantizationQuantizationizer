@@ -4833,6 +4833,70 @@
       with its <code>_s1</code>/<code>_s2</code> twins and a <code>_means.json</code>.
     </p>
 
+    <h2>5.68 The band is a model choice, so the default stays conservative</h2>
+    <p>
+      §5.67's guard used a 2.0 error ratio as a round number. This section sweeps it:
+      <code>auto:BAND</code> accepts a tensor when its payload is smaller and its squared error
+      is within 1 + BAND times the codebook's, so 0.5 admits up to 1.5×, 4.0 up to 5×. Four
+      bands on four models, three seeds, every archive decoded and scored. The point is not to
+      find the best band — that would be tuning on the test set — but to see what widening it
+      buys and what it costs.
+    </p>
+    <table>
+      <caption><strong>Table 77.</strong> The auto band swept on four models, mean of three
+      seeds, decoded and scored. The digit nets report accuracy points, the transformer bits per
+      character; each Δ carries its span. A band of 0.5 refuses every tensor on all four models,
+      so its row is the plain archive.</caption>
+      <thead>
+        <tr><th>Model</th><th>Band</th><th>zip</th><th>deflate</th><th>Δ</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>conv (784)</td><td>plain, K = 16</td><td>31,624</td><td>26,524</td><td>−0.28 pt (0.33)</td></tr>
+        <tr><td>conv (784)</td><td>0.5</td><td>31,624</td><td>26,524</td><td>−0.28 pt (0.33)</td></tr>
+        <tr><td>conv (784)</td><td>1.0</td><td>28,924</td><td>22,427</td><td>−0.50 pt (0.82)</td></tr>
+        <tr><td>conv (784)</td><td>2.0</td><td>29,492</td><td>22,409</td><td>−0.65 pt (0.81)</td></tr>
+        <tr><td>conv (784)</td><td>4.0</td><td>29,787</td><td>22,402</td><td>−0.75 pt (1.01)</td></tr>
+        <tr><td>digit MLP (784)</td><td>plain, K = 16</td><td>54,477</td><td>50,334</td><td>−0.18 pt (0.08)</td></tr>
+        <tr><td>digit MLP (784)</td><td>0.5</td><td>54,477</td><td>50,334</td><td>−0.18 pt (0.08)</td></tr>
+        <tr><td>digit MLP (784)</td><td>1.0</td><td>46,228</td><td>41,017</td><td>−0.20 pt (0.33)</td></tr>
+        <tr class="highlight"><td>digit MLP (784)</td><td>2.0</td><td>46,502</td><td>40,976</td><td>−0.17 pt (0.24)</td></tr>
+        <tr><td>digit MLP (784)</td><td>4.0</td><td>47,048</td><td>40,890</td><td>−0.22 pt (0.18)</td></tr>
+        <tr><td>narrow (64)</td><td>plain, K = 16</td><td>45,346</td><td>41,980</td><td>−0.25 pt (0.27)</td></tr>
+        <tr><td>narrow (64)</td><td>0.5</td><td>45,346</td><td>41,980</td><td>−0.25 pt (0.27)</td></tr>
+        <tr><td>narrow (64)</td><td>1.0</td><td>45,346</td><td>41,980</td><td>−0.25 pt (0.27)</td></tr>
+        <tr><td>narrow (64)</td><td>2.0</td><td>40,328</td><td>35,065</td><td>−0.60 pt (0.06)</td></tr>
+        <tr><td>narrow (64)</td><td>4.0</td><td>40,328</td><td>35,064</td><td>−0.60 pt (0.06)</td></tr>
+        <tr><td>transformer (384/96)</td><td>plain, K = 16</td><td>147,039</td><td>131,472</td><td>+0.0475 bpc (0.0183)</td></tr>
+        <tr><td>transformer (384/96)</td><td>0.5</td><td>147,039</td><td>131,472</td><td>+0.0475 bpc (0.0183)</td></tr>
+        <tr><td>transformer (384/96)</td><td>1.0</td><td>146,861</td><td>130,330</td><td>+0.0561 bpc (0.0321)</td></tr>
+        <tr><td>transformer (384/96)</td><td>2.0</td><td>140,589</td><td>116,508</td><td>+0.0714 bpc (0.0256)</td></tr>
+        <tr><td>transformer (384/96)</td><td>4.0</td><td>140,589</td><td>116,509</td><td>+0.0714 bpc (0.0256)</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Widening the band buys bytes and spends accuracy, and the exchange rate is not the same
+      model to model. At 1.0 the digit MLP gets 18.5% off for 0.02 points, the conv net 15.4%
+      for 0.22, the narrow net keeps its plain archive, and the transformer moves 0.9% for
+      0.0086 bpc. At 2.0 the transformer gives up 11.4% of its bytes for 0.024 bpc against plain
+      — the 14% per-tensor trades §5.66 priced — while the narrow net, which declined at 1.0,
+      now accepts both matrices and loses 0.35 points with a span of 0.06, so that loss is not
+      noise. The conv net moves from −0.50 to −0.65, inside its 0.82 span but in the wrong
+      direction, and 4.0 adds another 0.10. The digit MLP is the exception: 2.0 is its best row
+      at −0.17, better than plain's −0.18, because the second matrix it admits is the output
+      layer that one-row blocks fit better.
+    </p>
+    <p>
+      So no band is right for all four, and the one that is best on the transformer is the one
+      that damages the narrow net. Picking a band per model after seeing these numbers is the
+      kind of choice this paper has refused elsewhere; the default therefore stays at 1.0, the
+      largest setting under which every model stays within 0.22 points and the transformer within
+      0.009 bpc. The sweep is the evidence a user needs to pick otherwise: 2.0 for a transformer
+      that can pay 0.024 bpc, 4.0 never, 0.5 when only the byte promise is trusted. Four models,
+      three seeds, one digit/character corpus family — a measured trade, not a law. Data:
+      <code>docs/data/block_bands_*.json</code>, each with its <code>_s1</code>/<code>_s2</code>
+      twins and a <code>_means.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -4880,7 +4944,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 77.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 78.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -4968,11 +5032,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 78).
+      rule and the same coder (Table 79).
     </p>
     <table>
       <caption>
-        <strong>Table 78.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 79.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -5019,12 +5083,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 79 edits
+      an edit is representable only if it crosses a rounding boundary. Table 80 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 79.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 80.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

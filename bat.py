@@ -119,7 +119,14 @@ def parse_block_policy(pairs) -> dict:
         name, _, value = pair.partition("=")
         if not name or not value:
             raise click.BadParameter(f"expected LAYER=auto or LAYER=N:SHARE, got {pair!r}")
-        if value != "auto":
+        if value.startswith("auto"):
+            band = value.partition(":")[2] or "0"
+            try:
+                if float(band) < 0:
+                    raise ValueError
+            except ValueError as exc:
+                raise click.BadParameter(f"auto band must be non-negative: {pair!r}") from exc
+        else:
             blocks, _, share = value.partition(":")
             try:
                 count, fraction = int(blocks), float(share)

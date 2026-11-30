@@ -317,8 +317,8 @@ def test_the_cli_takes_a_per_tensor_block_policy(tmp_path):
     """§5.67: --block-codebook forces or guards the block layer per tensor."""
     from bat import parse_block_policy
 
-    assert parse_block_policy(("fc1.weight=auto", "fc2.weight=8:0.8")) == {
-        "fc1.weight": "auto", "fc2.weight": "8:0.8"}
+    assert parse_block_policy(("fc1.weight=auto", "fc2.weight=8:0.8", "fc3=auto:2")) == {
+        "fc1.weight": "auto", "fc2.weight": "8:0.8", "fc3": "auto:2"}
     with pytest.raises(click.BadParameter):
         parse_block_policy(("fc1.weight",))
     with pytest.raises(click.BadParameter):

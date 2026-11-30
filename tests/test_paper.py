@@ -2035,3 +2035,39 @@ def test_the_per_tensor_block_policy_keeps_only_what_pays():
     section = section.split("<h2>")[0]
     for text in ("Table 75", "Table 76", "41,015", "22,426", "1,714"):
         assert text in section, text
+
+
+def test_the_auto_band_is_swept_and_the_default_stays():
+    """§5.68: widening the band buys bytes and spends accuracy, differently per model."""
+    import json
+
+    data = PAPER.parent / "data"
+
+    def means(model):
+        return json.loads((data / f"block_bands_{model}_means.json").read_text(encoding="utf-8"))
+
+    conv = {row["label"]: row for row in means("conv")["archives"]}
+    digit = {row["label"]: row for row in means("digit")["archives"]}
+    narrow = {row["label"]: row for row in means("narrow")["archives"]}
+    transformer = {row["label"]: row for row in means("transformer")["archives"]}
+
+    plain = conv["plain, K = 16"]
+    assert conv["auto band 0.5"]["deflate_bytes"] == plain["deflate_bytes"]
+    assert conv["auto band 0.5"]["delta"] == plain["delta"]
+    assert conv["auto band 1.0"]["deflate_bytes"] == 22427
+    assert conv["auto band 4.0"]["deflate_bytes"] == 22402
+    assert conv["auto band 4.0"]["delta"] < conv["auto band 1.0"]["delta"]
+
+    plain_bytes = narrow["plain, K = 16"]["deflate_bytes"]
+    assert narrow["auto band 1.0"]["deflate_bytes"] == plain_bytes
+    assert narrow["auto band 2.0"]["deflate_bytes"] == 35065
+    assert narrow["auto band 2.0"]["delta"] < narrow["plain, K = 16"]["delta"]
+
+    assert transformer["auto band 1.0"]["deflate_bytes"] == 130330
+    assert transformer["auto band 2.0"]["deflate_bytes"] == 116508
+    assert digit["auto band 2.0"]["delta"] > digit["plain, K = 16"]["delta"]
+
+    section = PAPER.read_text(encoding="utf-8").split("5.68 The band is a model choice")[1]
+    section = section.split("<h2>")[0]
+    for text in ("Table 77", "22,427", "35,065", "116,508", "0.35"):
+        assert text in section, text

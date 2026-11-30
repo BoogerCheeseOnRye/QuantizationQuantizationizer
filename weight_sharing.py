@@ -47,6 +47,7 @@ ROW_AUTO_SHARES = (1.0, 0.95, 0.9, 0.85, 0.8, 0.75, 0.7, 0.65, 0.6, 0.55, 0.5)
 BLOCK_AUTO_GROUPS = 16
 BLOCK_AUTO_BUDGET = 0.8
 BLOCK_AUTO_BAND = 1.0
+BLOCK_BANDS = (0.5, 1.0, 2.0, 4.0)
 
 
 def _check_layer_codebook_sizes(sizes: Dict[str, int]) -> None:
@@ -120,8 +121,16 @@ def _check_block_policies(policies: Dict[str, object], mode: str, blocks: int,
 
 
 def _check_block_policy(policy: object) -> None:
-    """A block policy is 'auto' or 'N:SHARE'; reject anything else before it encodes."""
+    """A block policy is 'auto', 'auto:BAND' or 'N:SHARE'; reject anything else early."""
     if policy == "auto":
+        return
+    if isinstance(policy, str) and policy.startswith("auto:"):
+        try:
+            band = float(policy.partition(":")[2])
+        except ValueError as exc:
+            raise ValueError(f"auto band must be a number, got {policy!r}") from exc
+        if band < 0:
+            raise ValueError(f"auto band must be non-negative, got {band}")
         return
     if not isinstance(policy, str) or ":" not in policy:
         raise ValueError(f"block policy must be 'auto' or 'N:SHARE', got {policy!r}")
@@ -1247,9 +1256,12 @@ class ModelCompressor:
 
     def _apply_block_policy(self, name: str, weight: torch.Tensor, policy):
         """The block layer this tensor's policy writes, or ``(None, 0)`` when it declines."""
-        if policy != "auto":
+        if not str(policy).startswith("auto"):
             blocks, _, share = str(policy).partition(":")
             return self._encode_blocks(weight, int(blocks), float(share))
+        band = BLOCK_AUTO_BAND
+        if str(policy).startswith("auto:"):
+            band = float(str(policy).partition(":")[2])
         # 'auto' blocks only when the block payload is smaller than the one codebook's: the
         # promise is bytes, checkable on the tensor, and the decoder only has to read the kind.
         rows = int(weight.shape[0])
@@ -1273,7 +1285,7 @@ class ModelCompressor:
         plain_error = float((flat - codebook[indices]).pow(2).mean())
         decoded = self._decode_block_layer(entry, tuple(weight.shape), weight.numel())
         block_error = float((flat - decoded.reshape(-1).to(torch.float64)).pow(2).mean())
-        if block_error > plain_error * (1.0 + BLOCK_AUTO_BAND):
+        if block_error > plain_error * (1.0 + band):
             return None, 0
         return entry, bits
 

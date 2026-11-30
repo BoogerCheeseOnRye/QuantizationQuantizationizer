@@ -36,15 +36,19 @@ from narrow_rows import NarrowMLP, data as narrow_data  # noqa: E402
 from row_archive import MODELS, measure, row_scales  # noqa: E402
 from transformer_rows import data as transformer_data, scored  # noqa: E402
 from transformer_task import CharTransformer  # noqa: E402
-from weight_sharing import ModelCompressor  # noqa: E402
+from weight_sharing import BLOCK_BANDS, ModelCompressor  # noqa: E402
 
 DATA = ROOT / "docs" / "data"
 CONFIGS = (("plain, K = 16", {}), ("block auto", dict(block_policies={"*": "auto"})))
+# The band sweep is the same probe with one config per band, so both share a data schema.
+BAND_CONFIGS = (("plain, K = 16", {}),) + tuple(
+    (f"auto band {band:.1f}", dict(block_policies={"*": f"auto:{band}"}))
+    for band in BLOCK_BANDS)
 CACHES = {"conv": "conv_grid_state", "digit": "digit_state", "narrow": "narrow_state",
           "transformer": "transformer_state"}
 
 
-def accuracy_rows(model: str, state, seed: int) -> tuple[dict, list]:
+def accuracy_rows(model: str, state, configs) -> tuple[dict, list]:
     if model == "narrow":
         build, target, digits = NarrowMLP, "fc1.weight", narrow_data()
     else:
@@ -58,7 +62,7 @@ def accuracy_rows(model: str, state, seed: int) -> tuple[dict, list]:
     fitted.load_state_dict(state)
     baseline = 100 * accuracy(fitted, digits["x_test"], digits["y_test"])
     rows = []
-    for label, options in CONFIGS:
+    for label, options in configs:
         compressor = ModelCompressor(mode="codebook", codebook_size=16, **options)
         entry = measure(state, build, digits["x_test"], digits["y_test"], compressor, label,
                         target)
@@ -68,12 +72,12 @@ def accuracy_rows(model: str, state, seed: int) -> tuple[dict, list]:
     return {"metric": "accuracy", "baseline": round(baseline, 2)}, rows
 
 
-def transformer_rows(state, seed: int) -> tuple[dict, list]:
+def transformer_rows(state, configs) -> tuple[dict, list]:
     vocabulary, _, val = transformer_data()
     block = CharTransformer(vocabulary).block
     baseline = scored(state, vocabulary, val, block)
     rows = []
-    for label, options in CONFIGS:
+    for label, options in configs:
         compressor = ModelCompressor(mode="codebook", codebook_size=16, **options)
         artifact = compressor.compress(state)["artifact"]
         decoded = compressor.decompress(artifact)
@@ -99,11 +103,15 @@ def main() -> int:
     parser.add_argument("--tag", default="")
     parser.add_argument("--reuse", action="store_true")
     parser.add_argument("--means", action="store_true")
+    parser.add_argument("--bands", action="store_true",
+                        help="sweep the auto band instead of plain vs one auto")
     args = parser.parse_args()
-    output = f"block_auto_{args.model}"
+    prefix = "block_bands" if args.bands else "block_auto"
+    output = f"{prefix}_{args.model}"
+    configs = BAND_CONFIGS if args.bands else CONFIGS
 
     if args.means:
-        return means(args.model)
+        return means(args.model, prefix)
 
     cache = ROOT / "tmp" / f"{CACHES[args.model]}{args.tag}.pt"
     if not cache.exists():
@@ -111,9 +119,9 @@ def main() -> int:
         return 1
     state = torch.load(cache, map_location="cpu", weights_only=True)
     if args.model == "transformer":
-        head, rows = transformer_rows(state, args.seed)
+        head, rows = transformer_rows(state, configs)
     else:
-        head, rows = accuracy_rows(args.model, state, args.seed)
+        head, rows = accuracy_rows(args.model, state, configs)
 
     print(f"{args.model} seed {args.seed}: baseline {head['baseline']}")
     for row in rows:
@@ -131,7 +139,7 @@ def main() -> int:
                     list(MODELS[args.model]["targets"]) if args.model in MODELS else []),
         "rows": row_scales(state),
         "seed": args.seed,
-        "configs": [label for label, _ in CONFIGS],
+        "configs": [label for label, _ in configs],
         "machine": provenance(),
         "parameters": int(sum(value.numel() for value in state.values())),
         "baseline": head["baseline"],
@@ -146,8 +154,8 @@ def main() -> int:
     return 0
 
 
-def means(model: str) -> int:
-    seeds = [json.loads((DATA / f"block_auto_{model}{tag}.json").read_text(encoding="utf-8"))
+def means(model: str, prefix: str = "block_auto") -> int:
+    seeds = [json.loads((DATA / f"{prefix}_{model}{tag}.json").read_text(encoding="utf-8"))
              for tag in ("", "_s1", "_s2")]
     places = 2 if seeds[0]["metric"] == "accuracy" else 4
     archives = []
@@ -179,9 +187,9 @@ def means(model: str) -> int:
         "baselines": [payload["baseline"] for payload in seeds],
         "archives": archives,
     }
-    path = DATA / f"block_auto_{model}_means.json"
+    path = DATA / f"{prefix}_{model}_means.json"
     path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    (DATA / f"block_auto_{model}_means.js").write_text(
+    (DATA / f"{prefix}_{model}_means.js").write_text(
         "window.BAT_BLOCK_AUTO_MEANS = " + json.dumps(payload) + ";\n", encoding="utf-8")
     print(f"wrote {path}")
     return 0

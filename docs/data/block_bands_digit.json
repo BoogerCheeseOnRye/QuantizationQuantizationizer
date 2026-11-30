@@ -1,0 +1,193 @@
+{
+  "task": "the per-tensor block policy on the digit net",
+  "model": "digit",
+  "metric": "accuracy",
+  "targets": [
+    "fc1.weight"
+  ],
+  "rows": {
+    "fc1.weight": {
+      "width": 784,
+      "ratio": 4.85,
+      "spread": 0.197
+    },
+    "fc2.weight": {
+      "width": 128,
+      "ratio": 1.21,
+      "spread": 0.058
+    }
+  },
+  "seed": 0,
+  "configs": [
+    "plain, K = 16",
+    "auto band 0.5",
+    "auto band 1.0",
+    "auto band 2.0",
+    "auto band 4.0"
+  ],
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) E-2388G CPU @ 3.20GHz",
+    "threads": 2,
+    "torch": "2.15.0+cpu"
+  },
+  "parameters": 101770,
+  "baseline": 96.1,
+  "archives": [
+    {
+      "label": "plain, K = 16",
+      "target": "fc1.weight",
+      "kind": "codebook",
+      "kinds": {
+        "fc1.weight": "codebook",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "zip_bytes": 54477,
+      "deflate_bytes": 50418,
+      "layer_payload_bytes": 49596.0,
+      "rows_at": null,
+      "block_rows": null,
+      "container_round_trip": true,
+      "accuracy": 95.89,
+      "value": 95.89,
+      "delta": -0.21
+    },
+    {
+      "label": "auto band 0.5",
+      "target": "fc1.weight",
+      "kind": "codebook",
+      "kinds": {
+        "fc1.weight": "codebook",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "zip_bytes": 54477,
+      "deflate_bytes": 50418,
+      "layer_payload_bytes": 49596.0,
+      "rows_at": null,
+      "block_rows": null,
+      "container_round_trip": true,
+      "accuracy": 95.89,
+      "value": 95.89,
+      "delta": -0.21
+    },
+    {
+      "label": "auto band 1.0",
+      "target": "fc1.weight",
+      "kind": "codebook-blocks",
+      "kinds": {
+        "fc1.weight": "codebook-blocks",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "zip_bytes": 46207,
+      "deflate_bytes": 40766,
+      "layer_payload_bytes": 40389.0,
+      "rows_at": null,
+      "block_rows": [
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8
+      ],
+      "container_round_trip": true,
+      "accuracy": 95.71,
+      "value": 95.71,
+      "delta": -0.39
+    },
+    {
+      "label": "auto band 2.0",
+      "target": "fc1.weight",
+      "kind": "codebook-blocks",
+      "kinds": {
+        "fc1.weight": "codebook-blocks",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook-blocks",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "zip_bytes": 47027,
+      "deflate_bytes": 40641,
+      "layer_payload_bytes": 40389.0,
+      "rows_at": null,
+      "block_rows": [
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8
+      ],
+      "container_round_trip": true,
+      "accuracy": 95.8,
+      "value": 95.8,
+      "delta": -0.3
+    },
+    {
+      "label": "auto band 4.0",
+      "target": "fc1.weight",
+      "kind": "codebook-blocks",
+      "kinds": {
+        "fc1.weight": "codebook-blocks",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook-blocks",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "zip_bytes": 47027,
+      "deflate_bytes": 40640,
+      "layer_payload_bytes": 40389.0,
+      "rows_at": null,
+      "block_rows": [
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8
+      ],
+      "container_round_trip": true,
+      "accuracy": 95.8,
+      "value": 95.8,
+      "delta": -0.3
+    }
+  ]
+}

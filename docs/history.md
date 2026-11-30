@@ -491,6 +491,12 @@ and keeps only the open items.
   0.0086 bpc. The decomposition correction: the conv net's 0.23 points came from one-row
   blocks on `conv1`/`conv2`/`fc2`, not the 784-wide tensor, whose byte win stands at 1,714 B
   for those points. `docs/data/block_auto_*`, `block_parts*`.
+- **The auto band, swept** — §5.68, Table 77. `auto:BAND` admits a tensor within 1 + BAND
+  times the codebook's squared error. 0.5 refuses everything on all four models; 1.0 keeps
+  every model within 0.22 points and the transformer within 0.009 bpc; 2.0 buys the
+  transformer's 11.4% for 0.024 bpc but costs the 1,024×64 net 0.35 points on a 0.06 span, and
+  4.0 only adds conv/digit losses. No band is right for all four, so the default stays 1.0 and
+  the sweep publishes the trade. `docs/data/block_bands_*`.
 
 
 
