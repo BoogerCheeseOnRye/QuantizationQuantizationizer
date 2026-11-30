@@ -3939,6 +3939,67 @@
       <code>docs/data/conv_grid_means.json</code>.
     </p>
 
+    <h2>5.56 The row, inside the one big matrix</h2>
+    <p>
+      §5.55 left exactly one lever on the 52k conv net: a granularity finer than a tensor.
+      <code>fc1</code> is 64 rows of 784 weights, so this probe gives every row its own
+      codebook — the archive's own coder, run on the row instead of the tensor — and then
+      walks the 64 rows down from K = 16 towards K = 4 in the order that adds least
+      reconstruction error per byte saved. That walk has 129 steps and costs about 10 s per
+      seed. Nothing here is shipped: a row-grained layer is a new archive format, so the
+      table prices payload bits, the quantity the archive stores, with the other three
+      tensors decoded from their K = 16 archives so only <code>fc1</code>'s granularity
+      changes down a row. Table 58 is that curve beside the single-codebook one.
+    </p>
+    <table>
+      <caption><strong>Table 58.</strong> <code>fc1</code> of the 52k conv net (50,176 weights)
+      coded as one tensor at K = 4, 8 or 16, and as 64 rows with a budget walk; mean of three
+      seeds. Payload is the whole archive's payload, count included; Δ is the held-out change
+      against each seed's baseline with its span. The row checkpoints are the same walk sampled
+      at 100–75% of the all-16 row cost; the row count column is rows at K = 4/8/16.</caption>
+      <thead>
+        <tr><th>Encoding of fc1</th><th>rows at 4/8/16</th><th>payload</th><th>Δ points</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>one codebook, K = 4</td><td>—</td><td>12,447</td><td>−1.59 (2.98)</td></tr>
+        <tr><td>one codebook, K = 8</td><td>—</td><td>18,551</td><td>−0.45 (0.46)</td></tr>
+        <tr><td>one codebook, K = 16</td><td>—</td><td>25,986</td><td>−0.28 (0.33)</td></tr>
+        <tr><td>64 rows, every one at 16</td><td>0/0/64</td><td>31,437</td><td>−0.01 (0.18)</td></tr>
+        <tr><td>64 rows, walk to 95%</td><td>0/11/53</td><td>29,923</td><td>−0.01 (0.18)</td></tr>
+        <tr><td>64 rows, walk to 90%</td><td>0/22/42</td><td>28,435</td><td>−0.01 (0.17)</td></tr>
+        <tr><td>64 rows, walk to 85%</td><td>10/14/40</td><td>26,955</td><td>−0.01 (0.19)</td></tr>
+        <tr><td><strong>64 rows, walk to 80%</strong></td><td>22/3/39</td><td><strong>25,447</strong></td><td><strong>−0.01 (0.23)</strong></td></tr>
+        <tr><td>64 rows, walk to 75%</td><td>22/13/29</td><td>23,949</td><td>−0.03 (0.20)</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Rows cost more before they cost less. Sixty-four codebooks are 4,096 B by themselves,
+      and the all-16 row layer is 29,878 B of payload against 24,427 B for the single
+      codebook — 5,451 B more, the rest of it Huffman tables and weaker symbol statistics on
+      784-symbol blocks. But they buy accuracy at the same time: rows at 16 are −0.01 where one
+      codebook at 16 is −0.28. And the walk gives most of the bytes back without giving the
+      accuracy back. At 80% of its all-16 cost — 22 rows at K = 4, 3 at 8, 39 at 16 — the layer
+      is 25,447 B of payload, which is <strong>539 B cheaper than the single codebook and 0.27
+      points better on every seed</strong>; in bits per weight, 4.06 against 4.14.
+    </p>
+    <p>
+      The gap widens where the tensor curve is steepest. At 23,949 B the rows are −0.03; the
+      single codebook's chord between K = 8 (18,551 B, −0.45) and K = 16 (25,986 B, −0.28)
+      interpolates to −0.33 at that size, so the rows are 0.30 points above the tensor curve.
+      This is the first granularity in this sequence that beats one codebook on this model, and
+      it is the one §5.55 predicted: the lever was never the tensor's K, it was the row's.
+    </p>
+    <p>
+      What is not measured is the container. A row-grained layer stores 64 entries instead of
+      one, and the numbers above are payload: the single-codebook archive itself pays 494 B of
+      container over its payload at K = 16 (§5.55, 26,030 B of payload against 26,524 B of
+      deflate), and 64 entries will pay more than one does. Until the mode exists the honest
+      claim is accuracy at matched payload — 0.27 to 0.30 points — not a byte saving, and the
+      mode is what has to be written next. Data: <code>docs/data/row_codebook.json</code> and
+      its <code>_s1</code>/<code>_s2</code> twins, means in
+      <code>docs/data/row_codebook_means.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -3986,7 +4047,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 58.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 59.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -4074,11 +4135,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 59).
+      rule and the same coder (Table 60).
     </p>
     <table>
       <caption>
-        <strong>Table 59.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 60.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -4125,12 +4186,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 60 edits
+      an edit is representable only if it crosses a rounding boundary. Table 61 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 60.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 61.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

@@ -1521,3 +1521,47 @@ def test_the_field_is_worth_little_when_one_matrix_dominates():
     assert "Table 57" in section
     for text in ("50,176", "52,040", "96.4%", "18,560", "26,485", "39 B", "5,866", "690 B", "1,632 B"):
         assert text in section, text
+
+
+def test_the_row_is_the_granularity_that_pays_on_the_big_matrix():
+    """§5.56: 64 row codebooks with a budget walk beat one codebook at matched payload."""
+    import json
+
+    data = PAPER.parent / "data"
+    means = json.loads((data / "row_codebook_means.json").read_text(encoding="utf-8"))
+    seeds = [json.loads((data / f"row_codebook{tag}.json").read_text(encoding="utf-8"))
+             for tag in ("", "_s1", "_s2")]
+    assert means["target"] == "fc1.weight"
+    assert means["rows"] == 64 and means["row_weights"] == 784
+    assert means["seeds"] == [payload["seed"] for payload in seeds] == [0, 1, 2]
+    assert means["walk_steps"] == 129, "64 rows, two moves each, plus the start"
+    assert [row["budget_share"] for row in means["per_row"]] == means["budgets"]
+
+    # Every checkpoint accounts for all 64 rows, and the walk keeps the spread tight.
+    for row in means["per_row"]:
+        assert sum(row["rows_at"].values()) == 64
+        assert row["delta_span"] <= 0.25
+
+    whole = {row["level"]: row for row in means["whole"]}
+    assert whole[4]["payload_bytes"] < whole[8]["payload_bytes"] < whole[16]["payload_bytes"]
+    assert whole[4]["delta_points"] < whole[8]["delta_points"] < whole[16]["delta_points"]
+
+    # Rows cost 5,451 B more at K = 16 and are 0.27 points better ...
+    rows16 = means["per_row"][0]
+    assert rows16["rows_at"] == {"16": 64}
+    assert round(rows16["payload_bytes"] - whole[16]["payload_bytes"]) == 5451
+    assert rows16["delta_points"] == -0.01 and whole[16]["delta_points"] == -0.28
+    # ... and the 80% walk is cheaper than the single codebook and still better, on every seed.
+    walked = means["per_row"][4]
+    assert walked["budget_share"] == 0.8 and walked["rows_at"] == {"4": 22, "8": 3, "16": 39}
+    assert walked["payload_bytes"] < whole[16]["payload_bytes"]
+    assert walked["delta_points"] > whole[16]["delta_points"]
+    for payload in seeds:
+        assert payload["per_row"]["checkpoints"][4]["accuracy"] > payload["whole"][2]["accuracy"]
+    assert round(walked["payload_bytes"] * 8 / 50176, 2) == 4.06
+
+    section = PAPER.read_text(encoding="utf-8").split("5.56 The row, inside the one big matrix")[1]
+    section = section.split("<h2>")[0]
+    assert "Table 58" in section
+    for text in ("25,447", "539 B", "4.06", "4.14", "5,451", "0.30 points", "0.27"):
+        assert text in section, text

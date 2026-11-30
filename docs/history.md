@@ -395,6 +395,14 @@ and keeps only the open items.
   `--codebook-size 8`, for −0.52 against −0.83 with a 1.49 span, and at the K = 16 size
   8/16/16/16 saves 39 B for 0.06 points. That locates §5.54's 20.1%: it needs four tensors of
   comparable weight (0.6/20.1/60.4/18.9%), not a field. `docs/data/conv_grid*`.
+- **The row, inside the one big matrix** — §5.56, Table 58. `fc1`'s 64 rows, each with its
+  own codebook, walked down from 16 towards 4 by error added per byte saved. Rows cost 5,451 B
+  more than one codebook at K = 16 (4,096 B of that the codebooks) and are −0.01 against
+  −0.28; at 80% of the all-16 cost (22 rows at 4, 3 at 8, 39 at 16) the layer is 25,447 B of
+  payload, 539 B cheaper than the single codebook and 0.27 points better on every seed, 4.06
+  bits per weight against 4.14. The row is the first granularity here that beats one codebook
+  on this model — the lever §5.55 said was left. Payload, not container: the row mode is not
+  written yet. `docs/data/row_codebook*`.
 
 
 

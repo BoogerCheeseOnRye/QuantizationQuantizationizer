@@ -699,6 +699,22 @@ Reproduce with `python scripts/layer_search.py --model conv --epochs 3 --levels 
 [`docs/data/conv_grid.json`](docs/data/conv_grid.json) and its seeds, means and frontier in
 [`docs/data/conv_grid_means.json`](docs/data/conv_grid_means.json).
 
+### The row, inside the one big matrix (§5.56)
+
+`fc1`'s 64 rows of 784 weights, each with its own codebook, walked down from K = 16 towards 4
+in order of error added per byte saved (129 steps, 10 s per seed). Rows cost more first: the
+all-16 row layer is 29,878 B of payload against 24,427 B for one codebook, 4,096 B of that the
+64 codebooks themselves — but it is −0.01 where the single codebook at 16 is −0.28. At 80% of
+the all-16 cost (22 rows at 4, 3 at 8, 39 at 16) the layer is 25,447 B of payload, 539 B
+cheaper than the single codebook and 0.27 points better on every seed, 4.06 bits per weight
+against 4.14. At 23,949 B rows are −0.03 where the tensor chord interpolates to −0.33. Payload
+only: a row-grained layer is a new format, and 64 entries would pay more container than the
+494 B one entry pays.
+
+Reproduce with `python scripts/row_codebook.py --seed 0/1/2` (then `--means`); data in
+[`docs/data/row_codebook.json`](docs/data/row_codebook.json) and its seeds, means in
+[`docs/data/row_codebook_means.json`](docs/data/row_codebook_means.json).
+
 Reproduce with `python scripts/layout_cost.py`; data in
 [`docs/data/layout_cost.json`](docs/data/layout_cost.json).
 

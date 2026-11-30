@@ -111,6 +111,7 @@ jobs
   search     enumerate every per-tensor assignment at two levels (§5.53)
   grid       the same enumeration with K = 8 allowed per tensor (§5.54)
   convgrid   the same enumeration on the 52k conv net (§5.55)
+  rows       per-row codebooks inside fc1 of that net (§5.56)
   entropy    measure the prefix tax against rANS (paper §5.47)          (~1 min)
   all        test, then conv at seeds 0 1 2, then entropy
   shell      open a shell with the venv active
@@ -418,6 +419,17 @@ job_convgrid() {
   run convgrid-means "$REPO" "$PYTHON" scripts/layer_search.py --means --output conv_grid
 }
 
+job_rows() {
+  need_venv
+  local seed tag
+  for seed in $SEEDS; do
+    if [ "$seed" = 0 ]; then tag=""; else tag="_s$seed"; fi
+    run "rows-seed$seed" "$REPO" "$PYTHON" scripts/row_codebook.py \
+      --epochs "$EPOCHS" --seed "$seed" --tag "$tag" || return 1
+  done
+  run rows-means "$REPO" "$PYTHON" scripts/row_codebook.py --means
+}
+
 job_mixed() {
   need_venv
   local seed tag
@@ -483,6 +495,7 @@ case "$JOB" in
   search) preflight; job_search ;;
   grid) preflight; job_grid ;;
   convgrid) preflight; job_convgrid ;;
+  rows) preflight; job_rows ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;
   shell)
