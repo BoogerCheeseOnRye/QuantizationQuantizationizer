@@ -1872,3 +1872,38 @@ def test_the_row_layer_stops_paying_at_64_weights_a_row():
     assert "Table 67" in section
     for text in ("2.57×", "1.70×", "995", "735 B", "0.18 points", "85.3%"):
         assert text in section, text
+
+
+def test_the_shared_table_layer_buys_accuracy_but_not_bytes():
+    """§5.64: grouping rows into blocks costs bytes at both shapes, at every count."""
+    import json
+
+    data = PAPER.parent / "data"
+    conv = json.loads((data / "block_conv_means.json").read_text(encoding="utf-8"))
+    narrow = json.loads((data / "block_narrow_means.json").read_text(encoding="utf-8"))
+    assert conv["seeds"] == [0, 1, 2] == narrow["seeds"]
+    assert conv["blocks"] == narrow["blocks"] == [2, 4, 8, 16, 32, 64]
+    assert all(row["container_round_trip"] for row in conv["archives"] + narrow["archives"])
+
+    for payload in (conv, narrow):
+        by = {row["label"]: row for row in payload["archives"]}
+        plain = by["one codebook, K = 16"]
+        for groups in payload["blocks"]:
+            entry = by[f"blocks, {groups} of rows, K = 16"]
+            assert entry["kind"] == "codebook-blocks", groups
+            assert entry["deflate_bytes"] > plain["deflate_bytes"], groups
+        assert "rows fc1.weight at 70%" in by
+
+    by = {row["label"]: row for row in conv["archives"]}
+    assert by["one codebook, K = 16"]["deflate_bytes"] == 26524
+    assert by["blocks, 2 of rows, K = 16"]["deflate_bytes"] == 27005
+    assert by["blocks, 2 of rows, K = 16"]["block_rows"] == [32, 32]
+    assert by["rows fc1.weight at 70%"]["deflate_bytes"] == 23042
+    assert by["rows fc1.weight at 70%"]["deflate_bytes"] < by[
+        "blocks, 2 of rows, K = 16"]["deflate_bytes"]
+    assert by["rows fc1.weight at 70%"]["rows_at"] == {"4": 23, "8": 21, "16": 20}
+
+    section = PAPER.read_text(encoding="utf-8").split("5.64 The shared table")[1].split("<h2>")[0]
+    assert "Table 68" in section and "Table 69" in section
+    for text in ("27,005", "23,042", "42,240", "13.1%", "per weight"):
+        assert text in section, text

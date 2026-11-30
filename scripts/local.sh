@@ -119,6 +119,7 @@ jobs
   rowguard   the loosened 'auto:SAVE:BAND' guard swept (§5.61)
   transformerrows the row layer on a transformer, both row directions (§5.62)
   narrowrows the row layer at 1,024 rows of 64 (§5.63)
+  blockrows  grouped codebooks on the conv and narrow nets (§5.64)
   entropy    measure the prefix tax against rANS (paper §5.47)          (~1 min)
   all        test, then conv at seeds 0 1 2, then entropy
   shell      open a shell with the venv active
@@ -537,6 +538,20 @@ job_narrowrows() {
   run narrowrows-means "$REPO" "$PYTHON" scripts/narrow_rows.py --means
 }
 
+job_blockrows() {
+  need_venv
+  local seed tag model
+  for model in conv narrow; do
+    for seed in $SEEDS; do
+      if [ "$seed" = 0 ]; then tag=""; else tag="_s$seed"; fi
+      run "blockrows-$model$seed" "$REPO" "$PYTHON" scripts/block_archive.py \
+        --model "$model" --seed "$seed" --tag "$tag" --train || return 1
+    done
+    run "blockrows-$model-means" "$REPO" "$PYTHON" scripts/block_archive.py \
+      --model "$model" --means --output "block_$model" || return 1
+  done
+}
+
 job_rows() {
   need_venv
   local seed tag
@@ -621,6 +636,7 @@ case "$JOB" in
   rowguard) preflight; job_rowguard ;;
   transformerrows) preflight; job_transformerrows ;;
   narrowrows) preflight; job_narrowrows ;;
+  blockrows) preflight; job_blockrows ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;
   shell)

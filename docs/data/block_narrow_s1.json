@@ -1,0 +1,475 @@
+{
+  "task": "block codebooks on the narrow net",
+  "model": "narrow",
+  "rows": {
+    "fc1.weight": {
+      "width": 64,
+      "ratio": 3.65,
+      "spread": 0.179
+    },
+    "fc2.weight": {
+      "width": 1024,
+      "ratio": 1.24,
+      "spread": 0.069
+    }
+  },
+  "seed": 1,
+  "targets": [
+    "fc1.weight"
+  ],
+  "shares": [
+    0.7,
+    0.6
+  ],
+  "levels": [
+    8,
+    16,
+    24,
+    32,
+    48,
+    64
+  ],
+  "blocks": [
+    2,
+    4,
+    8,
+    16,
+    32,
+    64
+  ],
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) E-2388G CPU @ 3.20GHz",
+    "threads": 2,
+    "torch": "2.15.0+cpu"
+  },
+  "parameters": 76810,
+  "fp32_bytes": 307240,
+  "baseline_accuracy": 94.78,
+  "archives": [
+    {
+      "label": "one codebook, K = 8",
+      "target": "fc1.weight",
+      "kind": "codebook",
+      "kinds": {
+        "fc1.weight": "codebook",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "zip_bytes": 35341,
+      "deflate_bytes": 31841,
+      "layer_payload_bytes": 23888.0,
+      "rows_at": null,
+      "block_rows": null,
+      "container_round_trip": true,
+      "accuracy": 94.07,
+      "delta_points": -0.71
+    },
+    {
+      "label": "one codebook, K = 16",
+      "target": "fc1.weight",
+      "kind": "codebook",
+      "kinds": {
+        "fc1.weight": "codebook",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "zip_bytes": 45325,
+      "deflate_bytes": 41963,
+      "layer_payload_bytes": 32478.0,
+      "rows_at": null,
+      "block_rows": null,
+      "container_round_trip": true,
+      "accuracy": 94.61,
+      "delta_points": -0.17
+    },
+    {
+      "label": "one codebook, K = 24",
+      "target": "fc1.weight",
+      "kind": "codebook",
+      "kinds": {
+        "fc1.weight": "codebook",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "zip_bytes": 51405,
+      "deflate_bytes": 48044,
+      "layer_payload_bytes": 37649.0,
+      "rows_at": null,
+      "block_rows": null,
+      "container_round_trip": true,
+      "accuracy": 94.5,
+      "delta_points": -0.28
+    },
+    {
+      "label": "one codebook, K = 32",
+      "target": "fc1.weight",
+      "kind": "codebook",
+      "kinds": {
+        "fc1.weight": "codebook",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "zip_bytes": 55117,
+      "deflate_bytes": 51908,
+      "layer_payload_bytes": 40918.0,
+      "rows_at": null,
+      "block_rows": null,
+      "container_round_trip": true,
+      "accuracy": 94.65,
+      "delta_points": -0.13
+    },
+    {
+      "label": "one codebook, K = 48",
+      "target": "fc1.weight",
+      "kind": "codebook",
+      "kinds": {
+        "fc1.weight": "codebook",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "zip_bytes": 61325,
+      "deflate_bytes": 58169,
+      "layer_payload_bytes": 46226.0,
+      "rows_at": null,
+      "block_rows": null,
+      "container_round_trip": true,
+      "accuracy": 94.67,
+      "delta_points": -0.11
+    },
+    {
+      "label": "one codebook, K = 64",
+      "target": "fc1.weight",
+      "kind": "codebook",
+      "kinds": {
+        "fc1.weight": "codebook",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "zip_bytes": 65037,
+      "deflate_bytes": 61778,
+      "layer_payload_bytes": 49370.0,
+      "rows_at": null,
+      "block_rows": null,
+      "container_round_trip": true,
+      "accuracy": 94.71,
+      "delta_points": -0.07
+    },
+    {
+      "label": "blocks, 2 of rows, K = 16",
+      "target": "fc1.weight",
+      "kind": "codebook-blocks",
+      "kinds": {
+        "fc1.weight": "codebook-blocks",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook-blocks",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "zip_bytes": 47539,
+      "deflate_bytes": 42211,
+      "layer_payload_bytes": 32581.0,
+      "rows_at": null,
+      "block_rows": [
+        512,
+        512
+      ],
+      "container_round_trip": true,
+      "accuracy": 94.43,
+      "delta_points": -0.35
+    },
+    {
+      "label": "blocks, 4 of rows, K = 16",
+      "target": "fc1.weight",
+      "kind": "codebook-blocks",
+      "kinds": {
+        "fc1.weight": "codebook-blocks",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook-blocks",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "zip_bytes": 47795,
+      "deflate_bytes": 42515,
+      "layer_payload_bytes": 32746.0,
+      "rows_at": null,
+      "block_rows": [
+        256,
+        256,
+        256,
+        256
+      ],
+      "container_round_trip": true,
+      "accuracy": 94.51,
+      "delta_points": -0.27
+    },
+    {
+      "label": "blocks, 8 of rows, K = 16",
+      "target": "fc1.weight",
+      "kind": "codebook-blocks",
+      "kinds": {
+        "fc1.weight": "codebook-blocks",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook-blocks",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "zip_bytes": 48499,
+      "deflate_bytes": 43138,
+      "layer_payload_bytes": 33113.0,
+      "rows_at": null,
+      "block_rows": [
+        128,
+        128,
+        128,
+        128,
+        128,
+        128,
+        128,
+        128
+      ],
+      "container_round_trip": true,
+      "accuracy": 94.51,
+      "delta_points": -0.27
+    },
+    {
+      "label": "blocks, 16 of rows, K = 16",
+      "target": "fc1.weight",
+      "kind": "codebook-blocks",
+      "kinds": {
+        "fc1.weight": "codebook-blocks",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook-blocks",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "zip_bytes": 49331,
+      "deflate_bytes": 43883,
+      "layer_payload_bytes": 33865.0,
+      "rows_at": null,
+      "block_rows": [
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64
+      ],
+      "container_round_trip": true,
+      "accuracy": 94.52,
+      "delta_points": -0.26
+    },
+    {
+      "label": "blocks, 32 of rows, K = 16",
+      "target": "fc1.weight",
+      "kind": "codebook-blocks",
+      "kinds": {
+        "fc1.weight": "codebook-blocks",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook-blocks",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "zip_bytes": 50867,
+      "deflate_bytes": 45028,
+      "layer_payload_bytes": 35354.0,
+      "rows_at": null,
+      "block_rows": [
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32,
+        32
+      ],
+      "container_round_trip": true,
+      "accuracy": 94.55,
+      "delta_points": -0.23
+    },
+    {
+      "label": "blocks, 64 of rows, K = 16",
+      "target": "fc1.weight",
+      "kind": "codebook-blocks",
+      "kinds": {
+        "fc1.weight": "codebook-blocks",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook-blocks",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "zip_bytes": 53939,
+      "deflate_bytes": 47200,
+      "layer_payload_bytes": 38315.0,
+      "rows_at": null,
+      "block_rows": [
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16
+      ],
+      "container_round_trip": true,
+      "accuracy": 94.47,
+      "delta_points": -0.31
+    },
+    {
+      "label": "rows fc1.weight at 70%",
+      "target": "fc1.weight",
+      "kind": "codebook-rows",
+      "kinds": {
+        "fc1.weight": "codebook-rows",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "row_policy": {
+        "fc1.weight": 0.7
+      },
+      "zip_bytes": 108674,
+      "deflate_bytes": 81434,
+      "layer_payload_bytes": 95163.0,
+      "rows_at": {
+        "4": 17,
+        "8": 690,
+        "16": 317
+      },
+      "block_rows": null,
+      "container_round_trip": true,
+      "accuracy": 94.73,
+      "delta_points": -0.05
+    },
+    {
+      "label": "rows fc1.weight at 60%",
+      "target": "fc1.weight",
+      "kind": "codebook-rows",
+      "kinds": {
+        "fc1.weight": "codebook-rows",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "row_policy": {
+        "fc1.weight": 0.6
+      },
+      "zip_bytes": 99138,
+      "deflate_bytes": 71478,
+      "layer_payload_bytes": 85609.0,
+      "rows_at": {
+        "4": 27,
+        "8": 913,
+        "16": 84
+      },
+      "block_rows": null,
+      "container_round_trip": true,
+      "accuracy": 94.71,
+      "delta_points": -0.07
+    }
+  ],
+  "note": "each archive is decoded and scored; a block layer stores N codebooks and N tables instead of one per row, so adaptivity is bought in N"
+}

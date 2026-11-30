@@ -4428,9 +4428,118 @@
       §5.58 put the boundary between 144 and 288 weights a row; the transformer's 96 cost 6.8%
       and this 64 costs 70%, so below the boundary, narrowing the row makes it worse quickly.
       The next step for this shape is not another budget — it is a layer that shares one table
-      across rows, which is a new format and has not been built. Data:
+      across rows, which §5.64 builds and measures. Data:
       <code>docs/data/narrow_rows.json</code> with its <code>_s1</code>/<code>_s2</code> twins,
       means in <code>docs/data/narrow_rows_means.json</code>.
+    </p>
+
+    <h2>5.64 The shared table, built — and what the row layer's win was</h2>
+    <p>
+      §5.63 ended with the one format it had not tried: a layer that shares a codebook and a
+      table across rows instead of paying one per row. This section builds it.
+      <code>--codebook-blocks N</code> cuts every encoded 2-D tensor into N contiguous groups
+      of rows and fits each group its own K = 16 codebook and Huffman table, so a tensor that
+      paid 64 books pays N instead. At N = 64 on a 64-row tensor the layer is the row layer's
+      format without its budget: one row per block, every row at the full codebook. The decoder
+      reads one flat field per block property — codebooks, padded length tables, streams,
+      sizes, bit and byte counts, row counts — so the packed container stores the layer like
+      any other tensor and the archive stays version 2.
+    </p>
+    <table>
+      <caption><strong>Table 68.</strong> The block layer on the 52k conv net
+      (<code>fc1</code> 64×784), mean of three seeds, every archive decoded and scored. The
+      option is global, so <code>conv1</code>, <code>conv2</code> and <code>fc2</code> are
+      blocked too. × plain is the deflate size relative to the K = 16 archive; Δ is the
+      held-out change with its span across seeds.</caption>
+      <thead>
+        <tr><th>Archive</th><th>zip</th><th>deflate</th><th>× plain</th><th>Δ points</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>one codebook, K = 8</td><td>23,966</td><td>18,560</td><td>0.70×</td><td>−0.83 (1.49)</td></tr>
+        <tr><td>one codebook, K = 16</td><td>31,624</td><td>26,524</td><td>1.00×</td><td>−0.28 (0.33)</td></tr>
+        <tr><td>one codebook, K = 24</td><td>36,083</td><td>30,984</td><td>1.17×</td><td>−0.08 (0.45)</td></tr>
+        <tr><td>one codebook, K = 32</td><td>38,920</td><td>33,855</td><td>1.28×</td><td>−0.10 (0.22)</td></tr>
+        <tr><td>one codebook, K = 48</td><td>43,294</td><td>38,373</td><td>1.45×</td><td>−0.07 (0.14)</td></tr>
+        <tr><td>one codebook, K = 64</td><td>46,174</td><td>41,107</td><td>1.55×</td><td>−0.05 (0.20)</td></tr>
+        <tr class="highlight"><td>blocks, 2 groups</td><td>36,163</td><td>27,005</td><td>1.02×</td><td>−0.38 (0.80)</td></tr>
+        <tr><td>blocks, 4 groups</td><td>36,803</td><td>27,603</td><td>1.04×</td><td>−0.26 (0.58)</td></tr>
+        <tr><td>blocks, 8 groups</td><td>38,083</td><td>28,759</td><td>1.08×</td><td>−0.12 (0.36)</td></tr>
+        <tr><td>blocks, 16 groups</td><td>40,067</td><td>30,078</td><td>1.13×</td><td>−0.14 (0.35)</td></tr>
+        <tr><td>blocks, 32 groups</td><td>41,731</td><td>31,417</td><td>1.18×</td><td>−0.09 (0.26)</td></tr>
+        <tr><td>blocks, 64 groups</td><td>45,102</td><td>33,893</td><td>1.28×</td><td>−0.04 (0.21)</td></tr>
+        <tr><td>rows <code>fc1</code> at 70%</td><td>29,951</td><td>23,042</td><td>0.87×</td><td>−0.31 (0.48)</td></tr>
+        <tr><td>rows <code>fc1</code> at 60%</td><td>26,751</td><td>20,074</td><td>0.76×</td><td>−0.51 (0.62)</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The block layer buys accuracy and never bytes. Two groups pay 27,005 B, 481 bytes more
+      than plain, for −0.38 against −0.28: halving the table count and fitting two codebooks is
+      a 1.8% increase and 0.10 points worse, so sharing the tables on its own does nothing.
+      Every further split costs 0.5 to 1.4 kB and buys 0.02 to 0.12 points: 28,759 B at −0.12,
+      30,078 at −0.14, 31,417 at −0.09, 33,893 at −0.04. The dip at 16 groups is inside the
+      spans. Against the single codebook at the same size the block counts are a wash — at
+      30 kB, 16 groups is 906 B cheaper than K = 24 (30,984) and 0.06 points worse, both inside
+      a 0.35 to 0.45 span; at 34 kB, 64 groups and K = 32 are 38 bytes apart with 0.06 points
+      between them, inside 0.21. The row layer stays the only archive below plain: 23,042 B at
+      70%, 3,963 bytes under the cheapest block archive and, against it, 0.07 points better —
+      a byte difference the spans cannot explain away.
+    </p>
+    <table>
+      <caption><strong>Table 69.</strong> The same sweep on the narrow net's 1,024×64
+      <code>fc1</code>, mean of three seeds, decoded and scored. Two groups put 512 rows in
+      each block; 64 put 16. × plain and Δ as in Table 68.</caption>
+      <thead>
+        <tr><th>Archive</th><th>zip</th><th>deflate</th><th>× plain</th><th>Δ points</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>one codebook, K = 8</td><td>35,362</td><td>31,852</td><td>0.76×</td><td>−0.72 (0.34)</td></tr>
+        <tr><td>one codebook, K = 16</td><td>45,346</td><td>41,980</td><td>1.00×</td><td>−0.25 (0.27)</td></tr>
+        <tr><td>one codebook, K = 24</td><td>51,405</td><td>48,065</td><td>1.14×</td><td>−0.17 (0.19)</td></tr>
+        <tr><td>one codebook, K = 32</td><td>55,202</td><td>51,929</td><td>1.24×</td><td>−0.08 (0.13)</td></tr>
+        <tr><td>one codebook, K = 48</td><td>61,346</td><td>58,189</td><td>1.39×</td><td>−0.07 (0.07)</td></tr>
+        <tr><td>one codebook, K = 64</td><td>65,037</td><td>61,771</td><td>1.47×</td><td>−0.02 (0.10)</td></tr>
+        <tr class="highlight"><td>blocks, 2 groups</td><td>47,560</td><td>42,240</td><td>1.01×</td><td>−0.28 (0.22)</td></tr>
+        <tr><td>blocks, 4 groups</td><td>47,859</td><td>42,552</td><td>1.01×</td><td>−0.26 (0.20)</td></tr>
+        <tr><td>blocks, 8 groups</td><td>48,542</td><td>43,155</td><td>1.03×</td><td>−0.21 (0.17)</td></tr>
+        <tr><td>blocks, 16 groups</td><td>49,331</td><td>43,899</td><td>1.05×</td><td>−0.21 (0.11)</td></tr>
+        <tr><td>blocks, 32 groups</td><td>50,867</td><td>45,039</td><td>1.07×</td><td>−0.19 (0.11)</td></tr>
+        <tr><td>blocks, 64 groups</td><td>53,939</td><td>47,205</td><td>1.12×</td><td>−0.22 (0.15)</td></tr>
+        <tr><td>rows <code>fc1</code> at 70%</td><td>108,695</td><td>81,456</td><td>1.94×</td><td>−0.19 (0.33)</td></tr>
+        <tr><td>rows <code>fc1</code> at 60%</td><td>99,138</td><td>71,496</td><td>1.70×</td><td>−0.20 (0.29)</td></tr>
+      </tbody>
+    </table>
+    <p>
+      At 64 weights a row the wall does not move. The whole sweep sits between 42,240 B (two
+      groups) and 47,205 B (64), every point 0.6% to 12.5% above plain, and the closest one is
+      0.03 points worse than plain. A larger single codebook is available at 48,065 B for
+      −0.17, but that is more bytes for better accuracy, the same trade the blocks offer. The
+      arithmetic is the same as §5.63's: 64 weights need 64 bytes of K = 16 codebook, one byte
+      per weight, and it makes no difference whether one row or 512 rows share it. Grouping
+      changes who owns the book, not how many bytes the book costs; the book has to span the
+      values it codes, so sharing it means either fewer, coarser entries — which is a smaller
+      K — or N of them, which is the block layer.
+    </p>
+    <p>
+      That is what the two tables together say the row layer's 13.1% was. If table sharing had
+      been the win, two groups would have found most of it, because they cut the table count
+      from 64 to 2; instead two groups cost 1.8% more. What the row layer does that the block
+      layer cannot is give each row its own K. On the first seed's 70% archive, 23 rows sit at
+      K = 4, 21 at K = 8 and 20 at K = 16, so the rows that can afford it pay 2 bits per weight
+      and the rest pay 4; the block layer fixes K = 16 for every block and only moves the
+      boundaries, which is why its curve follows a codebook-size knob and not a sharing one.
+      The row layer is a rate allocator that happens to use rows as its unit; the block layer is
+      a fitting device that happens to share tables.
+    </p>
+    <p>
+      The layer is therefore built, measured and not a replacement for anything: it never beats
+      plain on bytes at either shape and never reaches the row layer's bytes at 784. Its one
+      defensible point is interpolation — 8 groups on the conv net, 28,759 B for −0.12, 8.4%
+      over plain and 0.16 points better, sitting between K = 16 and K = 24 with the differences
+      inside the seed span. The version worth measuring next combines the two mechanisms: a
+      per-block K chosen against a global share, which would let blocks allocate rate the way
+      rows do. That has not been built. Data: <code>docs/data/block_conv.json</code> and
+      <code>docs/data/block_narrow.json</code>, each with its <code>_s1</code>/<code>_s2</code>
+      twins and a <code>_means.json</code>.
     </p>
 
     <h2>6. The rate floor, and the one measurement that got past it</h2>
@@ -4480,7 +4589,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 68.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 70.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -4568,11 +4677,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 69).
+      rule and the same coder (Table 71).
     </p>
     <table>
       <caption>
-        <strong>Table 69.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 71.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -4619,12 +4728,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 70 edits
+      an edit is representable only if it crosses a rounding boundary. Table 72 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 70.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 72.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

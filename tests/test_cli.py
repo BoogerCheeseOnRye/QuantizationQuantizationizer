@@ -256,6 +256,35 @@ def test_the_cli_takes_row_codebooks(tmp_path):
     ).decompress(artifact)["2.weight"])
 
 
+def test_the_cli_takes_block_codebooks(tmp_path):
+    """§5.64: --codebook-blocks groups rows so one table serves each group."""
+    model = make_model()
+    model_path = tmp_path / "model.pt"
+    torch.save({"state_dict": model.state_dict()}, model_path)
+    archive = tmp_path / "blocks.thebat"
+    result = CliRunner().invoke(cli, [
+        "compress", str(model_path), "-o", str(archive), "--mode", "codebook",
+        "--codebook-size", "8", "--codebook-blocks", "4",
+    ])
+    assert result.exit_code == 0, result.output
+    artifact = ModelCompressor.load(str(archive))
+    layer = artifact["layers"]["2.weight"]
+    rows = model[2].weight.shape[0]
+    assert layer["kind"] == "codebook-blocks"
+    assert artifact["config"]["codebook_blocks"] == 4
+    assert artifact["version"] == 2, "a self-describing layer needs no new version"
+    assert len(layer["block_sizes"]) == min(4, rows)
+    assert int(layer["block_rows"].sum()) == rows
+    restored = ModelCompressor(mode="codebook", codebook_size=8).decompress(artifact)
+    assert restored["2.weight"].shape == model[2].weight.shape
+
+    bad = CliRunner().invoke(cli, [
+        "compress", str(model_path), "-o", str(tmp_path / "bad.thebat"), "--mode", "codebook",
+        "--codebook-blocks", "1",
+    ])
+    assert bad.exit_code != 0 and "codebook_blocks" in bad.output
+
+
 def test_the_auto_row_policy_decides_from_the_tensor_alone():
     """§5.59: 'auto' takes rows on a wide, heterogeneous tensor and declines a narrow one."""
     from bat import parse_row_codebook

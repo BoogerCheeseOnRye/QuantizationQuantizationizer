@@ -86,6 +86,16 @@ def _canonical_row_share(share) -> object:
     return f"auto:{saving:g}:{band:g}"
 
 
+def _check_codebook_blocks(blocks: int, mode: str, row_shares: Dict[str, object]) -> None:
+    """Reject a block count that cannot be a set of row groups, or that clashes."""
+    if blocks and not 2 <= blocks <= 4096:
+        raise ValueError(f"codebook_blocks must be 0 (off) or in [2, 4096], got {blocks!r}")
+    if blocks and mode != "codebook":
+        raise ValueError("block codebooks are a codebook-mode feature")
+    if blocks and row_shares:
+        raise ValueError("codebook_blocks and row_codebook_shares are alternatives")
+
+
 def _check_row_codebook_shares(shares: Dict[str, object]) -> None:
     """Reject a row budget that is not a fraction of the all-rows-at-K cost, or 'auto'."""
     for name, share in shares.items():
@@ -946,6 +956,7 @@ class ModelCompressor:
         flat: bool = False,
         layer_codebook_sizes: Optional[Dict[str, int]] = None,
         row_codebook_shares: Optional[Dict[str, float]] = None,
+        codebook_blocks: int = 0,
     ):
         if mode not in self.MODES:
             raise ValueError(f"mode must be one of {self.MODES}, got {mode!r}")
@@ -1017,6 +1028,8 @@ class ModelCompressor:
         _check_row_codebook_shares(self.row_codebook_shares)
         if self.row_codebook_shares and mode != "codebook":
             raise ValueError("row codebooks are a codebook-mode feature")
+        self.codebook_blocks = int(codebook_blocks)
+        _check_codebook_blocks(self.codebook_blocks, mode, self.row_codebook_shares)
         self.sparse_coder = SparseIndexCoder(self.sparsity)
 
     # -- helpers ---------------------------------------------------------
@@ -1117,34 +1130,7 @@ class ModelCompressor:
             base["payload_bits"] = int(comp["payload_bits"])
             return base
         else:
-            share = self.row_codebook_shares.get(name)
-            if share is None:
-                share = self.row_codebook_shares.get("*")
-            if share is not None:
-                entry, row_bits = self._encode_row_arm(weight, share)
-                if entry is not None:
-                    base.update(entry)
-                    base["payload_bits"] = int(row_bits)
-                    return base
-            sharer = self.sharer
-            size = self.layer_codebook_sizes.get(name)
-            if size is not None and size != self.codebook_size:
-                sharer = StructuredWeightSharing(size)
-            comp = sharer.compress_layer(weight)
-            codebook = torch.as_tensor(comp["codebook"]).to(torch.float32)
-            entry = {"codebook": codebook}
-            if self.entropy == "rans" or (self.flat and int(codebook.numel()) > 1):
-                entry.update(self._code_stream(_to_numpy(comp["indices"]), int(codebook.numel())))
-            else:
-                entry.update(
-                    {
-                        "code_lengths": comp["code_lengths"],
-                        "data": comp["data"],
-                        "nbits": int(comp["nbits"]),
-                    }
-                )
-            entry.update({"zeros": 0, "channels": int(codebook.numel())})
-            base.update(entry)
+            return self._codebook_layer(name, weight, base)
 
         side_bits = 0
         if "code_lengths" in base:
@@ -1158,6 +1144,105 @@ class ModelCompressor:
             + (int(base["codebook"].numel()) if "codebook" in base else 0) * BITS_PER_FP32
         )
         return base
+
+    def _codebook_layer(self, name: str, weight: torch.Tensor, base: Dict[str, object]):
+        """One codebook, the row layer, or the block layer, in that order of precedence."""
+        share = self.row_codebook_shares.get(name)
+        if share is None:
+            share = self.row_codebook_shares.get("*")
+        if share is not None:
+            entry, row_bits = self._encode_row_arm(weight, share)
+            if entry is not None:
+                base.update(entry)
+                base["payload_bits"] = int(row_bits)
+                return base
+        if self.codebook_blocks:
+            return self._blocked_layer(weight, base)
+        sharer = self.sharer
+        size = self.layer_codebook_sizes.get(name)
+        if size is not None and size != self.codebook_size:
+            sharer = StructuredWeightSharing(size)
+        comp = sharer.compress_layer(weight)
+        codebook = torch.as_tensor(comp["codebook"]).to(torch.float32)
+        entry = {"codebook": codebook}
+        if self.entropy == "rans" or (self.flat and int(codebook.numel()) > 1):
+            entry.update(self._code_stream(_to_numpy(comp["indices"]), int(codebook.numel())))
+        else:
+            entry.update(
+                {
+                    "code_lengths": comp["code_lengths"],
+                    "data": comp["data"],
+                    "nbits": int(comp["nbits"]),
+                }
+            )
+        entry.update({"zeros": 0, "channels": int(codebook.numel())})
+        base.update(entry)
+        side_bits = 0
+        if "code_lengths" in base:
+            side_bits += int(base["code_lengths"].numel()) * 8
+        if "freqs" in base:
+            side_bits += int(base["freqs"].numel()) * 16
+        base["payload_bits"] = (
+            int(base["data"].numel()) * 8
+            + side_bits
+            + int(base["codebook"].numel()) * BITS_PER_FP32
+        )
+        return base
+
+    def _blocked_layer(self, weight: torch.Tensor, base: Dict[str, object]):
+        entry, block_bits = self._encode_blocks(weight)
+        base.update(entry)
+        base["payload_bits"] = int(block_bits)
+        return base
+
+    def _encode_blocks(self, weight: torch.Tensor):
+        """Contiguous blocks of rows, each with its own codebook and Huffman table.
+
+        The per-row layer pays one table per row, which at 64 weights a row is more than
+        the weights cost (§5.63). Here the rows are cut into ``codebook_blocks`` groups and
+        the group shares one table, so adaptivity is bought in N tables instead of one per
+        row. Blocks differ only in size by at most one row.
+        """
+        rows = int(weight.shape[0])
+        blocks = min(int(self.codebook_blocks), rows)
+        bounds = [(rows * index) // blocks for index in range(blocks + 1)]
+        codebooks, lengths, data, sizes, nbits, counts, nbytes = [], [], [], [], [], [], []
+        top = 0
+        for index in range(blocks):
+            piece = weight[bounds[index]: bounds[index + 1]]
+            comp = self.sharer.compress_layer(piece)
+            codebook = np.asarray(comp["codebook"], dtype=np.float32).reshape(-1)
+            table = np.asarray(comp["code_lengths"], dtype=np.uint8).reshape(-1)
+            stream = np.asarray(comp["data"], dtype=np.uint8).reshape(-1)
+            codebooks.append(codebook)
+            lengths.append(table)
+            data.append(stream)
+            sizes.append(int(codebook.size))
+            nbits.append(int(comp["nbits"]))
+            counts.append(int(piece.shape[0]))
+            nbytes.append(int(stream.size))
+            top = max(top, int(codebook.size), int(table.size))
+        padded = np.zeros((blocks, top), dtype=np.uint8)
+        for index, table in enumerate(lengths):
+            padded[index, : table.size] = table
+        entry = {
+            "kind": "codebook-blocks",
+            "block_codebooks": torch.from_numpy(np.concatenate(codebooks)),
+            "block_lengths": torch.from_numpy(padded),
+            "block_data": torch.from_numpy(np.concatenate(data)),
+            "block_sizes": torch.from_numpy(np.asarray(sizes, dtype=np.int32)),
+            "block_nbits": torch.from_numpy(np.asarray(nbits, dtype=np.int32)),
+            "block_bytes": torch.from_numpy(np.asarray(nbytes, dtype=np.int32)),
+            "block_rows": torch.from_numpy(np.asarray(counts, dtype=np.int32)),
+            "zeros": 0,
+            "channels": blocks,
+        }
+        # One size, bit count and byte count per block, and the padded tables, are payload.
+        bits = (int(entry["block_data"].numel()) * 8
+                + int(padded.size) * 8
+                + int(entry["block_codebooks"].numel()) * BITS_PER_FP32
+                + blocks * (32 + 32 + 32))
+        return entry, bits
 
     def _row_levels(self) -> Tuple[int, ...]:
         """The family each row may take: a quarter, a half, and all of K."""
@@ -1313,6 +1398,28 @@ class ModelCompressor:
         return chosen
 
     @staticmethod
+    def _decode_block_layer(layer, shape, count) -> torch.Tensor:
+        sizes = _to_numpy(layer["block_sizes"]).astype(np.int64).reshape(-1)
+        codebooks = _to_numpy(layer["block_codebooks"]).astype(np.float32).reshape(-1)
+        lengths = _to_numpy(layer["block_lengths"])
+        nbits = _to_numpy(layer["block_nbits"]).astype(np.int64).reshape(-1)
+        nbytes = _to_numpy(layer["block_bytes"]).astype(np.int64).reshape(-1)
+        counts = _to_numpy(layer["block_rows"]).astype(np.int64).reshape(-1)
+        data = _to_numpy(layer["block_data"]).reshape(-1)
+        width = count // int(counts.sum())
+        pieces, cursor, table_at = [], 0, 0
+        for index, size in enumerate(sizes):
+            chunk = data[cursor: cursor + int(nbytes[index])]
+            cursor += int(nbytes[index])
+            coder = HuffmanCoder(lengths[index, : int(size)].copy())
+            symbols = coder.decode(chunk, int(nbits[index]),
+                                   int(counts[index]) * width).astype(np.int64)
+            table = codebooks[table_at: table_at + int(size)]
+            table_at += int(size)
+            pieces.append(table[symbols])
+        return torch.from_numpy(np.concatenate(pieces)).reshape(shape)
+
+    @staticmethod
     def _decode_row_layer(layer, shape, count) -> torch.Tensor:
         sizes = _to_numpy(layer["row_sizes"]).astype(np.int64).reshape(-1)
         codebooks = _to_numpy(layer["row_codebooks"]).astype(np.float32).reshape(-1)
@@ -1442,8 +1549,7 @@ class ModelCompressor:
             "layers": layers,
             "tensor_order": list(state.keys()),
         }
-        if self.layer_codebook_sizes or self.row_codebook_shares:
-            self._record_codebook_map(artifact, layers)
+        self._record_options(artifact)
         if self.side_dtype == "fp16":
             # The uncoded side channels -- per-channel scales, codebooks and passthrough
             # tensors -- are the only float32 payload left in an encoded archive. Storing
@@ -1451,19 +1557,17 @@ class ModelCompressor:
             # so the packed header and every earlier archive stay byte-identical.
             half = torch.float16
             for layer in layers.values():
-                for key in ("scale", "codebook", "tensor", "row_codebooks"):
+                for key in ("scale", "codebook", "tensor", "row_codebooks", "block_codebooks"):
                     value = layer.get(key)
                     if isinstance(value, torch.Tensor) and value.is_floating_point():
                         layer[key] = value.to(half)
                 if layer["kind"] == "raw" or any(
-                    k in layer for k in ("scale", "codebook", "row_codebooks")
+                    k in layer for k in ("scale", "codebook", "row_codebooks", "block_codebooks")
                 ):
                     layer["stored_dtype"] = "float16"
             # Only recorded when it is not the default: an extra config key would change
             # the header bytes and with them every published archive size.
             artifact["config"]["side_dtype"] = "fp16"
-        else:
-            pass
         if self.entropy != "huffman":
             # Only recorded when it is not the default, for the same reason as side_dtype:
             # a new config key would change every earlier archive's header bytes.
@@ -1512,6 +1616,13 @@ class ModelCompressor:
                 f"floor): {raw}"
             )
         artifact["config"]["codebook_sizes"] = dict(self.layer_codebook_sizes)
+
+    def _record_options(self, artifact: Dict[str, object]) -> None:
+        """Write the optional choices this archive was asked for into its header."""
+        if self.layer_codebook_sizes or self.row_codebook_shares:
+            self._record_codebook_map(artifact, artifact["layers"])
+        if self.codebook_blocks:
+            artifact["config"]["codebook_blocks"] = self.codebook_blocks
 
     def _record_codebook_map(self, artifact: Dict[str, object],
                              layers: Dict[str, Dict[str, object]]) -> None:
@@ -1636,9 +1747,10 @@ class ModelCompressor:
             return flat[start:stop].clone()
         if kind == "sparse":
             raise ValueError("sparse layers index positions, not a dense symbol stream")
-        if kind == "codebook-rows":
+        if kind in ("codebook-rows", "codebook-blocks"):
             raise ValueError(
-                "row-coded layers keep one stream per row; decode the whole layer instead"
+                "row- and block-coded layers keep one stream per table; decode the whole "
+                "layer instead"
             )
         if layer.get("coder") == "rans":
             raise ValueError(
@@ -1710,6 +1822,10 @@ class ModelCompressor:
             return self.sparse_coder.decode_layer(layer)
         if layer["kind"] == "codebook-rows":
             weight = self._decode_row_layer(layer, shape, count)
+            dtype = getattr(torch, str(layer.get("dtype", "float32")), torch.float32)
+            return weight.to(dtype)
+        if layer["kind"] == "codebook-blocks":
+            weight = self._decode_block_layer(layer, shape, count)
             dtype = getattr(torch, str(layer.get("dtype", "float32")), torch.float32)
             return weight.to(dtype)
 

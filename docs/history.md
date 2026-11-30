@@ -457,6 +457,14 @@ and keeps only the open items.
   at least 0.5 B/weight for their table. Bare `auto` declines every tensor on all three
   seeds; the 10%/1.00 band takes `fc2`, the 10×1,024 matrix, on one seed for 735 B and 0.18
   points. `docs/data/narrow_rows*`.
+- **The shared table, built** — §5.64, Tables 68–69. `--codebook-blocks N` cuts every encoded
+  2-D tensor into N contiguous groups of rows, one K = 16 codebook and table each, so a
+  64-row tensor can pay 2 to 64 books instead of 64. It buys accuracy and never bytes: on the
+  conv net 2 groups cost 27,005 B against 26,524 (−0.38 against −0.28 points), and 64 groups
+  (33,893 B, −0.04) is level with K = 32 within the span; on the 1,024×64 net every count
+  sits 0.6–12.5% above plain. The row layer at 70% is still 23,042 B, 3,963 B under the
+  cheapest block archive, because what pays is the per-row K (23 rows at 4, 21 at 8, 20 at
+  16 on seed 0), not the shared table. `docs/data/block_conv*`, `docs/data/block_narrow*`.
 
 
 

@@ -121,6 +121,8 @@ def measure(state, build, x_test, y_test, compressor, label: str, target) -> dic
                                 round(int(result["report"]["layers"][target]["payload_bits"]) / 8, 1)),
         "rows_at": (None if sizes is None
                     else {str(level): sizes.count(level) for level in sorted(set(sizes))}),
+        "block_rows": (layer["block_rows"].tolist()
+                       if layer is not None and "block_rows" in layer else None),
         "container_round_trip": bool(same),
         "accuracy": round(100 * scored({name: value.float() for name, value in decoded.items()},
                                        build, x_test, y_test), 2),
@@ -253,6 +255,7 @@ def means(output: str) -> int:
             "kinds": row.get("kinds"),
             "row_policy": row.get("row_policy"),
             "rows_at": row["rows_at"],
+            "block_rows": row.get("block_rows"),
             "zip_bytes": int(round(sum(pick["zip_bytes"] for pick in picks) / 3)),
             "deflate_bytes": int(round(sum(pick["deflate_bytes"] for pick in picks) / 3)),
             "layer_payload_bytes": (None if picks[0]["layer_payload_bytes"] is None else
@@ -265,13 +268,14 @@ def means(output: str) -> int:
         })
 
     payload = {
-        "task": "the row-grained codebook layer as an archive, means of three seeds",
+        "task": f"{seeds[0]['task']}, means of three seeds",
         "model": seeds[0]["model"],
         "targets": seeds[0]["targets"],
         "shares": seeds[0]["shares"],
         "policies": seeds[0].get("policies"),
         "rows": seeds[0]["rows"],
         "levels": seeds[0]["levels"],
+        "blocks": seeds[0].get("blocks"),
         "seeds": [payload["seed"] for payload in seeds],
         "machine": provenance(),
         "baselines": baselines,
