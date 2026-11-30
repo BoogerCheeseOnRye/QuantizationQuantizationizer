@@ -4044,6 +4044,56 @@
       §5.56 is <code>docs/data/row_codebook.json</code>.
     </p>
 
+    <h2>5.58 Where the row stops paying</h2>
+    <p>
+      §5.57's 13.1% was measured on a matrix 64 rows wide by 784 weights. The row layer bills
+      every row for a codebook, so its price per weight is set by the width: a 16-entry
+      codebook is 64 B, which is 0.65 bits per weight at 784 weights, 1.19 at 432, 1.78 at 288
+      and 3.56 at 144. The 23k conv-dominant net has one tensor at each of the last three
+      widths — <code>fc</code> is 10×432, <code>conv3</code> 48×288, <code>conv2</code> 32×144 —
+      so the same shipped option answers where the unit stops paying. Table 60 is that sweep.
+    </p>
+    <table>
+      <caption><strong>Table 60.</strong> The row layer on the 23k conv-dominant net (FP32
+      98.76/98.68/98.29%), one tensor at a time, mean of three seeds. Rows are coded at the
+      stated budget of their all-rows-at-16 cost; Δ is the held-out change against each seed's
+      baseline with its span.</caption>
+      <thead>
+        <tr><th>Archive</th><th>zip</th><th>deflate</th><th>Δ points</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>one codebook, K = 8</td><td>14,579</td><td>9,450</td><td>−0.21 (0.35)</td></tr>
+        <tr><td><strong>one codebook, K = 16</strong></td><td>17,715</td><td><strong>12,624</strong></td><td><strong>−0.04 (0.49)</strong></td></tr>
+        <tr><td>rows on fc (10×432), every row at 16</td><td>19,306</td><td>13,391</td><td>−0.07 (0.24)</td></tr>
+        <tr><td>rows on fc at 70%</td><td>18,346</td><td>12,496</td><td>−0.12 (0.44)</td></tr>
+        <tr><td>rows on fc at 60%</td><td>18,111</td><td>12,301</td><td>−0.33 (0.58)</td></tr>
+        <tr><td>rows on conv3 (48×288), every row at 16</td><td>22,890</td><td>16,061</td><td>−0.03 (0.44)</td></tr>
+        <tr><td>rows on conv3 at 70%</td><td>19,946</td><td>13,192</td><td>−0.01 (0.50)</td></tr>
+        <tr><td>rows on conv3 at 60%</td><td>18,602</td><td>12,166</td><td>−0.05 (0.41)</td></tr>
+        <tr><td>rows on conv2 (32×144), every row at 16</td><td>21,290</td><td>14,937</td><td>−0.03 (0.50)</td></tr>
+        <tr><td>rows on conv2 at 70%</td><td>20,074</td><td>13,738</td><td>−0.08 (0.48)</td></tr>
+        <tr><td>rows on conv2 at 60%</td><td>19,455</td><td>13,238</td><td>−0.10 (0.43)</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The 784-weight row's 13.1% does not survive the narrower ones. At 432 weights the best
+      row budget saves 323 B of deflate, 2.6%, for 0.29 points, and the cheaper 70% budget
+      saves 128 B, 1.0%, for 0.08 points. At 288 weights the 60% budget saves 458 B, 3.6%, for
+      0.01 points. At 144 weights the rows are never smaller than the single codebook: the best
+      of them is 614 B <em>bigger</em> than <code>--codebook-size 16</code> and 0.06 points
+      worse, so that tensor's row layer is dominated.
+    </p>
+    <p>
+      So the unit is priced, not switched on: 13.1% at 784 weights, 2.6% at 432, 3.6% at 288 and
+      nothing at 144 — and the 2.6% and 3.6% are inside the 0.4–0.5-point span the seed draws
+      show, unlike §5.57's 13.1% at 0.03 points. The row layer is a tool for wide matrices: a
+      matrix with many short rows pays one codebook per short row and loses to the single
+      codebook it replaced, which is the shape of a 1,024×64 hidden layer rather than a
+      64×784 one. Data: <code>docs/data/row_small.json</code> and its
+      <code>_s1</code>/<code>_s2</code> twins, means in
+      <code>docs/data/row_small_means.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -4091,7 +4141,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 60.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 61.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -4179,11 +4229,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 61).
+      rule and the same coder (Table 62).
     </p>
     <table>
       <caption>
-        <strong>Table 61.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 62.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -4230,12 +4280,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 62 edits
+      an edit is representable only if it crosses a rounding boundary. Table 63 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 62.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 63.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

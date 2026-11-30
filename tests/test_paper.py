@@ -1602,3 +1602,39 @@ def test_the_row_layer_ships_as_an_archive():
     assert "Table 59" in section
     for text in ("5,014", "13.1%", "703 B", "3.67", "0.21 points", "1,024 codebooks"):
         assert text in section, text
+
+
+def test_the_row_layer_is_priced_by_row_width():
+    """§5.58: 2.6% of deflate at 432 weights a row, 3.6% at 288, nothing at 144."""
+    import json
+
+    data = PAPER.parent / "data"
+    means = json.loads((data / "row_small_means.json").read_text(encoding="utf-8"))
+    seeds = [json.loads((data / f"row_small{tag}.json").read_text(encoding="utf-8"))
+             for tag in ("", "_s1", "_s2")]
+    assert means["model"] == "conv-dominant"
+    assert means["targets"] == ["fc.weight", "conv3.weight", "conv2.weight"]
+    assert means["seeds"] == [payload["seed"] for payload in seeds] == [0, 1, 2]
+    assert len(means["archives"]) == 17, "two single-codebook references and three targets"
+    assert all(row["container_round_trip"] for row in means["archives"])
+    by_label = {row["label"]: row for row in means["archives"]}
+    assert len(by_label) == 17
+
+    single16 = by_label["one codebook, K = 16"]
+    assert by_label["rows fc.weight at 100%"]["rows_at"] == {"16": 10}
+    assert by_label["rows conv3.weight at 100%"]["rows_at"] == {"16": 48}
+    assert by_label["rows conv2.weight at 100%"]["rows_at"] == {"16": 32}
+
+    # The saving falls with the row's width: 323 B at 432 weights, 458 B at 288, nothing at 144.
+    assert single16["deflate_bytes"] - by_label["rows fc.weight at 60%"]["deflate_bytes"] == 323
+    assert single16["deflate_bytes"] - by_label["rows fc.weight at 70%"]["deflate_bytes"] == 128
+    assert single16["deflate_bytes"] - by_label["rows conv3.weight at 60%"]["deflate_bytes"] == 458
+    narrow = by_label["rows conv2.weight at 60%"]
+    assert narrow["deflate_bytes"] > single16["deflate_bytes"], "a 144-weight row never pays"
+    assert narrow["delta_points"] <= single16["delta_points"] - 0.05
+
+    section = PAPER.read_text(encoding="utf-8").split("5.58 Where the row stops paying")[1]
+    section = section.split("<h2>")[0]
+    assert "Table 60" in section
+    for text in ("13.1%", "2.6%", "3.6%", "614 B", "0.65 bits", "3.56"):
+        assert text in section, text

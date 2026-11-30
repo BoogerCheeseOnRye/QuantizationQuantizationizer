@@ -730,6 +730,22 @@ Reproduce with `python scripts/row_archive.py --seed 0/1/2 --reuse` (then `--mea
 [`docs/data/row_archive.json`](docs/data/row_archive.json) and its seeds, means in
 [`docs/data/row_archive_means.json`](docs/data/row_archive_means.json).
 
+### Where the row stops paying (§5.58)
+
+The same option on the 23k conv-dominant net, where the widest row is 432 weights: `fc` is
+10×432, `conv3` 48×288, `conv2` 32×144, and a 16-entry codebook costs 0.65, 1.19, 1.78 and 3.56
+bits per weight respectively. At 432 the 60% budget saves 323 B (2.6%) for 0.29 points and the
+70% budget 128 B (1.0%) for 0.08; at 288 the 60% budget saves 458 B (3.6%) for 0.01; at 144 the
+rows are never smaller than `--codebook-size 16` — the best is 614 B bigger and 0.06 points
+worse. So §5.57's 13.1% is a property of wide rows, and the 2.6%/3.6% here sit inside the
+0.4–0.5-point seed spans.
+
+Reproduce with `python scripts/row_archive.py --model conv-dominant
+--targets fc.weight,conv3.weight,conv2.weight --output row_small --seed 0/1/2 --reuse`, then
+`--means --output row_small`; data in
+[`docs/data/row_small.json`](docs/data/row_small.json) and its seeds, means in
+[`docs/data/row_small_means.json`](docs/data/row_small_means.json).
+
 Reproduce with `python scripts/layout_cost.py`; data in
 [`docs/data/layout_cost.json`](docs/data/layout_cost.json).
 

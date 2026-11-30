@@ -414,6 +414,12 @@ and keeps only the open items.
   and 3,482 B (13.1%) at 70%, 3.67 bits per weight against 4.23, and 0.21 points above the
   K = 8-to-16 chord at 20,074 B. Every archive decodes through packed and zlib to the same
   weights. `docs/data/row_archive*`.
+- **Where the row stops paying** — §5.58, Table 60. The same shipped option on the 23k
+  conv-dominant net, whose tensors are 10×432, 48×288 and 32×144: a 16-entry codebook per row
+  is 0.65 bits/weight at 784, 1.19 at 432, 1.78 at 288, 3.56 at 144. The archive savings fall
+  the same way — 2.6% at 432 weights a row for 0.29 points, 3.6% at 288 for 0.01, and at 144
+  the row layer is 614 B bigger than `--codebook-size 16` and 0.06 points worse. §5.57's 13.1%
+  is a wide-row result, not a property of the layer. `docs/data/row_small*`.
 
 
 

@@ -113,6 +113,7 @@ jobs
   convgrid   the same enumeration on the 52k conv net (§5.55)
   rows       per-row codebooks inside fc1 of that net (§5.56)
   rowarchive the row layer measured as real archives (§5.57)
+  rowsmall   the same sweep where rows are 432, 288 and 144 weights (§5.58)
   entropy    measure the prefix tax against rANS (paper §5.47)          (~1 min)
   all        test, then conv at seeds 0 1 2, then entropy
   shell      open a shell with the venv active
@@ -435,6 +436,23 @@ job_rowarchive() {
   run rowarchive-means "$REPO" "$PYTHON" scripts/row_archive.py --means
 }
 
+job_rowsmall() {
+  need_venv
+  local seed tag
+  for seed in $SEEDS; do
+    if [ "$seed" = 0 ]; then tag=""; else tag="_s$seed"; fi
+    if [ ! -f "$REPO/tmp/layer_choice_state$tag.pt" ]; then
+      run "rowsmall-train$seed" "$REPO" "$PYTHON" scripts/layer_search.py \
+        --model conv-dominant --epochs "$EPOCHS" --seed "$seed" --tag "$tag" --train-only \
+        || return 1
+    fi
+    run "rowsmall-seed$seed" "$REPO" "$PYTHON" scripts/row_archive.py --model conv-dominant \
+      --targets fc.weight,conv3.weight,conv2.weight --seed "$seed" --tag "$tag" \
+      --output row_small --reuse || return 1
+  done
+  run rowsmall-means "$REPO" "$PYTHON" scripts/row_archive.py --means --output row_small
+}
+
 job_rows() {
   need_venv
   local seed tag
@@ -513,6 +531,7 @@ case "$JOB" in
   convgrid) preflight; job_convgrid ;;
   rows) preflight; job_rows ;;
   rowarchive) preflight; job_rowarchive ;;
+  rowsmall) preflight; job_rowsmall ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;
   shell)
