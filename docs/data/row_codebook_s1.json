@@ -70,8 +70,8 @@
         },
         "layer_payload_bits": 238728,
         "payload_bytes": 31398.0,
-        "accuracy": 97.69,
-        "delta_points": -0.11
+        "accuracy": 97.44,
+        "delta_points": -0.36
       },
       {
         "budget_share": 0.95,
@@ -82,8 +82,8 @@
         },
         "layer_payload_bits": 226616,
         "payload_bytes": 29884.0,
-        "accuracy": 97.69,
-        "delta_points": -0.11
+        "accuracy": 97.44,
+        "delta_points": -0.36
       },
       {
         "budget_share": 0.9,
@@ -94,8 +94,8 @@
         },
         "layer_payload_bits": 214520,
         "payload_bytes": 28372.0,
-        "accuracy": 97.69,
-        "delta_points": -0.11
+        "accuracy": 97.44,
+        "delta_points": -0.36
       },
       {
         "budget_share": 0.85,
@@ -106,8 +106,8 @@
         },
         "layer_payload_bits": 202800,
         "payload_bytes": 26907.0,
-        "accuracy": 97.69,
-        "delta_points": -0.11
+        "accuracy": 97.44,
+        "delta_points": -0.36
       },
       {
         "budget_share": 0.8,
@@ -118,8 +118,8 @@
         },
         "layer_payload_bits": 191160,
         "payload_bytes": 25452.0,
-        "accuracy": 97.67,
-        "delta_points": -0.13
+        "accuracy": 97.42,
+        "delta_points": -0.38
       },
       {
         "budget_share": 0.75,
@@ -130,8 +130,8 @@
         },
         "layer_payload_bits": 179208,
         "payload_bytes": 23958.0,
-        "accuracy": 97.66,
-        "delta_points": -0.14
+        "accuracy": 97.44,
+        "delta_points": -0.36
       }
     ]
   },

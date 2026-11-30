@@ -221,3 +221,36 @@ def test_the_cli_takes_per_layer_codebooks(tmp_path):
     artifact = ModelCompressor.load(str(archive))
     assert artifact["config"]["codebook_sizes"] == {"0.weight": 4}
     assert artifact["version"] == 2
+
+
+def test_the_cli_takes_row_codebooks(tmp_path):
+    """§5.57: --row-codebook writes a codebook-rows layer and stays version 2."""
+    from bat import parse_row_codebook
+
+    assert parse_row_codebook(("fc1.weight=0.8", "0.weight=1")) == {
+        "fc1.weight": 0.8, "0.weight": 1.0}
+    with pytest.raises(click.BadParameter):
+        parse_row_codebook(("fc1.weight",))
+
+    model = make_model()
+    model_path = tmp_path / "model.pt"
+    torch.save({"state_dict": model.state_dict()}, model_path)
+    archive = tmp_path / "rows.thebat"
+    result = CliRunner().invoke(cli, [
+        "compress", str(model_path), "-o", str(archive), "--mode", "codebook",
+        "--codebook-size", "8", "--row-codebook", "2.weight=0.8",
+    ])
+    assert result.exit_code == 0, result.output
+    assert "per-row codebook:" in result.output
+    artifact = ModelCompressor.load(str(archive))
+    layer = artifact["layers"]["2.weight"]
+    assert layer["kind"] == "codebook-rows"
+    assert artifact["config"]["row_codebook_shares"] == {"2.weight": 0.8}
+    assert artifact["version"] == 2, "a self-describing layer needs no new version"
+    sizes = layer["row_sizes"].tolist()
+    assert len(sizes) == model[2].weight.shape[0]
+    assert max(sizes) <= 8 and set(sizes) <= {2, 4, 8}
+    restored = ModelCompressor(mode="codebook", codebook_size=8).decompress(artifact)
+    assert torch.equal(restored["2.weight"], ModelCompressor(
+        mode="codebook", codebook_size=8, row_codebook_shares={"2.weight": 0.8},
+    ).decompress(artifact)["2.weight"])

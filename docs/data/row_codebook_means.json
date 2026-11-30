@@ -60,8 +60,8 @@
         "16": 64
       },
       "payload_bytes": 31437.0,
-      "delta_points": -0.01,
-      "delta_span": 0.18
+      "delta_points": -0.29,
+      "delta_span": 0.32
     },
     {
       "budget_share": 0.95,
@@ -71,8 +71,8 @@
         "16": 53
       },
       "payload_bytes": 29922.7,
-      "delta_points": -0.01,
-      "delta_span": 0.18
+      "delta_points": -0.29,
+      "delta_span": 0.32
     },
     {
       "budget_share": 0.9,
@@ -82,8 +82,8 @@
         "16": 42
       },
       "payload_bytes": 28435.0,
-      "delta_points": -0.01,
-      "delta_span": 0.17
+      "delta_points": -0.29,
+      "delta_span": 0.32
     },
     {
       "budget_share": 0.85,
@@ -93,8 +93,8 @@
         "16": 40
       },
       "payload_bytes": 26955.0,
-      "delta_points": -0.01,
-      "delta_span": 0.19
+      "delta_points": -0.24,
+      "delta_span": 0.45
     },
     {
       "budget_share": 0.8,
@@ -104,8 +104,8 @@
         "16": 39
       },
       "payload_bytes": 25447.0,
-      "delta_points": -0.01,
-      "delta_span": 0.23
+      "delta_points": -0.26,
+      "delta_span": 0.4
     },
     {
       "budget_share": 0.75,
@@ -115,8 +115,8 @@
         "16": 29
       },
       "payload_bytes": 23949.0,
-      "delta_points": -0.03,
-      "delta_span": 0.2
+      "delta_points": -0.27,
+      "delta_span": 0.3
     }
   ]
 }

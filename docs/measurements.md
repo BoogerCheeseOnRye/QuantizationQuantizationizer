@@ -702,18 +702,33 @@ Reproduce with `python scripts/layer_search.py --model conv --epochs 3 --levels 
 ### The row, inside the one big matrix (§5.56)
 
 `fc1`'s 64 rows of 784 weights, each with its own codebook, walked down from K = 16 towards 4
-in order of error added per byte saved (129 steps, 10 s per seed). Rows cost more first: the
-all-16 row layer is 29,878 B of payload against 24,427 B for one codebook, 4,096 B of that the
-64 codebooks themselves — but it is −0.01 where the single codebook at 16 is −0.28. At 80% of
-the all-16 cost (22 rows at 4, 3 at 8, 39 at 16) the layer is 25,447 B of payload, 539 B
-cheaper than the single codebook and 0.27 points better on every seed, 4.06 bits per weight
-against 4.14. At 23,949 B rows are −0.03 where the tensor chord interpolates to −0.33. Payload
-only: a row-grained layer is a new format, and 64 entries would pay more container than the
-494 B one entry pays.
+in order of error added per byte saved (129 steps, 10 s per seed), with the other three tensors
+decoded from their K = 16 archives. Rows cost more first: the all-16 row layer is 29,878 B of
+payload against 24,427 B for one codebook (4,096 B of that the codebooks) for 0.01 points less
+accuracy. At 75% of the all-16 cost (22 rows at 4, 13 at 8, 29 at 16) the layer is 23,949 B for
+−0.27 against the single codebook's 25,986 B for −0.28: 2,037 B, 7.8%, at the same mean.
+
+The first version of this measurement scored the rows with the kernels left in FP32 while the
+single-codebook curve used their K = 16 decodes, which credited the rows with 0.42 points; the
+probe now decodes the reference archive and uses it as the basis for every arm.
 
 Reproduce with `python scripts/row_codebook.py --seed 0/1/2` (then `--means`); data in
 [`docs/data/row_codebook.json`](docs/data/row_codebook.json) and its seeds, means in
 [`docs/data/row_codebook_means.json`](docs/data/row_codebook_means.json).
+
+### The row layer, in the archive (§5.57)
+
+The row layer ships as `--row-codebook LAYER=SHARE`: every row carries its own codebook, Huffman
+table, stream and stored K, the archive stays version 2, and decoding re-runs no policy. As
+archives, 64 rows at 16 cost 31,538 B of deflate against the single codebook's 26,524 B for
+0.01 points less; the budget walk pays it back — 25,821 B at 80% (703 B, 2.6% smaller, 0.02
+points better on the mean) and 23,042 B at 70% (3,482 B, 13.1% smaller, 0.03 points worse),
+3.67 bits per weight against 4.23. At 20,074 B (60%) the rows are −0.51 where the K = 8-to-16
+chord interpolates to −0.73. Every archive decodes through packed and zlib to the same weights.
+
+Reproduce with `python scripts/row_archive.py --seed 0/1/2 --reuse` (then `--means`); data in
+[`docs/data/row_archive.json`](docs/data/row_archive.json) and its seeds, means in
+[`docs/data/row_archive_means.json`](docs/data/row_archive_means.json).
 
 Reproduce with `python scripts/layout_cost.py`; data in
 [`docs/data/layout_cost.json`](docs/data/layout_cost.json).

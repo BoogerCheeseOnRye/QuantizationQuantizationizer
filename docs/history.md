@@ -402,7 +402,18 @@ and keeps only the open items.
   payload, 539 B cheaper than the single codebook and 0.27 points better on every seed, 4.06
   bits per weight against 4.14. The row is the first granularity here that beats one codebook
   on this model — the lever §5.55 said was left. Payload, not container: the row mode is not
-  written yet. `docs/data/row_codebook*`.
+  written yet. **Corrected the same day**: those accuracies were scored with the kernels left
+  in FP32 while the single-codebook curve used their K = 16 decodes, which credited the rows
+  with 0.42 points. Re-measured on the archived basis, the 75% walk is 23,949 B of payload for
+  −0.27 against the single codebook's 25,986 B for −0.28 — a 7.8% size win at equal mean, not
+  an accuracy win. `docs/data/row_codebook*`.
+- **The row layer, in the archive** — §5.57, Table 59. `--row-codebook LAYER=SHARE` ships the
+  layer: every row's codebook, Huffman table, stream and K are stored, decoding re-runs no
+  policy, and the archive stays version 2. Rows at 16 cost 31,538 B of deflate against 26,524 B
+  for one codebook for 0.01 points less; the walk pays it back, 703 B (2.6%) at the 80% budget
+  and 3,482 B (13.1%) at 70%, 3.67 bits per weight against 4.23, and 0.21 points above the
+  K = 8-to-16 chord at 20,074 B. Every archive decodes through packed and zlib to the same
+  weights. `docs/data/row_archive*`.
 
 
 

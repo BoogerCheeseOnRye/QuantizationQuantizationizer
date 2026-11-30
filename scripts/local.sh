@@ -112,6 +112,7 @@ jobs
   grid       the same enumeration with K = 8 allowed per tensor (§5.54)
   convgrid   the same enumeration on the 52k conv net (§5.55)
   rows       per-row codebooks inside fc1 of that net (§5.56)
+  rowarchive the row layer measured as real archives (§5.57)
   entropy    measure the prefix tax against rANS (paper §5.47)          (~1 min)
   all        test, then conv at seeds 0 1 2, then entropy
   shell      open a shell with the venv active
@@ -419,6 +420,21 @@ job_convgrid() {
   run convgrid-means "$REPO" "$PYTHON" scripts/layer_search.py --means --output conv_grid
 }
 
+job_rowarchive() {
+  need_venv
+  local seed tag
+  for seed in $SEEDS; do
+    if [ "$seed" = 0 ]; then tag=""; else tag="_s$seed"; fi
+    if [ ! -f "$REPO/tmp/conv_grid_state$tag.pt" ]; then
+      run "rows-train$seed" "$REPO" "$PYTHON" scripts/layer_search.py --model conv \
+        --epochs "$EPOCHS" --seed "$seed" --tag "$tag" --train-only || return 1
+    fi
+    run "rowarchive-seed$seed" "$REPO" "$PYTHON" scripts/row_archive.py \
+      --seed "$seed" --tag "$tag" --reuse || return 1
+  done
+  run rowarchive-means "$REPO" "$PYTHON" scripts/row_archive.py --means
+}
+
 job_rows() {
   need_venv
   local seed tag
@@ -496,6 +512,7 @@ case "$JOB" in
   grid) preflight; job_grid ;;
   convgrid) preflight; job_convgrid ;;
   rows) preflight; job_rows ;;
+  rowarchive) preflight; job_rowarchive ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;
   shell)

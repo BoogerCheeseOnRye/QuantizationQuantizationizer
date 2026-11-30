@@ -133,7 +133,7 @@ def walk(bits, errors) -> list:
     return steps
 
 
-def per_row(state, name: str, x_test, y_test, others_bits: dict) -> dict:
+def per_row(state, name: str, x_test, y_test, others_bits: dict, base: dict) -> dict:
     weight = state[name]
     count = int(weight.shape[0])
     bits = [[0] * len(LEVELS) for _ in range(count)]
@@ -152,7 +152,10 @@ def per_row(state, name: str, x_test, y_test, others_bits: dict) -> dict:
     for share in BUDGETS:
         target = share * start
         step = min(steps, key=lambda row: abs(row["layer_payload_bits"] - target))
-        mixed = dict(state)
+        # Every row's accuracy is scored against the same basis as the single-codebook
+        # curve: the other tensors decoded from their K = 16 archives, not their FP32
+        # originals. Mixing the two would credit the rows with the kernels' precision.
+        mixed = dict(base)
         mixed[name] = torch.cat([restored[index][step["levels"][index]]
                                  for index in range(count)], dim=0)
         accuracy_score = round(100 * scored(mixed, x_test, y_test), 2)
@@ -206,7 +209,12 @@ def main() -> int:
     baseline = scored(state, x_test, y_test)
     print(f"seed {args.seed}: {parameters:,} weights, FP32 test accuracy {baseline * 100:.2f}%")
 
-    reference = ModelCompressor(mode="codebook", codebook_size=16).compress(state)["report"]
+    reference_compressor = ModelCompressor(mode="codebook", codebook_size=16)
+    reference_result = reference_compressor.compress(state)
+    reference = reference_result["report"]
+    base = {name: value.float()
+            for name, value in reference_compressor.decompress(
+                reference_result["artifact"]).items()}
     others = {name: int(layer["payload_bits"])
               for name, layer in reference["layers"].items() if name != TARGET}
     print("other tensors at K = 16: " + ", ".join(f"{name} {bits / 8:,.0f} B"
@@ -218,7 +226,7 @@ def main() -> int:
         print(f"  fc1 at K = {row['level']:<2} {row['payload_bytes']:>9,.1f} B payload  "
               f"{row['accuracy']:.2f}%  {row['delta_points']:+.2f}")
 
-    rows = per_row(state, TARGET, x_test, y_test, others)
+    rows = per_row(state, TARGET, x_test, y_test, others, base)
     for row in rows["checkpoints"]:
         row["delta_points"] = round(row["accuracy"] - baseline * 100, 2)
         print(f"  rows at {row['budget_share']:.2f} of all-16 "

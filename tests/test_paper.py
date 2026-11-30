@@ -1523,8 +1523,8 @@ def test_the_field_is_worth_little_when_one_matrix_dominates():
         assert text in section, text
 
 
-def test_the_row_is_the_granularity_that_pays_on_the_big_matrix():
-    """§5.56: 64 row codebooks with a budget walk beat one codebook at matched payload."""
+def test_the_row_codebooks_are_priced_on_the_archived_basis():
+    """§5.56: rows cost 5,451 B more at K = 16, and the 75% walk gives 2,037 B back."""
     import json
 
     data = PAPER.parent / "data"
@@ -1535,33 +1535,70 @@ def test_the_row_is_the_granularity_that_pays_on_the_big_matrix():
     assert means["rows"] == 64 and means["row_weights"] == 784
     assert means["seeds"] == [payload["seed"] for payload in seeds] == [0, 1, 2]
     assert means["walk_steps"] == 129, "64 rows, two moves each, plus the start"
-    assert [row["budget_share"] for row in means["per_row"]] == means["budgets"]
-
-    # Every checkpoint accounts for all 64 rows, and the walk keeps the spread tight.
     for row in means["per_row"]:
         assert sum(row["rows_at"].values()) == 64
-        assert row["delta_span"] <= 0.25
 
     whole = {row["level"]: row for row in means["whole"]}
     assert whole[4]["payload_bytes"] < whole[8]["payload_bytes"] < whole[16]["payload_bytes"]
     assert whole[4]["delta_points"] < whole[8]["delta_points"] < whole[16]["delta_points"]
 
-    # Rows cost 5,451 B more at K = 16 and are 0.27 points better ...
+    # Both arms are scored on the archived basis: rows at 16 sit within 0.1 points of the
+    # single codebook, not 0.3 above it as they did when the kernels were left in FP32.
+    for payload in seeds:
+        rows16 = payload["per_row"]["checkpoints"][0]["accuracy"]
+        single16 = payload["whole"][2]["accuracy"]
+        assert abs(rows16 - single16) < 0.2, "the rows are not credited with the kernels' bits"
+
     rows16 = means["per_row"][0]
     assert rows16["rows_at"] == {"16": 64}
     assert round(rows16["payload_bytes"] - whole[16]["payload_bytes"]) == 5451
-    assert rows16["delta_points"] == -0.01 and whole[16]["delta_points"] == -0.28
-    # ... and the 80% walk is cheaper than the single codebook and still better, on every seed.
-    walked = means["per_row"][4]
-    assert walked["budget_share"] == 0.8 and walked["rows_at"] == {"4": 22, "8": 3, "16": 39}
+    assert rows16["delta_points"] == -0.29 and whole[16]["delta_points"] == -0.28
+
+    # The 75% walk is 2,037 B below the single codebook for the same mean accuracy.
+    walked = means["per_row"][5]
+    assert walked["budget_share"] == 0.75
+    assert walked["rows_at"] == {"4": 22, "8": 13, "16": 29}
     assert walked["payload_bytes"] < whole[16]["payload_bytes"]
-    assert walked["delta_points"] > whole[16]["delta_points"]
-    for payload in seeds:
-        assert payload["per_row"]["checkpoints"][4]["accuracy"] > payload["whole"][2]["accuracy"]
-    assert round(walked["payload_bytes"] * 8 / 50176, 2) == 4.06
+    assert walked["delta_points"] >= whole[16]["delta_points"] - 0.01
+    assert round(whole[16]["payload_bytes"] - walked["payload_bytes"]) == 2037
 
     section = PAPER.read_text(encoding="utf-8").split("5.56 The row, inside the one big matrix")[1]
     section = section.split("<h2>")[0]
     assert "Table 58" in section
-    for text in ("25,447", "539 B", "4.06", "4.14", "5,451", "0.30 points", "0.27"):
+    for text in ("A correction", "0.42", "5,451", "2,037", "7.8%", "23,949"):
+        assert text in section, text
+
+
+def test_the_row_layer_ships_as_an_archive():
+    """§5.57: the row layer is a format, 13.1% smaller than K = 16 at the 70% budget."""
+    import json
+
+    data = PAPER.parent / "data"
+    means = json.loads((data / "row_archive_means.json").read_text(encoding="utf-8"))
+    seeds = [json.loads((data / f"row_archive{tag}.json").read_text(encoding="utf-8"))
+             for tag in ("", "_s1", "_s2")]
+    assert means["seeds"] == [payload["seed"] for payload in seeds] == [0, 1, 2]
+    assert len(means["archives"]) == 7
+    assert all(row["container_round_trip"] for row in means["archives"]), (
+        "every archive must decode through packed and zlib to the same weights")
+    assert [row["label"] for row in seeds[0]["archives"]] == [row["label"] for row in means["archives"]]
+
+    by = {row["label"]: row for row in means["archives"]}
+    single8, single16 = by["one codebook, K = 8"], by["one codebook, K = 16"]
+    rows100, rows80, rows70 = by["rows at 100%"], by["rows at 80%"], by["rows at 70%"]
+    assert rows100["kind"] == rows80["kind"] == "codebook-rows"
+    assert single8["deflate_bytes"] < single16["deflate_bytes"]
+    # Paying for 64 codebooks costs 5,014 B and buys nothing in accuracy ...
+    assert rows100["deflate_bytes"] - single16["deflate_bytes"] == 5014
+    assert rows100["delta_points"] <= single16["delta_points"] + 0.01
+    # ... the budget walk pays it back: 703 B at 80%, 3,482 B at 70%.
+    assert single16["deflate_bytes"] - rows80["deflate_bytes"] == 703
+    assert single16["deflate_bytes"] - rows70["deflate_bytes"] == 3482
+    assert rows70["delta_points"] >= single16["delta_points"] - 0.05
+    assert sum(rows70["rows_at"].values()) == 64
+
+    section = PAPER.read_text(encoding="utf-8").split("5.57 The row layer, in the archive")[1]
+    section = section.split("<h2>")[0]
+    assert "Table 59" in section
+    for text in ("5,014", "13.1%", "703 B", "3.67", "0.21 points", "1,024 codebooks"):
         assert text in section, text

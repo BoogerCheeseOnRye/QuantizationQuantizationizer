@@ -52,6 +52,15 @@ def _check_layer_codebook_sizes(sizes: Dict[str, int]) -> None:
             )
 
 
+def _check_row_codebook_shares(shares: Dict[str, float]) -> None:
+    """Reject a row budget that is not a fraction of the all-rows-at-K cost."""
+    for name, share in shares.items():
+        if not 0.0 < float(share) <= 1.0:
+            raise ValueError(
+                f"row_codebook_shares[{name!r}] must be in (0, 1], got {share}"
+            )
+
+
 def _to_numpy(value) -> np.ndarray:
     if isinstance(value, torch.Tensor):
         return value.detach().cpu().numpy()
@@ -900,6 +909,7 @@ class ModelCompressor:
         entropy: str = "huffman",
         flat: bool = False,
         layer_codebook_sizes: Optional[Dict[str, int]] = None,
+        row_codebook_shares: Optional[Dict[str, float]] = None,
     ):
         if mode not in self.MODES:
             raise ValueError(f"mode must be one of {self.MODES}, got {mode!r}")
@@ -964,6 +974,12 @@ class ModelCompressor:
             str(name): int(size) for name, size in (layer_codebook_sizes or {}).items()
         }
         _check_layer_codebook_sizes(self.layer_codebook_sizes)
+        self.row_codebook_shares = {
+            str(name): float(share) for name, share in (row_codebook_shares or {}).items()
+        }
+        _check_row_codebook_shares(self.row_codebook_shares)
+        if self.row_codebook_shares and mode != "codebook":
+            raise ValueError("row codebooks are a codebook-mode feature")
         self.sparse_coder = SparseIndexCoder(self.sparsity)
 
     # -- helpers ---------------------------------------------------------
@@ -1064,6 +1080,12 @@ class ModelCompressor:
             base["payload_bits"] = int(comp["payload_bits"])
             return base
         else:
+            share = self.row_codebook_shares.get(name)
+            if share is not None:
+                entry, row_bits = self._encode_rows(weight, share)
+                base.update(entry)
+                base["payload_bits"] = int(row_bits)
+                return base
             sharer = self.sharer
             size = self.layer_codebook_sizes.get(name)
             if size is not None and size != self.codebook_size:
@@ -1096,6 +1118,116 @@ class ModelCompressor:
             + (int(base["codebook"].numel()) if "codebook" in base else 0) * BITS_PER_FP32
         )
         return base
+
+    def _row_levels(self) -> Tuple[int, ...]:
+        """The family each row may take: a quarter, a half, and all of K."""
+        k = self.codebook_size
+        levels = {max(MIN_CODEBOOK_SIZE, k // 4), max(MIN_CODEBOOK_SIZE, k // 2), k}
+        return tuple(sorted(level for level in levels if level <= MAX_CODEBOOK_SIZE))
+
+    def _encode_rows(self, weight: torch.Tensor, share: float):
+        """One codebook per row, each row's K chosen by a budget walk.
+
+        ``share`` is a fraction of what every row at the full K would cost. Each row is
+        fitted at every level in :meth:`_row_levels`; a row is then downgraded one level at a
+        time, cheapest squared error added per byte saved first, until the layer fits the
+        budget. The chosen size of every row is stored, so decoding never re-runs the policy.
+        """
+        rows = int(weight.shape[0])
+        levels = self._row_levels()
+        options = []
+        for index in range(rows):
+            row = weight[index: index + 1]
+            flat = row.reshape(-1).to(torch.float64)
+            choices = []
+            for level in levels:
+                comp = StructuredWeightSharing(level).compress_layer(row)
+                codebook = np.asarray(comp["codebook"], dtype=np.float32).reshape(-1)
+                data = np.asarray(comp["data"], dtype=np.uint8).reshape(-1)
+                lengths = np.asarray(comp["code_lengths"], dtype=np.uint8).reshape(-1)
+                indices = torch.as_tensor(comp["indices"]).reshape(-1).to(torch.int64)
+                restored = torch.from_numpy(codebook).to(torch.float64)[indices]
+                choices.append({
+                    "codebook": codebook,
+                    "data": data,
+                    "lengths": lengths,
+                    "nbits": int(comp["nbits"]),
+                    "bits": (int(data.size) * 8 + int(lengths.size) * 8
+                             + int(codebook.size) * BITS_PER_FP32),
+                    "error": float((flat - restored).pow(2).mean()),
+                })
+            options.append(choices)
+        chosen = self._row_plan(options, share)
+
+        picked = [options[index][chosen[index]] for index in range(rows)]
+        sizes = [int(levels[chosen[index]]) for index in range(rows)]
+        lengths = np.zeros((rows, max(sizes)), dtype=np.uint8)
+        for index, option in enumerate(picked):
+            lengths[index, : option["lengths"].size] = option["lengths"]
+        entry = {
+            "kind": "codebook-rows",
+            "row_sizes": torch.from_numpy(np.asarray(sizes, dtype=np.uint8)),
+            "row_codebooks": torch.from_numpy(
+                np.concatenate([option["codebook"] for option in picked])),
+            "row_lengths": torch.from_numpy(lengths),
+            "row_nbits": torch.from_numpy(
+                np.asarray([option["nbits"] for option in picked], dtype=np.int32)),
+            "row_bytes": torch.from_numpy(
+                np.asarray([option["data"].size for option in picked], dtype=np.int32)),
+            "data": torch.from_numpy(np.concatenate([option["data"] for option in picked])),
+            "zeros": 0,
+            "channels": rows,
+        }
+        # The per-row bookkeeping is payload too: one size byte, one length and one byte
+        # count per row, charged at their stored widths.
+        bits = (int(entry["data"].numel()) * 8
+                + int(lengths.size) * 8
+                + int(entry["row_codebooks"].numel()) * BITS_PER_FP32
+                + rows * (8 + 32 + 32))
+        return entry, bits
+
+    @staticmethod
+    def _row_plan(options, share: float) -> list:
+        chosen = [len(row) - 1 for row in options]
+        total = sum(row[index]["bits"] for row, index in zip(options, chosen))
+        target = float(share) * total
+        while total > target:
+            best, best_rate = None, None
+            for index, row in enumerate(options):
+                if chosen[index] == 0:
+                    continue
+                lower = chosen[index] - 1
+                added = row[lower]["error"] - row[chosen[index]]["error"]
+                saved = row[chosen[index]]["bits"] - row[lower]["bits"]
+                rate = added / max(saved, 1)
+                if best_rate is None or rate < best_rate:
+                    best, best_rate = index, rate
+            if best is None:
+                break
+            total -= (options[best][chosen[best]]["bits"]
+                      - options[best][chosen[best] - 1]["bits"])
+            chosen[best] -= 1
+        return chosen
+
+    @staticmethod
+    def _decode_row_layer(layer, shape, count) -> torch.Tensor:
+        sizes = _to_numpy(layer["row_sizes"]).astype(np.int64).reshape(-1)
+        codebooks = _to_numpy(layer["row_codebooks"]).astype(np.float32).reshape(-1)
+        lengths = _to_numpy(layer["row_lengths"])
+        nbits = _to_numpy(layer["row_nbits"]).astype(np.int64).reshape(-1)
+        row_bytes = _to_numpy(layer["row_bytes"]).astype(np.int64).reshape(-1)
+        data = _to_numpy(layer["data"]).reshape(-1)
+        per_row = count // int(sizes.size)
+        pieces, cursor, table_at = [], 0, 0
+        for index, size in enumerate(sizes):
+            chunk = data[cursor: cursor + int(row_bytes[index])]
+            cursor += int(row_bytes[index])
+            coder = HuffmanCoder(lengths[index, : int(size)].copy())
+            symbols = coder.decode(chunk, int(nbits[index]), per_row).astype(np.int64)
+            table = codebooks[table_at: table_at + int(size)]
+            table_at += int(size)
+            pieces.append(table[symbols])
+        return torch.from_numpy(np.concatenate(pieces)).reshape(shape)
 
     def _code_stream(self, symbols, alphabet: int) -> Dict[str, object]:
         """Encode one layer's symbols with the archive's entropy coder.
@@ -1207,8 +1339,8 @@ class ModelCompressor:
             "layers": layers,
             "tensor_order": list(state.keys()),
         }
-        if self.layer_codebook_sizes:
-            self._record_layer_codebooks(artifact, layers)
+        if self.layer_codebook_sizes or self.row_codebook_shares:
+            self._record_codebook_map(artifact, layers)
         if self.side_dtype == "fp16":
             # The uncoded side channels -- per-channel scales, codebooks and passthrough
             # tensors -- are the only float32 payload left in an encoded archive. Storing
@@ -1216,12 +1348,12 @@ class ModelCompressor:
             # so the packed header and every earlier archive stay byte-identical.
             half = torch.float16
             for layer in layers.values():
-                for key in ("scale", "codebook", "tensor"):
+                for key in ("scale", "codebook", "tensor", "row_codebooks"):
                     value = layer.get(key)
                     if isinstance(value, torch.Tensor) and value.is_floating_point():
                         layer[key] = value.to(half)
                 if layer["kind"] == "raw" or any(
-                    k in layer for k in ("scale", "codebook")
+                    k in layer for k in ("scale", "codebook", "row_codebooks")
                 ):
                     layer["stored_dtype"] = "float16"
             # Only recorded when it is not the default: an extra config key would change
@@ -1277,6 +1409,29 @@ class ModelCompressor:
                 f"floor): {raw}"
             )
         artifact["config"]["codebook_sizes"] = dict(self.layer_codebook_sizes)
+
+    def _record_codebook_map(self, artifact: Dict[str, object],
+                             layers: Dict[str, Dict[str, object]]) -> None:
+        """Write both codebook choices into the header: what was asked for, not dispatch."""
+        if self.layer_codebook_sizes:
+            self._record_layer_codebooks(artifact, layers)
+        if self.row_codebook_shares:
+            self._record_row_codebooks(artifact, layers)
+
+    def _record_row_codebooks(self, artifact: Dict[str, object],
+                              layers: Dict[str, Dict[str, object]]) -> None:
+        """Record which tensor took a row budget, and reject names that cannot take one."""
+        missing = [name for name in self.row_codebook_shares if name not in layers]
+        if missing:
+            raise ValueError(f"row_codebook_shares names tensors not in the model: {missing}")
+        raw = [name for name in self.row_codebook_shares
+               if layers[name].get("kind") == "raw"]
+        if raw:
+            raise ValueError(
+                "row_codebook_shares names tensors stored raw (below the encoding "
+                f"floor): {raw}"
+            )
+        artifact["config"]["row_codebook_shares"] = dict(self.row_codebook_shares)
 
     @staticmethod
     def _least_squares_scale(
@@ -1368,6 +1523,10 @@ class ModelCompressor:
             return flat[start:stop].clone()
         if kind == "sparse":
             raise ValueError("sparse layers index positions, not a dense symbol stream")
+        if kind == "codebook-rows":
+            raise ValueError(
+                "row-coded layers keep one stream per row; decode the whole layer instead"
+            )
         if layer.get("coder") == "rans":
             raise ValueError(
                 "rANS layers carry no symbol checkpoints; decode the whole layer instead"
@@ -1436,6 +1595,10 @@ class ModelCompressor:
             return torch.as_tensor(layer["tensor"]).clone()
         if layer["kind"] == "sparse":
             return self.sparse_coder.decode_layer(layer)
+        if layer["kind"] == "codebook-rows":
+            weight = self._decode_row_layer(layer, shape, count)
+            dtype = getattr(torch, str(layer.get("dtype", "float32")), torch.float32)
+            return weight.to(dtype)
 
         if layer.get("coder") == "rans":
             symbols = RansCoder.decode(layer["data"], count, layer["freqs"])
