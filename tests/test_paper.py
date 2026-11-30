@@ -3064,3 +3064,38 @@ def test_the_archive_floor_is_measured_and_the_rows_term_is_rejected():
     section = section.split("<h2>")[0]
     for text in ("Table 103", "289 B", "18.9%", "31.4%", "10.68%", "171 B"):
         assert text in section, text
+
+
+def test_the_archive_loses_to_a_plain_edge_list():
+    """§5.94: the connection price is what this codec charges, not what a circuit costs."""
+    payload = json.loads((PAPER.parent / "data" / "netlist_baseline.json").read_text(
+        encoding="utf-8"))
+    circuits = payload["circuits"]
+    assert len(circuits) == 9
+    assert payload["wins"] == 0
+    assert not any(circuit["archive_wins"] for circuit in circuits)
+    for circuit in circuits:
+        assert circuit["archive"] > circuit["edge_list"]
+        assert circuit["archive"] > circuit["row_bitmask"]
+        assert abs(circuit["archive"] - 289 - circuit["archive_minus_floor"]) == 0
+        assert round(circuit["archive"] / circuit["edge_list"], 2) >= 2.25
+        assert round(1000 * circuit["archive"] / circuit["connections"]) / 1000 == \
+            circuit["archive_bytes_per_connection"]
+        assert round(1000 * circuit["edge_list"] / circuit["connections"]) / 1000 == \
+            circuit["edge_bytes_per_connection"]
+        # The floor is not the explanation: every circuit still loses without it.
+        assert circuit["archive_minus_floor"] > circuit["edge_list"]
+    totals = payload["totals"]
+    assert totals["archive"] == sum(circuit["archive"] for circuit in circuits)
+    assert totals["edge_list"] == sum(circuit["edge_list"] for circuit in circuits)
+    assert totals["edge_list"] < totals["archive"] / 2
+    assert (round(1000 * totals["archive"] / totals["connections"]) / 1000
+            == round(totals["archive"] / totals["connections"], 3))
+    assert round(totals["archive"] / totals["edge_list"], 1) == 2.6
+    savings = 100 * (totals["archive"] - totals["edge_list"]) / totals["archive"]
+    assert 61.5 < savings < 62.5
+
+    section = PAPER.read_text(encoding="utf-8").split("5.94 The connection price")[1]
+    section = section.split("<h2>")[0]
+    for text in ("Table 104", "8,980 B", "3,390 B", "0.931", "1.9×", "62%"):
+        assert text in section, text

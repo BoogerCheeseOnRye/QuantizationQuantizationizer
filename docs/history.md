@@ -759,3 +759,11 @@ and keeps only the open items.
   compromise, not a mis-measurement. The fourth term the floor suggests, rows, fits better in sample
   (10.68%) and collapses held out (31.4% on the clock, against 13.0%), so it is rejected and the
   three-term price stands. Data: `docs/data/price_floor.json`.
+- **§5.94** — The price is not a floor. Two plain formats — a deflated edge list and a deflated row
+  bitmask — store the same sign matrices in a few lines each, and the archive **loses on all nine
+  circuits**: 8,980 B against 3,390 B (edge) and 4,520 B (bitmask), 2.466 B per connection against
+  0.931 B. Removing the 289 B container does not save it (6,379 B, still 1.69–2.16× the edge list).
+  The 1.44 B per connection is therefore what this codec charges, not what a circuit costs: every
+  netlist ratio in §5.76–§5.93 is against fp32 (4.7–360× on these circuits, ~500× on the machines),
+  and none is against a sparse format. The fix — storing netlists as edge lists, 62% smaller on these
+  nine — is named and not done. Data: `docs/data/netlist_baseline.json`.

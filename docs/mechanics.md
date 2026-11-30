@@ -254,6 +254,13 @@ per-row metadata. Holding the intercept at 289 improves the smallest circuit (�
 worsens the worst (18.9%), which is the signature of a compromise rather than an error; a fourth
 `rows` term fits in sample (10.68%) and collapses held out (31.4%), so the price keeps three terms.
 `scripts/price_floor.py`.
+
+That price describes this codec and is not a floor for the format. A deflated edge list — row delta,
+count, then column deltas with the sign in the low bit — stores the same sign matrix and is smaller on
+all nine circuits measured: 3,390 B against 8,980 B, 0.931 B per connection against 2.466 B, and
+still smaller with the 289 B container removed (6,379 B, 1.69–2.16×). Storing netlists as edge lists
+would be 62% smaller on those nine; it is named in §5.94 and deliberately not done, because it would
+invalidate every size in the arc. `scripts/netlist_baseline.py`.
 `recovery.py` trains after decompression through a plain `loss_fn(state)` callback:
 
 ```python

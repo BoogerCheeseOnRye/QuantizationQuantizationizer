@@ -6524,6 +6524,75 @@
       <code>docs/data/price_floor.json</code>.
     </p>
 
+    <h2>5.94 The connection price is not a floor: a plain edge list is 1.9× smaller</h2>
+    <p>
+      Eight sections have now put a price on a netlist archive, and all eight asked what the codec
+      charges. None asked whether another format charges less, which is the question that decides
+      whether a price is good. Two plain formats answer it in a few lines each, both storing exactly
+      the same sign matrix losslessly. An <em>edge list</em> writes, for each non-empty row, its index
+      as a delta, its connection count, then each column as a delta with the sign in the low bit. A
+      <em>row bitmask</em> writes one bit per column per row, then one sign bit per set entry. Both
+      are then deflated at the same level as the archive, so this compares formats and not one
+      format's container against another's idea.
+    </p>
+    <table>
+      <caption><strong>Table 104.</strong> The same nine circuits in three lossless formats, all
+      deflated at level 9. The archive is the ternary netlist codec the whole arc has measured; the
+      other two contain only what is set. The last column is the archive's size over the edge
+      list's.</caption>
+      <thead>
+        <tr><th>circuit</th><th>connections</th><th>archive</th><th>edge list</th>
+        <th>row bitmask</th><th>archive ÷ edge</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>8-bit adder</td><td>166</td><td>620</td><td>189</td><td>193</td><td>3.28</td></tr>
+        <tr><td>16-bit adder</td><td>342</td><td>897</td><td>356</td><td>376</td><td>2.52</td></tr>
+        <tr><td>24-bit adder</td><td>518</td><td>1,164</td><td>502</td><td>556</td><td>2.32</td></tr>
+        <tr><td>4-bit multiplier</td><td>562</td><td>1,264</td><td>520</td><td>760</td><td>2.43</td></tr>
+        <tr><td>6-bit multiplier</td><td>1,414</td><td>2,605</td><td>1,156</td><td>1,955</td><td>2.25</td></tr>
+        <tr><td>12-bit incrementer</td><td>133</td><td>566</td><td>156</td><td>142</td><td>3.63</td></tr>
+        <tr><td>16-bit incrementer</td><td>181</td><td>641</td><td>208</td><td>187</td><td>3.08</td></tr>
+        <tr><td>8-bit barrel shifter</td><td>241</td><td>763</td><td>224</td><td>268</td><td>3.41</td></tr>
+        <tr><td>4-to-16 decoder</td><td>84</td><td>460</td><td>79</td><td>83</td><td>5.82</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The archive loses on all nine. In total the nine circuits are 8,980 B as archives, 3,390 B as
+      edge lists and 4,520 B as bitmasks; per connection that is 2.466 B against 0.931 B and 1.241
+      B. The archive's 289 B container (§5.93) is not the reason either: remove it and the archives
+      still total 6,379 B, 1.69 to 2.16 times the edge list on every circuit. The 1.44 B per
+      connection the price reports is what this codec charges, and a sparse format charges about a
+      third of it.
+    </p>
+    <p>
+      Why is visible in the price's own terms. The archive charges per connection and per entry and
+      per row, and an adder's rows are almost entirely zeros: it pays for the lattice it does not
+      use. The edge list pays for neither — it stores the set entries and nothing else — and its
+      deltas deflate well because a gate's inputs are usually near each other and near the previous
+      gate. A bitmask sits between the two, winning on the narrow sparse circuits where a bit per
+      column is cheaper than a varint and losing on the wide ones.
+    </p>
+    <p>
+      This is the section that reframes the arc rather than extending it. Every netlist ratio in
+      §5.76–§5.93 is measured against fp32 at 4 B per entry, or against the lossless fp32 archive,
+      and against those this codec is 4.7× to 360× on these nine circuits and about 500× on the
+      machines of Table 99. Against a sparse format
+      of the same information it is 1.9× <em>larger</em>, and the 1.84–2.19 B per connection the
+      machines pay (§5.89) is 0.93 B per connection for the nine circuits here written as edge
+      lists. The machines' results stand as measurements of this codec, not as the smallest available
+      encoding of a circuit, and a reader who wants the smallest one should not use this format.
+    </p>
+    <p>
+      The fix is not speculative: store netlists as edge lists. On these nine circuits that is a
+      change from 8,980 B to 3,390 B, 62% less, and it needs no new coder, only a different writer
+      in front of the same deflate container. It is not done here — the section is a measurement of
+      the existing format, and porting it would invalidate every size in this arc mid-argument.
+      Limits: both baselines are mine, written in an afternoon, unoptimised and without context
+      modelling, so they are lower bounds on what a serious sparse coder would reach and the 1.9×
+      is a floor on the gap rather than its size. <code>python scripts/netlist_baseline.py</code>
+      reproduces the table. Data: <code>docs/data/netlist_baseline.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -6571,7 +6640,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 104.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 105.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -6659,11 +6728,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 105).
+      rule and the same coder (Table 106).
     </p>
     <table>
       <caption>
-        <strong>Table 105.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 106.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -6710,12 +6779,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 106 edits
+      an edit is representable only if it crosses a rounding boundary. Table 107 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 106.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 107.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the
