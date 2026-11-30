@@ -408,6 +408,43 @@ at 38.45×, against 10.99% and 11.00% on the reference machine, chance on both. 
 reproducible on the CPU that made a run, not across CPUs, so the ranking and the means are what a
 reader should expect to reproduce. Data: [`docs/data/conv_hardware.json`](docs/data/conv_hardware.json).
 
+## A conv-dominant model (§5.49)
+
+MNIST conv net with 16, 32 and 48 channels of 3×3 pooled to 3×3 and a 432-weight classifier:
+23,002 parameters, 81.18% of them kernels, the first convolution holding nine weights per output
+channel. Three seeds, 3 epochs, zip container as everywhere since §5.31 unless a row says
+otherwise. Baselines 98.76%, 98.68% and 98.29%.
+
+| Setting | Ratio (zip) | Δ points, mean of three seeds (span) |
+|---|---|---|
+| codebook 16 | 5.19× | −0.04 (0.49) |
+| codebook 8 | 6.31× | −0.21 (0.35) |
+| ternary 0.2, post-training | 8.83× | −10.75 (13.07) |
+| ternary, trained through the quantiser | 9.11× | −1.91 (0.59) |
+| codebook 16, trained through the quantiser | 5.19× | −0.13 (0.33) |
+| sparse 0.95, trained through the quantiser | 9.01× | −5.20 (2.21) |
+| sparse 0.95, full stack, post-training | 27.70× | −86.64 (3.11) |
+
+### Where a small archive spends its bytes
+
+Same two trained models, seed 0, in all three containers. "Outside payload" is the archive minus
+the coded bits the format accounts for; it is per-tensor bookkeeping and the zip framing, so it
+barely moves between models.
+
+| Model | Scheme | zip | deflate | packed | Outside payload | Share of zip |
+|---|---|---|---|---|---|---|
+| §5.48, 52,138 weights | codebook 16 | 31,667 B | 26,555 B | 26,614 B | 6,029 B | 19.0% |
+| §5.48, 52,138 weights | codebook 8 | 24,051 B | 18,629 B | 18,851 B | 6,168 B | 25.6% |
+| §5.48, 52,138 weights | ternary 0.2 | 13,747 B | 5,636 B | 8,606 B | 6,141 B | 44.7% |
+| conv-dominant, 23,002 weights | codebook 16 | 17,715 B | 12,610 B | 12,584 B | 6,146 B | 34.7% |
+| conv-dominant, 23,002 weights | codebook 8 | 14,579 B | 9,449 B | 9,423 B | 6,164 B | 42.3% |
+| conv-dominant, 23,002 weights | ternary 0.2 | 10,419 B | 5,266 B | 5,355 B | 6,105 B | 58.6% |
+
+Reproduce with `python scripts/conv_containers.py`; data in
+[`docs/data/conv_containers.json`](docs/data/conv_containers.json). The frontier numbers come from
+`python scripts/conv_dominant.py --seed 0/1/2`, which write
+[`docs/data/conv_dominant.json`](docs/data/conv_dominant.json) and its `_s1`/`_s2` twins.
+
 ## Prefix vs arithmetic coding (§5.47)
 
 The 526k-parameter MLP's symbol streams, read back out of the archives and coded four ways.

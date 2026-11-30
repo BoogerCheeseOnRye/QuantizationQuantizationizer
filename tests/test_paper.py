@@ -790,6 +790,53 @@ def test_the_entropy_section_quotes_its_probe():
     assert check["format_packed_bytes"] < check["huffman_packed_bytes"]
 
 
+def test_the_conv_dominant_section_quotes_its_runs():
+    """5.49: kernels at 81% of the weights, and a container that dominates a small archive."""
+    import json
+
+    data = PAPER.parent / "data"
+    seeds = [
+        json.loads((data / name).read_text(encoding="utf-8"))
+        for name in ("conv_dominant.json", "conv_dominant_s1.json", "conv_dominant_s2.json")
+    ]
+    assert [p["seed"] for p in seeds] == [0, 1, 2]
+    assert seeds[0]["conv_share_percent"] > 80.0, "the point of the model"
+    assert seeds[0]["parameters"] < 30_000
+
+    def delta(payload, arm):
+        return {r["setting"]: r for r in payload["rows"]}[arm]["delta_points"]
+
+    codebook = [delta(p, "codebook 16") for p in seeds]
+    assert max(codebook) < 0.5 and min(codebook) > -0.5, "5.49 says the codebook transfers"
+    trained = [delta(p, "ternary, trained through the quantiser") for p in seeds]
+    assert sum(trained) / 3 > -2.5, "the trained arm still holds on kernels"
+    sparse = [delta(p, "sparse 0.95, full stack") for p in seeds]
+    assert all(s < -80.0 for s in sparse), "post-training sparse is still chance"
+
+    containers = json.loads((data / "conv_containers.json").read_text(encoding="utf-8"))
+    overhead = [s["overhead_bytes"] for m in containers["models"] for s in m["schemes"]]
+    assert max(overhead) - min(overhead) < 200.0, (
+        "the whole argument is that the overhead is per tensor, not per weight"
+    )
+    assert len(containers["models"]) == 2
+    big, small = containers["models"]
+    assert small["parameters"] < big["parameters"]
+    for model in containers["models"]:
+        for scheme in model["schemes"]:
+            assert scheme["zip_bytes"] >= scheme["packed_bytes"]
+            assert scheme["overhead_percent"] > 15.0
+
+    html = PAPER.read_text(encoding="utf-8")
+    section = html.split("5.49 A conv-dominant model")[1].split("<h2>")[0]
+    assert "Table 49" in section and "Table 50" in section
+    assert "81.18%" in section
+    assert "6,029" in section and "6,146" in section, "the fixed overhead is quoted"
+    assert f"\u2212{abs(sum(codebook) / 3):.2f}" in section
+
+    readme = (PAPER.parent.parent / "README.md").read_text(encoding="utf-8")
+    assert "paper \u00a75.49, Tables 49\u201350" in readme
+
+
 def test_the_conv_section_reports_its_cross_machine_run():
     """5.48: a second CPU reproduces the ranking and the sparse negative, not the digits."""
     import json

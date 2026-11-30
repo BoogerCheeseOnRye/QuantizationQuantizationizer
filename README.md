@@ -18,12 +18,11 @@ as it can, reads it back, and measures what the smaller file costs in accuracy:
 | A transformer, 242k params | codebook 16 | 6.59× | +0.099 bits/char |
 | A transformer, 1.8M params | codebook 16 | 7.52× | **+0.015 bits/char** (+1.0% perplexity) |
 
-On a transformer only the codebook survives (§5.33); fine-tuning rescues the mask, not the level.
-The ratio was never the hard part; whether the quantiser was allowed to shape the weights during
-training was. Every number is reproduced by a script under `scripts/`.
+On a transformer only the codebook survives (§5.33); fine-tuning rescues the mask, not the level. Every
+number is reproduced by a script under `scripts/`; whether the quantiser shapes the weights is the hard part.
 
 📄 **[Paper](docs/paper.html)** — *Four-Stage Weight Compression, Measured End to End* (v3):
-50 measured tables, the least-squares scale theorem, the rate floor behind the 50–200×
+52 measured tables, the least-squares scale theorem, the rate floor behind the 50–200×
 question, and real-task checks on an MLP and two transformers.
 📐 **[Companion paper](docs/fidelity.html)** — *What Compression Fidelity Metrics Hide* (v1):
 why output drift is scale-dominated and gameable, and what to report instead.
@@ -124,6 +123,7 @@ Full CLI, format and library reference: [docs/mechanics.md](docs/mechanics.md).
 | Per-channel ternary threshold, three seeds | 0.13–0.65 bits/char better | the cut was per layer, not per channel; fixing it helps on every seed and is still **0.57–0.81 bits worse than rounding** | paper §5.45, Table 44 |
 | Float-free forward pass, ternary MLP | 19.56× (20,813 B) | **0 of 10,000 decisions** changed by integer arithmetic; 9 against float32 | paper §5.46, Table 45 |
 | A conv net, three seeds | 6.60× | **−0.28 points** mean (span 0.33); trained ternary −1.21 is the paper's best; trained sparse costs 5.84 and the 51.94× headline does not follow | paper §5.48, Tables 47–48 |
+| A conv-dominant net, three seeds | 5.19× (zip), 9.76× (packed, K = 8) | codebook **−0.04 points** (span 0.49) on 81% kernels; the archive is 34.7% container — 6,146 B of fixed bookkeeping | paper §5.49, Tables 49–50 |
 | Prefix vs arithmetic coding | 18.36× → **20.28×** | a static rANS on the same symbol streams saves 3.9–9.5% at usable fidelity and 82% at τ = 0.95 (cosine 0.62); shipped as `--entropy rans`, archive version 3 | paper §5.47, Table 46 |
 
 The full survey — two models, 30 archives, the comparison against int8/int4/int2/low-rank, and
@@ -261,7 +261,7 @@ from `file://`; to serve them locally, `python -m http.server -d docs 3000`.
 
 ## Testing
 
-`pytest tests/ -q` runs the 239 tests. The suite covers the codec, the CLI, all three
+`pytest tests/ -q` runs the 241 tests. The suite covers the codec, the CLI, all three
 containers, every roadmap feature and the docs themselves — pages, data and tables are
 cross-checked, so numbers cannot drift apart silently.
 

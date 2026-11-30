@@ -7,8 +7,10 @@
 # every byte it downloads on a disk you choose, and runs one job at a time, logging each.
 #
 #   ./scripts/local.sh setup              venv + CPU torch + pytest/flake8   (once, ~10 min)
-#   ./scripts/local.sh test               the 239-test suite and flake8      (~4 min)
+#   ./scripts/local.sh test               the 241-test suite and flake8      (~4 min)
 #   ./scripts/local.sh conv               the conv-net frontier, §5.48       (~2 min/seed)
+#   ./scripts/local.sh convdom            the conv-dominant frontier, §5.49   (~3 min/seed)
+#   ./scripts/local.sh containers         where a small archive spends its bytes, §5.49
 #   ./scripts/local.sh entropy            prefix tax vs rANS, §5.47          (~1 min)
 #   ./scripts/local.sh all                test, then conv at seeds 0 1 2, then entropy
 #   ./scripts/local.sh drives             which disks are mounted and writable (start here
@@ -91,8 +93,10 @@ usage() {
 jobs
   setup      create .venv, install CPU-only torch, pytest and flake8   (once, ~10 min)
   drives     list mounted disks, writable paths and free space (for --home)
-  test       run the 239-test suite and flake8                          (~4 min)
+  test       run the 241-test suite and flake8                          (~4 min)
   conv       train and charge the conv net (paper §5.48)                (~2 min/seed)
+  convdom    train and charge the conv-dominant net (paper §5.49)      (~3 min/seed)
+  containers measure payload vs container overhead on both conv nets (§5.49)
   entropy    measure the prefix tax against rANS (paper §5.47)          (~1 min)
   all        test, then conv at seeds 0 1 2, then entropy
   shell      open a shell with the venv active
@@ -320,6 +324,25 @@ job_conv() {
   say "  git diff --stat docs/data/"
 }
 
+job_convdom() {
+  need_venv
+  local seed tag
+  for seed in $SEEDS; do
+    if [ "$seed" = 0 ]; then tag=""; else tag="_s$seed"; fi
+    run "convdom-seed$seed" "$REPO" "$PYTHON" scripts/conv_dominant.py \
+      --epochs "$EPOCHS" --seed "$seed" --tag "$tag" || return 1
+  done
+  say ""
+  say "wrote docs/data/conv_dominant*.json for seeds: $SEEDS"
+  say "the docs quote the three-seed means, so diff before committing:"
+  say "  git diff --stat docs/data/"
+}
+
+job_containers() {
+  need_venv
+  run containers "$REPO" "$PYTHON" scripts/conv_containers.py
+}
+
 job_entropy() {
   need_venv
   run entropy "$REPO" "$PYTHON" scripts/entropy_probe.py
@@ -340,6 +363,8 @@ case "$JOB" in
   setup) preflight; setup ;;
   test) preflight; job_test ;;
   conv) preflight; job_conv ;;
+  convdom) preflight; job_convdom ;;
+  containers) preflight; job_containers ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;
   shell)

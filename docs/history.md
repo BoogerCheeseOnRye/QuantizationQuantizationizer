@@ -299,6 +299,17 @@ and keeps only the open items.
   here — so the sparse negative is a property of the method while the digits are a property of
   the CPU. `docs/data/conv_hardware.json`.
 
+- **A conv-dominant model** — §5.49, Tables 49–50. Kernels at 81.18% of the weights
+  instead of 2.39%: the codebook transfers and costs almost nothing (−0.04 mean, span 0.49
+  at 5.19×), trained ternary holds at −1.91 and 9.11×, and sparse is still chance after
+  training (14.02% kept at 27.70×). The ratio nevertheless falls to 6.16 bits/weight against
+  §5.48's 4.86, and the measurement says why: the payloads are 4.02 and 3.93 bits/weight while
+  6,029 B and 6,146 B of each archive sit outside them. zip is `torch.save`, so that cost is
+  per tensor, not per weight — 19.0% of a 52k archive, 34.7% of a 23k one, 58.6% of its
+  ternary. Packed, codebook 8 is 9.76× for −0.21 points. The prediction that kernels would
+  make §5.28's shared codebook matter is wrong: pooling the four tables saves 176 B, 0.99%,
+  against 6,146 B of container.
+
 - **The prefix-code tax** — §5.47, Table 46. Section 6 charges every weight one bit because it is a
   Huffman symbol; reading the symbol streams back out of the archives prices how much of that is
   the code. At τ = 0.1 the payload is 1.5529 bits/weight for symbols whose entropy is 1.3866, and

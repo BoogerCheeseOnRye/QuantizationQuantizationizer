@@ -27,7 +27,8 @@ def test_the_local_runner_parses():
 def test_the_local_runner_documents_every_job():
     done = subprocess.run(["bash", str(SCRIPT), "--help"], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
-    for job in ("setup", "drives", "test", "conv", "entropy", "all", "shell"):
+    for job in ("setup", "drives", "test", "conv", "convdom", "containers", "entropy",
+                "all", "shell"):
         assert job in done.stdout, f"--help must list the {job} job"
     for option in ("--home", "--threads", "--seeds", "--epochs", "--dry-run"):
         assert option in done.stdout, f"--help must document {option}"
@@ -45,6 +46,16 @@ def test_the_local_runner_refuses_an_unwritable_home_with_guidance():
     assert "not writable" in output, "it must say why it stopped"
     assert "lsblk" in output or "mount" in output, "it must show what is mounted instead"
     assert "cannot create" in output
+
+
+def test_the_new_figures_have_runner_jobs_pointing_at_real_scripts():
+    """§5.49 is reproducible from the same entry point as everything else."""
+    text = SCRIPT.read_text(encoding="utf-8")
+    root = SCRIPT.parent.parent
+    for script in ("scripts/conv_dominant.py", "scripts/conv_containers.py"):
+        assert (root / script).exists(), script
+        assert Path(script).name in text, f"the runner has to call {script}"
+    assert "job_convdom()" in text and "job_containers()" in text
 
 
 def test_a_filesystem_that_cannot_hold_a_venv_is_detected():

@@ -1,0 +1,167 @@
+{
+  "task": "MNIST conv-dominant net: 16, 32 and 48 channels of 3x3, pooled to 3x3, 432-weight head",
+  "parameters": 23002,
+  "conv_parameters": 18672,
+  "conv_share_percent": 81.18,
+  "fp32_bytes": 92008,
+  "epochs": 3,
+  "seed": 1,
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) E-2388G CPU @ 3.20GHz",
+    "threads": 2,
+    "torch": "2.15.0+cpu"
+  },
+  "baseline_accuracy": 98.68,
+  "per_layer_codebook": {
+    "16": {
+      "conv1.weight": {
+        "kind": "codebook",
+        "numel": 144,
+        "bits_per_weight": 8.444,
+        "ratio": 3.79
+      },
+      "conv2.weight": {
+        "kind": "codebook",
+        "numel": 4608,
+        "bits_per_weight": 4.057,
+        "ratio": 7.89
+      },
+      "conv3.weight": {
+        "kind": "codebook",
+        "numel": 13824,
+        "bits_per_weight": 3.981,
+        "ratio": 8.04
+      },
+      "fc.weight": {
+        "kind": "codebook",
+        "numel": 4320,
+        "bits_per_weight": 4.078,
+        "ratio": 7.85
+      }
+    },
+    "8": {
+      "conv1.weight": {
+        "kind": "codebook",
+        "numel": 144,
+        "bits_per_weight": 5.222,
+        "ratio": 6.13
+      },
+      "conv2.weight": {
+        "kind": "codebook",
+        "numel": 4608,
+        "bits_per_weight": 2.918,
+        "ratio": 10.96
+      },
+      "conv3.weight": {
+        "kind": "codebook",
+        "numel": 13824,
+        "bits_per_weight": 2.913,
+        "ratio": 10.99
+      },
+      "fc.weight": {
+        "kind": "codebook",
+        "numel": 4320,
+        "bits_per_weight": 2.959,
+        "ratio": 10.81
+      }
+    }
+  },
+  "rows": [
+    {
+      "setting": "uncompressed",
+      "archive_bytes": 92008,
+      "ratio": 1.0,
+      "accuracy": 98.68,
+      "delta_points": 0.0,
+      "cosine": 1.0
+    },
+    {
+      "setting": "codebook 16",
+      "archive_bytes": 17715,
+      "ratio": 5.19,
+      "accuracy": 98.7,
+      "delta_points": 0.02,
+      "cosine": 0.99164
+    },
+    {
+      "setting": "codebook 8",
+      "archive_bytes": 14579,
+      "ratio": 6.31,
+      "accuracy": 98.51,
+      "delta_points": -0.17,
+      "cosine": 0.97827
+    },
+    {
+      "setting": "ternary 0.1",
+      "archive_bytes": 11187,
+      "ratio": 8.22,
+      "accuracy": 95.76,
+      "delta_points": -2.92,
+      "cosine": 0.88572
+    },
+    {
+      "setting": "ternary 0.2",
+      "archive_bytes": 10355,
+      "ratio": 8.89,
+      "accuracy": 93.16,
+      "delta_points": -5.52,
+      "cosine": 0.83364
+    },
+    {
+      "setting": "ternary 0.3",
+      "archive_bytes": 9779,
+      "ratio": 9.41,
+      "accuracy": 11.35,
+      "delta_points": -87.33,
+      "cosine": 0.6876
+    },
+    {
+      "setting": "sparse 0.9",
+      "archive_bytes": 12007,
+      "ratio": 7.66,
+      "accuracy": 11.07,
+      "delta_points": -87.61,
+      "cosine": 0.68789
+    },
+    {
+      "setting": "sparse 0.95",
+      "archive_bytes": 10407,
+      "ratio": 8.84,
+      "accuracy": 11.35,
+      "delta_points": -87.33,
+      "cosine": 0.56616
+    },
+    {
+      "setting": "sparse 0.95, full stack",
+      "archive_bytes": 3334,
+      "ratio": 27.6,
+      "accuracy": 11.35,
+      "delta_points": -87.33,
+      "cosine": 0.56616
+    },
+    {
+      "setting": "ternary, trained through the quantiser",
+      "archive_bytes": 10291,
+      "ratio": 8.94,
+      "accuracy": 96.71,
+      "delta_points": -1.97,
+      "cosine": null
+    },
+    {
+      "setting": "codebook 16, trained through the quantiser",
+      "archive_bytes": 17715,
+      "ratio": 5.19,
+      "accuracy": 98.44,
+      "delta_points": -0.24,
+      "cosine": null
+    },
+    {
+      "setting": "sparse 0.95, trained through the quantiser",
+      "archive_bytes": 10279,
+      "ratio": 8.95,
+      "accuracy": 93.12,
+      "delta_points": -5.56,
+      "cosine": null
+    }
+  ]
+}

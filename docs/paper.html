@@ -3272,6 +3272,96 @@
       the paper's claim onto it, and the sparse headline does not follow them, by about six points
       rather than the eight the first draw suggested.
     </p>
+    <h3>5.49 A conv-dominant model: the codebook transfers, the container sets the floor</h3>
+    <p>
+      <strong>Take the linear layers out of the argument.</strong> §5.48 tested kernels on a model
+      where they were 2.39% of the weights, so conv1's 12.889 bits/weight cost the archive almost
+      nothing. This model inverts that: 16, then 32, then 48 channels of 3×3 pooled to a 3×3 grid,
+      and a 432-weight classifier. 23,002 parameters, <strong>81.18% of them kernels</strong>, and
+      the first convolution keeps nine weights per output channel — the geometry in which one fp32
+      scale per channel is 3.56 bits/weight before a single index is stored. Three seeds, three
+      epochs, the same coder and the same settings as the section before.
+    </p>
+    <p>
+      <strong>The codebook transfers, and costs less patience.</strong> Codebook 16 lands within
+      0.49 points of the dense model on every seed — one seed is actually 0.18 points better — for
+      a mean of <strong>−0.04 at 5.19×</strong>, against −0.28 for the linear-heavy conv net
+      and −0.18 for the MLP. K = 8 costs a further 0.17 points for 6.31×, and training through the
+      quantiser is again the arm that holds: −1.91 at 9.11× on the mean, with a 0.59-point
+      span. Sparse is still a post-training artefact — 14.02% kept at 27.70×, 86.64 points
+      gone — and the trained mask still rescues it, at −5.20 and 9.01×.
+    </p>
+    <table>
+      <caption><strong>Table 49.</strong> The conv-dominant net at three seeds, 3 epochs each:
+      held-out accuracy change in points, with the zip ratio in parentheses. Baselines differ by
+      seed because the seed sets the weights and the data order.</caption>
+      <thead>
+        <tr><th>Seed</th><th>Baseline</th><th>Codebook 16</th><th>Codebook 8</th>
+            <th>Trained ternary</th><th>Trained codebook 16</th><th>Trained sparse 0.95</th>
+            <th>Sparse 0.95, full stack</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>0</td><td>98.76%</td><td>−0.31 (5.19×)</td><td>−0.41 (6.31×)</td><td>−2.17 (9.11×)</td><td>−0.24 (5.19×)</td><td>−6.12 (9.01×)</td><td>−84.74 (27.70×)</td></tr>
+        <tr><td>1</td><td>98.68%</td><td>+0.02 (5.19×)</td><td>−0.17 (6.31×)</td><td>−1.97 (8.94×)</td><td>−0.24 (5.19×)</td><td>−5.56 (8.95×)</td><td>−87.33 (27.60×)</td></tr>
+        <tr><td>2</td><td>98.29%</td><td>+0.18 (5.19×)</td><td>−0.06 (6.31×)</td><td>−1.58 (9.00×)</td><td>+0.09 (5.19×)</td><td>−3.91 (8.95×)</td><td>−87.85 (27.57×)</td></tr>
+        <tr><td>mean</td><td>98.58%</td><td><strong>−0.04</strong></td><td><strong>−0.21</strong></td><td><strong>−1.91</strong></td><td><strong>−0.13</strong></td><td><strong>−5.20</strong></td><td><strong>−86.64</strong></td></tr>
+      </tbody>
+    </table>
+    <p>
+      <strong>But the ratio falls, and the coder is not the reason.</strong> Codebook 16 archives at
+      6.16 bits/weight here against 4.86 on the model twice this size, a 1.30-bit penalty that
+      looks like kernels being expensive. Table 50 says where those bits are: the coded payloads
+      are 3.93 and 4.02 bits/weight — nearly identical — while the bytes outside the payload come
+      to <strong>6,029 B and 6,146 B</strong>, a 139-byte spread across a 2.3× change in model size
+      and a 3× change in payload. Fixed, per archive, and charged once per tensor: zip is
+      <code>torch.save</code>, and this archive has eight tensors.
+    </p>
+    <table>
+      <caption><strong>Table 50.</strong> The same two trained models in all three containers,
+      seed 0, with the coded payload the format accounts for and everything else in the file. The
+      frontier tables use zip for comparability with §5.31 onward; this one is what that choice
+      costs.</caption>
+      <thead>
+        <tr><th>Model</th><th>Scheme</th><th>zip</th><th>deflate</th><th>packed</th>
+            <th>Outside payload</th><th>Share</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>§5.48 conv net (kernels 2.39%)</td><td>codebook 16</td><td>31,667</td><td>26,555</td><td>26,614</td><td>6,029</td><td>19.0%</td></tr>
+        <tr><td>§5.48 conv net (kernels 2.39%)</td><td>codebook 8</td><td>24,051</td><td>18,629</td><td>18,851</td><td>6,168</td><td>25.6%</td></tr>
+        <tr><td>§5.48 conv net (kernels 2.39%)</td><td>ternary 0.2</td><td>13,747</td><td>5,636</td><td>8,606</td><td>6,141</td><td>44.7%</td></tr>
+        <tr><td>conv-dominant (kernels 81.18%)</td><td>codebook 16</td><td>17,715</td><td>12,610</td><td>12,584</td><td>6,146</td><td>34.7%</td></tr>
+        <tr><td>conv-dominant (kernels 81.18%)</td><td>codebook 8</td><td>14,579</td><td>9,449</td><td>9,423</td><td>6,164</td><td>42.3%</td></tr>
+        <tr><td>conv-dominant (kernels 81.18%)</td><td>ternary 0.2</td><td>10,419</td><td>5,266</td><td>5,355</td><td>6,105</td><td>58.6%</td></tr>
+      </tbody>
+    </table>
+    <p>
+      So 1.21 of that 1.30-bit gap is container and 0.09 is the coder: the codebook did not get
+      worse on kernels, the file got smaller around a constant. The same constant is 19.0% of the
+      codebook-16 archive at 52,138 weights, 34.7% at 23,002, and 58.6% of this model's ternary 0.2 archive, an
+      8.83× result — at which point the honest description of a ternary
+      archive this small is "mostly header".
+    </p>
+    <p>
+      <strong>The table is still visible, and still not the lever.</strong> Inside the payload K = 16
+      charges conv1's 144 weights 8.444 bits each against conv3's 3.981, and K = 8 charges 5.222
+      against 2.917: the 16-entry table is 3.56 bits/weight at nine weights per channel, exactly as
+      §5.48's arithmetic predicted. But conv1 is 144 of 23,002 weights, and pooling all four tables
+      would save at most 176 B — 0.99% of this archive, against 6,146 B of container. §5.48 closed
+      that question at 0.56%; a conv-dominant model moves it to 0.99% and does not change the
+      answer. The prediction that a kernel-heavy model would make §5.28's shared codebook matter is
+      wrong by a factor of thirty-five: the container is the fixed cost that scales with tensor
+      count, and the table is a rounding error next to it.
+    </p>
+    <p>
+      What does move is the container already in the format. Codebook 8 in the packed container is
+      9,423 B, <strong>9.76× for −0.21 points</strong> on the mean, against the 5.19× the zip
+      column shows for a codebook twice the size; the ternary arm goes from 8.83× to 17.18× for the
+      same weights. That is the section's result: at 23,002 weights the frontier is set by
+      bookkeeping, not by the coder, and the fix is a format change this paper measured in §5.15 and §5.23 and
+      never had to reach for until the model got this small. The next thing worth building is not a
+      smaller code but a smaller header — one shared table per archive, and a container that does
+      not spend six kilobytes before the first weight.
+    </p>
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -3319,7 +3409,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 49.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 51.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -3407,11 +3497,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 50).
+      rule and the same coder (Table 52).
     </p>
     <table>
       <caption>
-        <strong>Table 50.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 52.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -3458,12 +3548,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 51 edits
+      an edit is representable only if it crosses a rounding boundary. Table 53 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 51.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 53.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the
