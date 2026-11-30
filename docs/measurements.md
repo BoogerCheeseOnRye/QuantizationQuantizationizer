@@ -616,6 +616,24 @@ or less from K = 8 up, inside the 0.35–0.49-point seed spreads those rows alre
 is where it was: 95.60% at K = 4, 98.46% at K = 8, 98.59% at K = 16, against a 98.79% baseline of
 its own. Data: [`docs/data/sweep_hardware.json`](docs/data/sweep_hardware.json).
 
+### Which tensor should get the bits
+
+Per-tensor replacement on the same net: one tensor decoded from a codebook while the other three
+stay FP32, three seeds, 3 epochs. At K = 16 every tensor is indifferent (means −0.03 to +0.03);
+at K = 8 only the classifier moves (−0.17 mean, −0.26 worst); at K = 4 the classifier is what
+breaks (−0.68 mean, −1.39 worst) while conv3, 60.1% of the weights, costs 0.10 points for
+3,562 B. Kernels at K = 4 with fc at K = 16 is 6,706 B of payload and −0.42 mean (span 0.54);
+interpolating the uniform curve at that payload predicts −1.22, so the mixture is 0.80 points
+above the chord, and above it on every seed — the uniform frontier is not convex in K. It does
+not beat spending the bytes: uniform K = 8 is 1,718 B more for 0.21 points better, and the
+greedy path at the K = 8 payload is −0.11 with a 0.67-point span against −0.21 with 0.35.
+
+Payload bytes are exact per tensor; a mixed archive is not built, because the format stores one
+mode per archive, so the container and table bytes of a mixture are not priced. Reproduce with
+`python scripts/layer_choice.py --seed 0/1/2` then `--means`; data in
+[`docs/data/layer_choice.json`](docs/data/layer_choice.json) and its seeds, means in
+[`docs/data/layer_choice_means.json`](docs/data/layer_choice_means.json).
+
 Reproduce with `python scripts/layout_cost.py`; data in
 [`docs/data/layout_cost.json`](docs/data/layout_cost.json).
 

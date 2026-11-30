@@ -1246,3 +1246,67 @@ def test_the_codebook_sweep_reproduces_on_a_second_machine():
     assert "Atom x5-Z8350" in section
     assert "9.72" in section and "0.71" in section, "the paragraph quotes its own moves"
     assert "98.79%" in section
+
+
+def test_the_per_layer_choice_is_measured_and_priced():
+    """§5.51: the classifier is where K = 4 breaks, and mixing sits above the uniform chord."""
+    import json
+
+    data = PAPER.parent / "data"
+    means = json.loads((data / "layer_choice_means.json").read_text(encoding="utf-8"))
+    seeds = [json.loads((data / f"layer_choice{tag}.json").read_text(encoding="utf-8"))
+             for tag in ("", "_s1", "_s2")]
+    assert means["seeds"] == [payload["seed"] for payload in seeds] == [0, 1, 2]
+
+    def seed_row(payload, layer, size):
+        return next(r for r in payload["single_layer"]
+                    if r["layer"] == layer and r["codebook_size"] == size)
+
+    single = {(row["layer"], row["codebook_size"]): row for row in means["single_layer"]}
+    for (layer, size), row in single.items():
+        deltas = [seed_row(payload, layer, size)["delta_points"] for payload in seeds]
+        assert row["delta_by_seed"] == deltas
+        assert abs(sum(deltas) / 3 - row["delta_points"]) < 0.02, (layer, size)
+
+    # Every tensor is indifferent at K = 16, and at K = 4 the classifier is the one that breaks.
+    for layer in means["layers"]:
+        assert abs(single[(layer, 16)]["delta_points"]) <= 0.05, layer
+    k4 = {layer: single[(layer, 4)]["delta_points"] for layer in means["layers"]}
+    assert k4["fc.weight"] < min(k4["conv1.weight"], k4["conv2.weight"], k4["conv3.weight"])
+    assert k4["fc.weight"] < -0.5 and k4["conv3.weight"] > -0.2
+    assert single[("conv3.weight", 4)]["payload_bytes"] < single[("conv3.weight", 16)]["payload_bytes"] / 2
+
+    uniform = {row["codebook_size"]: row for row in means["uniform"]}
+    assert abs(uniform[4]["delta_points"] - (-1.91)) < 0.02, "5.50 recorded -1.91 for K = 4"
+    assert abs(uniform[8]["delta_points"] - (-0.21)) < 0.02, "5.50 recorded -0.21 for K = 8"
+
+    kernels = means["kernels_at_k4_classifier_at_k16"]
+    assert kernels["payload_bytes"] < uniform[8]["payload_bytes"]
+    endpoint = set(means["layers"]) - {"fc.weight"}
+    for payload, recorded in zip(seeds, kernels["delta_by_seed"]):
+        step = next(r for r in payload["path"] if r["step"] == 3)
+        assert step["delta_points"] == recorded
+        assert {r["layer"] for r in payload["path"] if 0 < r["step"] <= 3} == endpoint, (
+            "the same endpoint on every seed: kernels at K = 4, classifier at K = 16")
+        assert payload["path"][-1]["layer"] == "fc.weight", "the classifier is downgraded last"
+        assert payload["path"][-1]["codebook_size"] == 4
+        # and the mixture beats the uniform curve interpolated at its own payload
+        span = uniform[8]["payload_bytes"] - uniform[4]["payload_bytes"]
+        fraction = (step["payload_bytes"] - uniform[4]["payload_bytes"]) / span
+        chord = uniform[4]["delta_points"] + fraction * (uniform[8]["delta_points"] - uniform[4]["delta_points"])
+        assert step["delta_points"] > chord + 0.1, (payload["seed"], step["delta_points"], chord)
+
+    assert kernels["gain_vs_chord"] > 0.5
+    for payload, gain in zip(seeds, kernels["gain_vs_chord_by_seed"]):
+        assert gain > 0.1, "every seed has to sit above the chord, not just the mean"
+
+    # What it buys is payload, not accuracy: at the K = 8 payload the mean is inside the spread.
+    at8 = means["at_k8_payload"]
+    assert at8["payload_bytes"] < uniform[8]["payload_bytes"]
+    assert at8["delta_span"] > uniform[8]["delta_span"]
+
+    section = PAPER.read_text(encoding="utf-8").split("5.51 Which tensor")[1].split("<h2>")[0]
+    assert "Table 53" in section
+    for text in ("docs/data/layer_choice_means.json", "6,706", "1,718", "0.80",
+                 "\u22121.91", "\u22120.42", "20.4%"):
+        assert text in section, text

@@ -358,6 +358,14 @@ and keeps only the open items.
   seed span. 95.60%, 98.46%, 98.59% against a 98.79% baseline of its own: same collapse, same
   flat stretch, same order, so the knee is a property of the model and the exact digits are a
   property of the run. `docs/data/sweep_hardware.json`.
+- **Which tensor should get the bits** — §5.51, Table 53. One tensor at a time, three seeds: at
+  K = 16 every tensor is indifferent (±0.03 on the mean), at K = 4 the classifier is what
+  breaks (−0.68 mean, −1.39 worst) while conv3 — 60.1% of the weights — costs 0.10 points for
+  3,562 B. Kernels at K = 4 with fc at K = 16 is 6,706 B of payload and −0.42 mean, which is
+  0.80 points above the uniform curve interpolated at the same payload, on every seed: mixing
+  bends the frontier instead of sliding along it. It still loses to spending the bytes
+  (uniform K = 8: 1,718 B more for 0.21 points), and a mixture needs a per-tensor mode field,
+  which is the version 4 header question again. `docs/data/layer_choice{,_s1,_s2,_means}.json`.
 
 
 

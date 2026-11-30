@@ -106,6 +106,7 @@ jobs
   layout     what the layout costs and what a v4 header would buy (§5.49)
   sweep      the codebook sweep: accuracy and bytes at each K (§5.50)
   frontier   rebuild the scatter points from docs/data (§5.50 figures)
+  layerchoice per-tensor codebook choice, three seeds and the means (§5.51)
   entropy    measure the prefix tax against rANS (paper §5.47)          (~1 min)
   all        test, then conv at seeds 0 1 2, then entropy
   shell      open a shell with the venv active
@@ -367,6 +368,17 @@ job_sweep() {
   run sweep "$REPO" "$PYTHON" scripts/codebook_sweep.py --seed "${SEEDS%% *}"
 }
 
+job_layerchoice() {
+  need_venv
+  local seed tag
+  for seed in $SEEDS; do
+    if [ "$seed" = 0 ]; then tag=""; else tag="_s$seed"; fi
+    run "layerchoice-seed$seed" "$REPO" "$PYTHON" scripts/layer_choice.py \
+      --epochs "$EPOCHS" --seed "$seed" --tag "$tag" || return 1
+  done
+  run layerchoice-means "$REPO" "$PYTHON" scripts/layer_choice.py --means
+}
+
 job_layout() {
   need_venv
   run layout "$REPO" "$PYTHON" scripts/layout_cost.py
@@ -416,6 +428,7 @@ case "$JOB" in
   layout) preflight; job_layout ;;
   sweep) preflight; job_sweep ;;
   frontier) preflight; job_frontier ;;
+  layerchoice) preflight; job_layerchoice ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;
   shell)

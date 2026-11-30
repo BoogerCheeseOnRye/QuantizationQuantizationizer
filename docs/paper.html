@@ -3581,6 +3581,85 @@
       </figcaption>
     </figure>
 
+    <h2>5.51 Which tensor should get the bits?</h2>
+    <p>
+      §5.50 chose one codebook for the whole model. The four weight tensors are not the same
+      problem: conv1 holds 144 weights, nine per output channel; conv3 holds 13,824, 60.1% of
+      the model; the classifier holds 4,320. If the tensors disagree about how much precision
+      they need, one K spends the payload in the wrong places, and what stops anyone taking
+      the difference is the format, which stores one mode per archive. This measures the
+      disagreement and prices it.
+    </p>
+    <table>
+      <caption><strong>Table 53.</strong> One tensor at a time on the conv-dominant net: that
+      tensor replaced by its codebook decode, the other three left in FP32, mean of three seeds.
+      Each cell is the change in held-out accuracy in points and, in brackets, that tensor's
+      payload bytes; the last row is §5.50's whole-model sweep on the same seeds.</caption>
+      <thead>
+        <tr><th>tensor</th><th>weights</th><th>K = 4</th><th>K = 8</th><th>K = 16</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>conv1.weight</td><td>144</td><td>−0.41 (56 B)</td><td>+0.03 (94 B)</td><td>+0.03 (152 B)</td></tr>
+        <tr><td>conv2.weight</td><td>4,608</td><td>−0.17 (1,121 B)</td><td>+0.01 (1,691 B)</td><td>−0.03 (2,342 B)</td></tr>
+        <tr><td>conv3.weight</td><td>13,824</td><td>−0.10 (3,327 B)</td><td>−0.07 (5,046 B)</td><td>−0.01 (6,889 B)</td></tr>
+        <tr><td>fc.weight</td><td>4,320</td><td>−0.68 (1,051 B)</td><td>−0.17 (1,593 B)</td><td>−0.03 (2,202 B)</td></tr>
+        <tr><td>whole model, one K</td><td>23,002</td><td>−1.91 (5,555 B)</td><td>−0.21 (8,424 B)</td><td>−0.04 (11,585 B)</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Above K = 4 every tensor is indifferent: at K = 16 the four single-tensor changes are
+      −0.03 to +0.03 on the mean and never more than 0.13 points from the uncompressed model on
+      any seed, and at K = 8 only the classifier starts to move (−0.17 on the mean,
+      −0.26 on seed 2) while the kernels stay within 0.11. At K = 4 they separate, and not in
+      the order the weights-per-channel argument predicts. conv3, 60.1% of the weights, gives up
+      0.10 points for 3,562 B, conv2 0.17 for 1,221 B, and fc.weight — 18.8% of the weights —
+      0.68 for 1,152 B, with 1.39 on seed 0 and a 1.13-point span. The classifier is what makes
+      uniform K = 4 read −1.91, not the kernels. conv1 is the row that shows the measurement is
+      noisy at that size: 144 weights average −0.41 with a 1.02-point span, and its payload is
+      56 B whatever K is, so its column is worth nothing either way.
+    </p>
+    <p>
+      Walking from K = 16 down by downgrading the tensor that loses least, re-measuring the whole
+      model at every step, ends in the same place on all three seeds: the three kernels at
+      K = 4 and the classifier at K = 16. The order is not stable — conv2 first on seed 0, conv1
+      on seed 1, conv3 on seed 2 — which is the per-tensor table read aloud: above K = 4 the
+      tensors are within noise of each other, so only the endpoint is reproducible. It costs
+      6,706 B of payload against 8,424 B for uniform K = 8 and 5,555 B for uniform K = 4, and
+      measures −0.73, −0.35 and −0.19: −0.42 on the mean.
+    </p>
+    <p>
+      The uniform curve cannot reach that point. Interpolating between its K = 4 and K = 8
+      measurements at 6,706 B predicts −2.49, −0.52 and −0.66, so the mixture sits 1.76, 0.17
+      and 0.47 points above the chord — 0.80 on average — on every seed. Per-layer choice is not
+      a reparameterisation of the uniform sweep: the uniform frontier is not convex in K, and a
+      mixed archive stands off it.
+    </p>
+    <p>
+      It still does not beat paying the bytes. Uniform K = 8 spends 1,718 B more and lands
+      0.21 points better on the mean (−0.21 against −0.42), and the greedy path at the K = 8
+      payload averages −0.11 with a 0.67-point span against −0.21 with 0.35: 1,245 B less payload
+      for a difference that is inside the spread. Per-layer choice buys payload, not accuracy.
+    </p>
+    <p>
+      That is still the first fixed-cost change in this paper that would pay for itself. The
+      shared Huffman table was declined for buying 2.6% of one archive at a cost in payload
+      bits, and the redundant layout fields for 100 B of a header that every archive pays once.
+      A per-tensor codebook size is four small integers inside a layout that is already
+      1,230–1,352 B raw and 399–466 B after deflate: tens of bytes against 1,718 B, for a
+      frontier point at 20.4% less payload than uniform K = 8. It is not built here because the
+      format stores one mode per archive and a mixture needs a version 4 header — the same
+      header the layout round deferred. This is the measurement that says what that header is
+      worth, and the next round can decide whether to write it.
+    </p>
+    <p>
+      A mixed row is a real model, loaded from the mixture and scored; the payload bytes are the
+      codec's own per-tensor counts, exact because a tensor's payload does not depend on its
+      neighbours. What is not measured is what a mixed archive would cost in container and
+      table bytes, because the format cannot write one yet. Data:
+      <code>docs/data/layer_choice.json</code> and its <code>_s1</code>/<code>_s2</code> twins,
+      means and the chord in <code>docs/data/layer_choice_means.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -3628,7 +3707,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 53.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 54.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -3716,11 +3795,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 54).
+      rule and the same coder (Table 55).
     </p>
     <table>
       <caption>
-        <strong>Table 54.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 55.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -3767,12 +3846,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 55 edits
+      an edit is representable only if it crosses a rounding boundary. Table 56 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 55.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 56.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the
