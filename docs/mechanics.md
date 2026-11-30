@@ -179,9 +179,12 @@ Coverage includes:
 - lossy score: code packing keeps every bit, quantiser error falls monotonically with
   width, constant tensors survive, the distortion lookup is a step over measured points,
   and the score reduces to gain × speed
-- deflate container: round-trips equal to the packed artifact, is never larger than
-  packed for any mode, saves and loads by magic-byte sniffing, is byte-deterministic, and
-  rejects tampered or truncated streams
+- deflate container: round-trips equal to the packed artifact, saves and loads by
+  magic-byte sniffing, is byte-deterministic, and rejects tampered or truncated streams.
+  It wins where the payload carries redundancy (4–20% over ternary and sparse) and can
+  lose by the zlib framing where it does not: §5.49 measures 12,610 B against packed's
+  12,584 B for codebook 16 on a 23k-parameter model, so "never larger than packed" was
+  too strong a claim
 - the rANS coder: round-trips its symbols exactly, stores the same codes as Huffman in
   fewer bytes where the alphabet is skewed but not where it is even, writes version 3 with
   the coder recorded, patches and survives all three containers, and refuses slicing,

@@ -309,6 +309,14 @@ and keeps only the open items.
   ternary. Packed, codebook 8 is 9.76× for −0.21 points. The prediction that kernels would
   make §5.28's shared codebook matter is wrong: pooling the four tables saves 176 B, 0.99%,
   against 6,146 B of container.
+- **The container, shipped** — §5.49, Table 51. The same frontier at three seeds in all
+  three containers: codebook 16 5.19× → 7.29×, codebook 8 6.31× → 9.74×, trained ternary
+  9.02× → 18.98×, at identical weights and accuracy. On this model the container is a bigger
+  lever than K = 16 versus K = 8. Two caveats measured rather than assumed: deflate is 26 bytes
+  larger than packed for codebook mode here, which makes §5.15's "never larger than packed"
+  too strong, and deflate's inflate pass at load is unmeasured. The CLI now defaults to
+  `deflate`; the paper's tables stay on zip.
+
 
 - **The prefix-code tax** — §5.47, Table 46. Section 6 charges every weight one bit because it is a
   Huffman symbol; reading the symbol streams back out of the archives prices how much of that is

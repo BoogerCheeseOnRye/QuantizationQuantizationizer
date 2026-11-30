@@ -790,6 +790,45 @@ def test_the_entropy_section_quotes_its_probe():
     assert check["format_packed_bytes"] < check["huffman_packed_bytes"]
 
 
+def test_the_container_table_comes_from_the_runs():
+    """5.49: the frontier in three containers, and the 26-byte counterexample that corrects 5.15."""
+    import json
+
+    data = PAPER.parent / "data"
+    seeds = [
+        json.loads((data / name).read_text(encoding="utf-8"))
+        for name in ("conv_dominant.json", "conv_dominant_s1.json", "conv_dominant_s2.json")
+    ]
+
+    def mean_ratio(index, container):
+        values = [p["rows"][index].get("bytes_by_container", {}).get(container, {}).get("ratio")
+                  for p in seeds]
+        values = [v for v in values if v is not None]
+        return sum(values) / len(values)
+
+    # codebook 16 is row 1: the row the section quotes in its prose
+    assert round(mean_ratio(1, "zip"), 2) == 5.19
+    assert round(mean_ratio(1, "deflate"), 2) == 7.29
+    assert round(mean_ratio(1, "packed"), 2) == 7.30
+
+    containers = json.loads((data / "conv_containers.json").read_text(encoding="utf-8"))
+    small = containers["models"][1]
+    assert small["parameters"] < containers["models"][0]["parameters"]
+    codebook16 = small["schemes"][0]
+    assert codebook16["deflate_bytes"] - codebook16["packed_bytes"] == 26, (
+        "the counterexample to 'deflate is never larger than packed'"
+    )
+    ternary = {s["scheme"]: s for s in small["schemes"]}["ternary 0.2"]
+    assert ternary["deflate_bytes"] < ternary["packed_bytes"], "where redundancy exists, deflate wins"
+
+    section = PAPER.read_text(encoding="utf-8").split("5.49 A conv-dominant model")[1].split("<h2>")[0]
+    assert "Table 51" in section
+    assert "26 bytes larger" in section
+    assert "29% of the archive" in section
+    mechanics = (PAPER.parent / "mechanics.md").read_text(encoding="utf-8")
+    assert "too strong a claim" in mechanics, "5.15's summary has to carry the counterexample"
+
+
 def test_the_conv_dominant_section_quotes_its_runs():
     """5.49: kernels at 81% of the weights, and a container that dominates a small archive."""
     import json
@@ -834,7 +873,7 @@ def test_the_conv_dominant_section_quotes_its_runs():
     assert f"\u2212{abs(sum(codebook) / 3):.2f}" in section
 
     readme = (PAPER.parent.parent / "README.md").read_text(encoding="utf-8")
-    assert "paper \u00a75.49, Tables 49\u201350" in readme
+    assert "paper \u00a75.49, Tables 49\u201351" in readme
 
 
 def test_the_conv_section_reports_its_cross_machine_run():

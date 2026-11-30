@@ -3362,6 +3362,56 @@
       smaller code but a smaller header — one shared table per archive, and a container that does
       not spend six kilobytes before the first weight.
     </p>
+    <p>
+      <strong>The frontier in the container you would actually ship.</strong> Every table since
+      §5.31 is zip, and §5.49 has just shown what that choice costs on a small model. Table 51 runs
+      the same three seeds in all three containers. Codebook 16 goes
+      5.19× to 7.29×, codebook 8 from 6.31× to 9.74×, and the trained ternary arm from 9.02× to
+      18.98× — for identical weights and identical held-out accuracy, since every container decodes
+      to the same tensors. Put next to the coder's own choices, the container is worth more: K = 16
+      to K = 8 buys 5.19× → 6.31×, and changing the container buys 5.19× → 7.29× without touching a
+      weight.
+    </p>
+    <table>
+      <caption><strong>Table 51.</strong> The conv-dominant frontier in all three containers, mean
+      ratio over three seeds. Accuracy is identical across the row — the containers are lossless —
+      so only size is compared, and the full-stack row is deflate-specific by construction.</caption>
+      <thead>
+        <tr><th>Setting</th><th>zip</th><th>deflate</th><th>packed</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>uncompressed</td><td>—</td><td>—</td><td>—</td></tr>
+        <tr><td>codebook 16</td><td>5.19×</td><td>7.29×</td><td>7.30×</td></tr>
+        <tr><td>codebook 8</td><td>6.31×</td><td>9.74×</td><td>9.75×</td></tr>
+        <tr><td>ternary 0.1</td><td>8.24×</td><td>15.08×</td><td>14.96×</td></tr>
+        <tr><td>ternary 0.2</td><td>8.89×</td><td>17.73×</td><td>17.34×</td></tr>
+        <tr><td>ternary 0.3</td><td>9.37×</td><td>22.73×</td><td>19.26×</td></tr>
+        <tr><td>sparse 0.9</td><td>7.66×</td><td>17.37×</td><td>14.98×</td></tr>
+        <tr><td>sparse 0.95</td><td>8.84×</td><td>24.72×</td><td>20.60×</td></tr>
+        <tr><td>sparse 0.95, full stack</td><td>—</td><td>27.62×</td><td>—</td></tr>
+        <tr><td>ternary, trained through the quantiser</td><td>9.02×</td><td>18.98×</td><td>17.89×</td></tr>
+        <tr><td>codebook 16, trained through the quantiser</td><td>5.19×</td><td>7.28×</td><td>7.29×</td></tr>
+        <tr><td>sparse 0.95, trained through the quantiser</td><td>8.97×</td><td>25.49×</td><td>21.08×</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Two details stop this being a one-line "switch the default". First, deflate is not uniformly
+      the smallest: on this model it is <strong>26 bytes larger than packed</strong> for codebook 16
+      and codebook 8 (12,610 against 12,584), because the payload is already entropy-coded and zlib
+      can only add framing. Its 4–20% win is a ternary and sparse phenomenon, where the stored codes
+      are eight-bit bytes with redundancy in them. §5.15's summary that deflate is "never larger than
+      packed" is therefore too strong, and the measurement here is the counterexample. Second, the
+      container is not free at decode: deflate inflates the whole stream on load, and this paper has
+      not measured that pass on this model, so the win above is quoted as a size win only.
+    </p>
+    <p>
+      So the default moves to <code>deflate</code>, where it is at worst 26 bytes worse and as much
+      as a fifth better, and the archive records which container it is in, so nothing has to guess.
+      The paper's tables keep zip: they are a record of what was measured in one container at a
+      time, and re-basing them on a smaller one would change every number in the paper without
+      changing a single model. What changes is what a user gets by default, and on this model that
+      is 29% of the archive — 17,715 B down to 12,610 B, a ratio 40% higher.
+    </p>
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -3409,7 +3459,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 51.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 52.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -3497,11 +3547,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 52).
+      rule and the same coder (Table 53).
     </p>
     <table>
       <caption>
-        <strong>Table 52.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 53.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -3548,12 +3598,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 53 edits
+      an edit is representable only if it crosses a rounding boundary. Table 54 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 53.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 54.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

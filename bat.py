@@ -57,7 +57,7 @@ def load_tensors(path: str) -> Dict[str, torch.Tensor]:
 
 def build_compressor(
     mode, threshold, codebook_size, block_size, prune_ratio, sparsity=0.95,
-    scale="mean", container="zip", code_values=False, side_dtype="fp32",
+    scale="mean", container="deflate", code_values=False, side_dtype="fp32",
     entropy="huffman",
 ) -> ModelCompressor:
     if isinstance(threshold, str) and threshold != "auto":
@@ -114,7 +114,7 @@ def compressor_options(function):
         click.option(
             "--container",
             type=click.Choice(["zip", "packed", "deflate"]),
-            default="zip",
+            default="deflate",
             show_default=True,
             help=(
                 "zip: torch.save framing; packed: one header plus raw tensor bytes; "

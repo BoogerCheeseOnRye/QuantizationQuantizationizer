@@ -77,6 +77,20 @@
     },
     {
       "setting": "codebook 16",
+      "bytes_by_container": {
+        "zip": {
+          "bytes": 17715,
+          "ratio": 5.19
+        },
+        "deflate": {
+          "bytes": 12607,
+          "ratio": 7.3
+        },
+        "packed": {
+          "bytes": 12585,
+          "ratio": 7.31
+        }
+      },
       "archive_bytes": 17715,
       "ratio": 5.19,
       "accuracy": 98.7,
@@ -85,6 +99,20 @@
     },
     {
       "setting": "codebook 8",
+      "bytes_by_container": {
+        "zip": {
+          "bytes": 14579,
+          "ratio": 6.31
+        },
+        "deflate": {
+          "bytes": 9410,
+          "ratio": 9.78
+        },
+        "packed": {
+          "bytes": 9418,
+          "ratio": 9.77
+        }
+      },
       "archive_bytes": 14579,
       "ratio": 6.31,
       "accuracy": 98.51,
@@ -93,6 +121,20 @@
     },
     {
       "setting": "ternary 0.1",
+      "bytes_by_container": {
+        "zip": {
+          "bytes": 11187,
+          "ratio": 8.22
+        },
+        "deflate": {
+          "bytes": 6114,
+          "ratio": 15.05
+        },
+        "packed": {
+          "bytes": 6163,
+          "ratio": 14.93
+        }
+      },
       "archive_bytes": 11187,
       "ratio": 8.22,
       "accuracy": 95.76,
@@ -101,6 +143,20 @@
     },
     {
       "setting": "ternary 0.2",
+      "bytes_by_container": {
+        "zip": {
+          "bytes": 10355,
+          "ratio": 8.89
+        },
+        "deflate": {
+          "bytes": 5158,
+          "ratio": 17.84
+        },
+        "packed": {
+          "bytes": 5293,
+          "ratio": 17.38
+        }
+      },
       "archive_bytes": 10355,
       "ratio": 8.89,
       "accuracy": 93.16,
@@ -109,6 +165,20 @@
     },
     {
       "setting": "ternary 0.3",
+      "bytes_by_container": {
+        "zip": {
+          "bytes": 9779,
+          "ratio": 9.41
+        },
+        "deflate": {
+          "bytes": 4003,
+          "ratio": 22.98
+        },
+        "packed": {
+          "bytes": 4762,
+          "ratio": 19.32
+        }
+      },
       "archive_bytes": 9779,
       "ratio": 9.41,
       "accuracy": 11.35,
@@ -117,6 +187,20 @@
     },
     {
       "setting": "sparse 0.9",
+      "bytes_by_container": {
+        "zip": {
+          "bytes": 12007,
+          "ratio": 7.66
+        },
+        "deflate": {
+          "bytes": 5310,
+          "ratio": 17.33
+        },
+        "packed": {
+          "bytes": 6138,
+          "ratio": 14.99
+        }
+      },
       "archive_bytes": 12007,
       "ratio": 7.66,
       "accuracy": 11.07,
@@ -125,6 +209,20 @@
     },
     {
       "setting": "sparse 0.95",
+      "bytes_by_container": {
+        "zip": {
+          "bytes": 10407,
+          "ratio": 8.84
+        },
+        "deflate": {
+          "bytes": 3726,
+          "ratio": 24.69
+        },
+        "packed": {
+          "bytes": 4463,
+          "ratio": 20.62
+        }
+      },
       "archive_bytes": 10407,
       "ratio": 8.84,
       "accuracy": 11.35,
@@ -133,6 +231,12 @@
     },
     {
       "setting": "sparse 0.95, full stack",
+      "bytes_by_container": {
+        "deflate": {
+          "bytes": 3334,
+          "ratio": 27.6
+        }
+      },
       "archive_bytes": 3334,
       "ratio": 27.6,
       "accuracy": 11.35,
@@ -141,6 +245,20 @@
     },
     {
       "setting": "ternary, trained through the quantiser",
+      "bytes_by_container": {
+        "zip": {
+          "bytes": 10291,
+          "ratio": 8.94
+        },
+        "deflate": {
+          "bytes": 5085,
+          "ratio": 18.09
+        },
+        "packed": {
+          "bytes": 5277,
+          "ratio": 17.44
+        }
+      },
       "archive_bytes": 10291,
       "ratio": 8.94,
       "accuracy": 96.71,
@@ -149,6 +267,20 @@
     },
     {
       "setting": "codebook 16, trained through the quantiser",
+      "bytes_by_container": {
+        "zip": {
+          "bytes": 17715,
+          "ratio": 5.19
+        },
+        "deflate": {
+          "bytes": 12639,
+          "ratio": 7.28
+        },
+        "packed": {
+          "bytes": 12613,
+          "ratio": 7.29
+        }
+      },
       "archive_bytes": 17715,
       "ratio": 5.19,
       "accuracy": 98.44,
@@ -157,6 +289,20 @@
     },
     {
       "setting": "sparse 0.95, trained through the quantiser",
+      "bytes_by_container": {
+        "zip": {
+          "bytes": 10279,
+          "ratio": 8.95
+        },
+        "deflate": {
+          "bytes": 3625,
+          "ratio": 25.38
+        },
+        "packed": {
+          "bytes": 4366,
+          "ratio": 21.07
+        }
+      },
       "archive_bytes": 10279,
       "ratio": 8.95,
       "accuracy": 93.12,

@@ -84,6 +84,21 @@ class ConvHeavy(nn.Module):
         return self.fc(x.flatten(1))
 
 
+def per_container(artifact: Dict[str, object], fp32_bytes: int,
+                  kwargs: Dict[str, object]) -> Dict[str, Dict[str, float]]:
+    """Every container for one artifact, so the frontier can be read in the one you ship.
+
+    The full-stack row is already deflate-specific (coded values, fp16 side channels), so
+    only its own container is meaningful for it.
+    """
+    names = ("deflate",) if kwargs.get("container", "zip") != "zip" else ("zip", "deflate", "packed")
+    measured = {}
+    for name in names:
+        size = int(ModelCompressor.artifact_bytes(artifact, name))
+        measured[name] = {"bytes": size, "ratio": round(fp32_bytes / size, 2)}
+    return measured
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--epochs", type=int, default=3)
@@ -154,8 +169,10 @@ def main() -> int:
         clone.load_state_dict({name: value.float() for name, value in restored.items()})
         score = accuracy(clone, x_test, y_test)
         size = ModelCompressor.artifact_bytes(artifact, kwargs.get("container", "zip"))
+        containers = per_container(artifact, fp32_bytes, kwargs)
         row = {
             "setting": label,
+            "bytes_by_container": containers,
             "archive_bytes": int(size),
             "ratio": round(fp32_bytes / size, 2),
             "accuracy": round(score * 100, 2),
@@ -187,8 +204,10 @@ def main() -> int:
         clone.load_state_dict({name: value.float() for name, value in restored.items()})
         score = accuracy(clone, x_test, y_test)
         size = ModelCompressor.artifact_bytes(artifact, "zip")
+        containers = per_container(artifact, fp32_bytes, spec["kwargs"])
         row = {
             "setting": f"{label}, trained through the quantiser",
+            "bytes_by_container": containers,
             "archive_bytes": int(size),
             "ratio": round(fp32_bytes / size, 2),
             "accuracy": round(score * 100, 2),

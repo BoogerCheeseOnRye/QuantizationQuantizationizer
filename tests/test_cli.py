@@ -134,3 +134,12 @@ def test_invalid_option_is_reported(tmp_path):
     torch.save(make_model(), model_path)
     result = CliRunner().invoke(cli, ["compress", str(model_path), "--threshold", "1.5"])
     assert result.exit_code != 0
+
+
+def test_the_cli_defaults_to_the_container_the_paper_measured():
+    """§5.49: on a small model the container is worth more than the coder, so the default moved."""
+    import bat
+
+    option = next(p for p in bat.compress.params if getattr(p, "name", "") == "container")
+    assert option.default == "deflate"
+    assert bat.build_compressor("ternary", 0.2, 16, 64, 0.0).container == "deflate"

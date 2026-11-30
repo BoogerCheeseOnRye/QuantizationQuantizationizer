@@ -7,7 +7,7 @@
 # every byte it downloads on a disk you choose, and runs one job at a time, logging each.
 #
 #   ./scripts/local.sh setup              venv + CPU torch + pytest/flake8   (once, ~10 min)
-#   ./scripts/local.sh test               the 241-test suite and flake8      (~4 min)
+#   ./scripts/local.sh test               the 243-test suite and flake8      (~4 min)
 #   ./scripts/local.sh conv               the conv-net frontier, §5.48       (~2 min/seed)
 #   ./scripts/local.sh convdom            the conv-dominant frontier, §5.49   (~3 min/seed)
 #   ./scripts/local.sh containers         where a small archive spends its bytes, §5.49
@@ -93,7 +93,7 @@ usage() {
 jobs
   setup      create .venv, install CPU-only torch, pytest and flake8   (once, ~10 min)
   drives     list mounted disks, writable paths and free space (for --home)
-  test       run the 241-test suite and flake8                          (~4 min)
+  test       run the 243-test suite and flake8                          (~4 min)
   conv       train and charge the conv net (paper §5.48)                (~2 min/seed)
   convdom    train and charge the conv-dominant net (paper §5.49)      (~3 min/seed)
   containers measure payload vs container overhead on both conv nets (§5.49)

@@ -445,6 +445,34 @@ Reproduce with `python scripts/conv_containers.py`; data in
 `python scripts/conv_dominant.py --seed 0/1/2`, which write
 [`docs/data/conv_dominant.json`](docs/data/conv_dominant.json) and its `_s1`/`_s2` twins.
 
+### The frontier in each container
+
+Mean ratio over the three seeds, same weights and same accuracy in every column — the containers
+are lossless, so this compares size only. The full-stack row is deflate-specific by construction.
+
+| Setting | zip | deflate | packed |
+|---|---|---|---|
+| uncompressed | — | — | — |
+| codebook 16 | 5.19× | 7.29× | 7.30× |
+| codebook 8 | 6.31× | 9.74× | 9.75× |
+| ternary 0.1 | 8.24× | 15.08× | 14.96× |
+| ternary 0.2 | 8.89× | 17.73× | 17.34× |
+| ternary 0.3 | 9.37× | 22.73× | 19.26× |
+| sparse 0.9 | 7.66× | 17.37× | 14.98× |
+| sparse 0.95 | 8.84× | 24.72× | 20.60× |
+| sparse 0.95, full stack | — | 27.62× | — |
+| ternary, trained through the quantiser | 9.02× | 18.98× | 17.89× |
+| codebook 16, trained through the quantiser | 5.19× | 7.28× | 7.29× |
+| sparse 0.95, trained through the quantiser | 8.97× | 25.49× | 21.08× |
+
+Codebook 16 goes 5.19× to 7.29× and the trained ternary arm to 18.98×, which makes the container a
+larger lever on this model than K = 16 versus K = 8. Two caveats keep it from being a one-line
+switch: deflate is 26 bytes *larger* than packed for codebook 16 and codebook 8 on this model,
+because the payload is already entropy-coded, so its 4–20% win is a ternary and sparse phenomenon;
+and deflate inflates the whole stream on load, a cost this paper has not measured here. The CLI
+default moved to `deflate` on this evidence; the paper's tables keep zip, since re-basing them
+would change every number without changing a model.
+
 ## Prefix vs arithmetic coding (§5.47)
 
 The 526k-parameter MLP's symbol streams, read back out of the archives and coded four ways.
