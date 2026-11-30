@@ -5859,6 +5859,65 @@
       highlighted row at 31.37×. Data: <code>docs/data/lossless_grids.json</code>.
     </p>
 
+    <h2>5.84 The same six grids on four checkpoints</h2>
+    <p>
+      §5.83's ordering came from one checkpoint, and the section called that a limitation. The
+      same six transforms now run over the four models §5.73 already archives: the committed deep
+      MLP (526,080 parameters, 2,104,320 B of float32), the 96-wide MNIST MLP (76,330, 305,320 B),
+      the 1024-wide one (814,090, 3,256,360 B) and the MNIST CNN (52,138, 208,552 B). Every cell
+      is still archived with <code>--mode lossless</code>, decoded and compared tensor for
+      tensor, so the codec contributes no difference between rows; only the tensors do.
+    </p>
+    <table>
+      <caption><strong>Table 94.</strong> Bits per weight for six grids of four checkpoints, all
+      exact. Read down a column for the ordering inside one model, and across a row for how much
+      the level moves between models. Ratios against the float32 checkpoint: ternary 22.21–31.56×,
+      97% zeros 14.67–17.50×, 90% zeros 5.83–6.35×, fp16 2.19–2.29×, int8 1.54–2.00×, fp32
+      1.19–1.22×.</caption>
+      <thead>
+        <tr><th>variant</th><th>deep MLP<br>526,080</th><th>MLP 96<br>76,330</th>
+        <th>MLP 1024<br>814,090</th><th>CNN<br>52,138</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>fp32 as trained</td><td>26.218</td><td>26.903</td><td>26.730</td><td>26.980</td></tr>
+        <tr><td>fp16 grid</td><td>13.992</td><td>14.460</td><td>14.138</td><td>14.598</td></tr>
+        <tr><td>int8 grid</td><td>20.789</td><td>17.804</td><td>16.114</td><td>15.959</td></tr>
+        <tr class="highlight"><td>ternary grid</td><td>1.020</td><td>1.131</td><td>1.014</td><td>1.441</td></tr>
+        <tr><td>90% zeros</td><td>5.057</td><td>5.138</td><td>5.041</td><td>5.485</td></tr>
+        <tr><td>97% zeros</td><td>1.964</td><td>1.875</td><td>1.829</td><td>2.181</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The ordering is the same on all four: ternary smallest, then 97% zeros, then 90% zeros, then
+      the fp16 grid, then the int8 grid, then the stored floats. That is the one thing §5.83 could
+      not claim from a single checkpoint, and it holds on a model eight times smaller and on one
+      whose weights are mostly convolution kernels.
+    </p>
+    <p>
+      What moves between models is the level, and it moves most where the assumption is strongest.
+      fp32's bits per weight spread 2.9% across the four (26.218–26.980) and fp16's 4.3%, because
+      the byte planes of a float32 tensor are the same shape whatever the model; int8 spreads 30%
+      and ternary 42%, from 1.014 on the wide MLP to 1.441 on the CNN. That is the expected shape —
+      the more structure the coder assumes, the more the model's own statistics decide the size —
+      and it is the careful way to read the ternary row: one bit per weight is not a constant, it
+      is 1.0 bits when the signs are predictable and 1.44 when they are a convolution's. That the
+      CNN's signs are the least predictable of the four is plausible and unmeasured here.
+    </p>
+    <p>
+      Two comparisons survive the move to four models, and both are within a model rather than
+      across models. The int8 grid is worse than the fp16 grid every time — 20.789 against 13.992
+      on the deep MLP, 15.959 against 14.598 on the CNN — so a coarser grid is not a smaller
+      archive; what counts is whether its bytes repeat. And sparsity never wins at equal cost: 97%
+      zeros sits at 1.829–2.181 bits per weight on all four while ternary sits at 1.014–1.441 with
+      no zeros at all.
+    </p>
+    <p>
+      Limits: four MNIST-scale models at one seed, the grids still applied to trained weights
+      rather than trained on, the container header inside every number, and no claim that the
+      values generalise to a model whose weights are not mostly fully connected — which is exactly
+      the case that moved the most. Data: <code>docs/data/lossless_grids_models.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -5906,7 +5965,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 94.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 95.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -5994,11 +6053,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 95).
+      rule and the same coder (Table 96).
     </p>
     <table>
       <caption>
-        <strong>Table 95.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 96.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -6045,12 +6104,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 96 edits
+      an edit is representable only if it crosses a rounding boundary. Table 97 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 96.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 97.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

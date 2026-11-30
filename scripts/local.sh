@@ -23,6 +23,7 @@
 #   ./scripts/local.sh program            code and datapath, §5.81 (~10 s)
 #   ./scripts/local.sh alu                the program as data, §5.82 (~20 s)
 #   ./scripts/local.sh grids              lossless on other people's grids, §5.83 (~40 s)
+#   ./scripts/local.sh grids4             the same six grids on four models, §5.84 (~60 s)
 #   ./scripts/local.sh all                test, then conv at seeds 0 1 2, then entropy
 #   ./scripts/local.sh drives             which disks are mounted and writable (start here
 #                                         if --home is refused)
@@ -725,6 +726,11 @@ job_grids() {
   run grids "$REPO" "$PYTHON" scripts/lossless_grids.py
 }
 
+job_grids4() {
+  need_venv
+  run grids4 "$REPO" "$PYTHON" scripts/lossless_grids_models.py
+}
+
 job_toolrx() {
   need_venv
   run toolrx "$REPO" "$PYTHON" scripts/toolrx_weights.py
@@ -839,6 +845,7 @@ case "$JOB" in
   program) preflight; job_program ;;
   alu) preflight; job_alu ;;
   grids) preflight; job_grids ;;
+  grids4) preflight; job_grids4 ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;
   shell)

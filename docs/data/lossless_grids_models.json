@@ -1,0 +1,258 @@
+{
+  "task": "six lossless grids of four checkpoints: does the ordering hold?",
+  "grids": [
+    "fp32 as trained",
+    "fp16 grid",
+    "int8 grid",
+    "ternary grid",
+    "90% zeros",
+    "97% zeros"
+  ],
+  "models": [
+    {
+      "model": "deep MLP",
+      "parameters": 526080,
+      "fp32_bytes": 2104320,
+      "grids": {
+        "fp32 as trained": {
+          "variant": "fp32 as trained",
+          "zeros_percent": 0.05,
+          "bytes": 1724103,
+          "ratio": 1.221,
+          "bits_per_weight": 26.218,
+          "exact": true,
+          "max_error": 0.0
+        },
+        "fp16 grid": {
+          "variant": "fp16 grid",
+          "zeros_percent": 0.05,
+          "bytes": 920097,
+          "ratio": 2.287,
+          "bits_per_weight": 13.992,
+          "exact": true,
+          "max_error": 1.53e-05
+        },
+        "int8 grid": {
+          "variant": "int8 grid",
+          "zeros_percent": 0.44,
+          "bytes": 1367102,
+          "ratio": 1.539,
+          "bits_per_weight": 20.789,
+          "exact": true,
+          "max_error": 0.000246
+        },
+        "ternary grid": {
+          "variant": "ternary grid",
+          "zeros_percent": 0.05,
+          "bytes": 67079,
+          "ratio": 31.371,
+          "bits_per_weight": 1.02,
+          "exact": true,
+          "max_error": 0.0327
+        },
+        "90% zeros": {
+          "variant": "90% zeros",
+          "zeros_percent": 89.96,
+          "bytes": 332568,
+          "ratio": 6.327,
+          "bits_per_weight": 5.057,
+          "exact": true,
+          "max_error": 0.0581
+        },
+        "97% zeros": {
+          "variant": "97% zeros",
+          "zeros_percent": 96.95,
+          "bytes": 129127,
+          "ratio": 16.297,
+          "bits_per_weight": 1.964,
+          "exact": true,
+          "max_error": 0.0607
+        }
+      }
+    },
+    {
+      "model": "MNIST MLP, 96 wide",
+      "parameters": 76330,
+      "fp32_bytes": 305320,
+      "grids": {
+        "fp32 as trained": {
+          "variant": "fp32 as trained",
+          "zeros_percent": 0.0,
+          "bytes": 256689,
+          "ratio": 1.189,
+          "bits_per_weight": 26.903,
+          "exact": true,
+          "max_error": 0.0
+        },
+        "fp16 grid": {
+          "variant": "fp16 grid",
+          "zeros_percent": 0.0,
+          "bytes": 137969,
+          "ratio": 2.213,
+          "bits_per_weight": 14.46,
+          "exact": true,
+          "max_error": 0.000119
+        },
+        "int8 grid": {
+          "variant": "int8 grid",
+          "zeros_percent": 1.7,
+          "bytes": 169869,
+          "ratio": 1.797,
+          "bits_per_weight": 17.804,
+          "exact": true,
+          "max_error": 0.00182
+        },
+        "ternary grid": {
+          "variant": "ternary grid",
+          "zeros_percent": 0.0,
+          "bytes": 10787,
+          "ratio": 28.304,
+          "bits_per_weight": 1.131,
+          "exact": true,
+          "max_error": 0.343
+        },
+        "90% zeros": {
+          "variant": "90% zeros",
+          "zeros_percent": 90.0,
+          "bytes": 49024,
+          "ratio": 6.228,
+          "bits_per_weight": 5.138,
+          "exact": true,
+          "max_error": 0.22
+        },
+        "97% zeros": {
+          "variant": "97% zeros",
+          "zeros_percent": 97.0,
+          "bytes": 17890,
+          "ratio": 17.067,
+          "bits_per_weight": 1.875,
+          "exact": true,
+          "max_error": 0.287
+        }
+      }
+    },
+    {
+      "model": "MNIST MLP, 1024 wide",
+      "parameters": 814090,
+      "fp32_bytes": 3256360,
+      "grids": {
+        "fp32 as trained": {
+          "variant": "fp32 as trained",
+          "zeros_percent": 0.0,
+          "bytes": 2720059,
+          "ratio": 1.197,
+          "bits_per_weight": 26.73,
+          "exact": true,
+          "max_error": 0.0
+        },
+        "fp16 grid": {
+          "variant": "fp16 grid",
+          "zeros_percent": 0.0,
+          "bytes": 1438701,
+          "ratio": 2.263,
+          "bits_per_weight": 14.138,
+          "exact": true,
+          "max_error": 0.000122
+        },
+        "int8 grid": {
+          "variant": "int8 grid",
+          "zeros_percent": 2.36,
+          "bytes": 1639818,
+          "ratio": 1.986,
+          "bits_per_weight": 16.114,
+          "exact": true,
+          "max_error": 0.00128
+        },
+        "ternary grid": {
+          "variant": "ternary grid",
+          "zeros_percent": 0.0,
+          "bytes": 103183,
+          "ratio": 31.559,
+          "bits_per_weight": 1.014,
+          "exact": true,
+          "max_error": 0.282
+        },
+        "90% zeros": {
+          "variant": "90% zeros",
+          "zeros_percent": 90.0,
+          "bytes": 513026,
+          "ratio": 6.347,
+          "bits_per_weight": 5.041,
+          "exact": true,
+          "max_error": 0.0926
+        },
+        "97% zeros": {
+          "variant": "97% zeros",
+          "zeros_percent": 97.0,
+          "bytes": 186082,
+          "ratio": 17.5,
+          "bits_per_weight": 1.829,
+          "exact": true,
+          "max_error": 0.139
+        }
+      }
+    },
+    {
+      "model": "MNIST CNN",
+      "parameters": 52138,
+      "fp32_bytes": 208552,
+      "grids": {
+        "fp32 as trained": {
+          "variant": "fp32 as trained",
+          "zeros_percent": 0.0,
+          "bytes": 175838,
+          "ratio": 1.186,
+          "bits_per_weight": 26.98,
+          "exact": true,
+          "max_error": 0.0
+        },
+        "fp16 grid": {
+          "variant": "fp16 grid",
+          "zeros_percent": 0.0,
+          "bytes": 95141,
+          "ratio": 2.192,
+          "bits_per_weight": 14.598,
+          "exact": true,
+          "max_error": 0.000201
+        },
+        "int8 grid": {
+          "variant": "int8 grid",
+          "zeros_percent": 3.02,
+          "bytes": 104008,
+          "ratio": 2.005,
+          "bits_per_weight": 15.959,
+          "exact": true,
+          "max_error": 0.00249
+        },
+        "ternary grid": {
+          "variant": "ternary grid",
+          "zeros_percent": 0.0,
+          "bytes": 9389,
+          "ratio": 22.212,
+          "bits_per_weight": 1.441,
+          "exact": true,
+          "max_error": 0.374
+        },
+        "90% zeros": {
+          "variant": "90% zeros",
+          "zeros_percent": 90.0,
+          "bytes": 35746,
+          "ratio": 5.834,
+          "bits_per_weight": 5.485,
+          "exact": true,
+          "max_error": 0.442
+        },
+        "97% zeros": {
+          "variant": "97% zeros",
+          "zeros_percent": 97.0,
+          "bytes": 14216,
+          "ratio": 14.67,
+          "bits_per_weight": 2.181,
+          "exact": true,
+          "max_error": 0.511
+        }
+      }
+    }
+  ],
+  "note": "every cell is the shipped --mode lossless archive, decoded and compared with torch.equal; the codec never rounds, so the only variable is the tensor"
+}

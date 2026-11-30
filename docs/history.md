@@ -664,3 +664,15 @@ and keeps only the open items.
   zeros costs 1.964 bits/weight while ternary costs 1.020 with no zeros at all. Data:
   `docs/data/lossless_grids.json`; `python bat.py compress tmp/grid_ternary.pt --mode lossless`
   reproduces the highlighted row.
+
+- **Six grids of four checkpoints** — §5.84, Table 94. §5.83's ordering came from one checkpoint and
+  the section said so; the same six transforms now run over the four models §5.73 archives (deep MLP
+  526,080 parameters, MNIST MLP 76,330 and 814,090, MNIST CNN 52,138), every cell archived with
+  `--mode lossless` and compared tensor for tensor. The ordering is identical on all four: ternary
+  (1.014–1.441 bits/weight) < 97% zeros (1.829–2.181) < 90% zeros (5.041–5.485) < fp16
+  (13.992–14.598) < int8 (15.959–20.789) < fp32 (26.218–26.980), or 22.21–31.56× down to 1.19–1.22×.
+  What moves is the level, and it moves with the strength of the assumption: fp32 spreads 2.9% across
+  the four models, ternary 42% — 1.014 on the wide MLP against 1.441 on the CNN, whose sign plane is
+  the least predictable of the four. The int8 grid is worse than fp16 on every model, so a coarser
+  grid is not a smaller archive; sparsity still never wins at equal cost. Data:
+  `docs/data/lossless_grids_models.json`.

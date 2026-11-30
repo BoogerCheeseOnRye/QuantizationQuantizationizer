@@ -2662,3 +2662,42 @@ def test_the_lossless_mode_prices_the_grid_the_caller_chose():
     section = section.split("<h2>")[0]
     for text in ("Table 93", "67,079", "1.020", "20.789", "1.585", "526,080"):
         assert text in section, text
+
+
+def test_the_grid_ordering_holds_on_four_checkpoints():
+    """§5.83's ordering was one model; this is the four-model answer, and the spread claim."""
+    payload = json.loads((PAPER.parent / "data" / "lossless_grids_models.json").read_text(
+        encoding="utf-8"))
+    order = ["ternary grid", "97% zeros", "90% zeros", "fp16 grid", "int8 grid",
+             "fp32 as trained"]
+    assert payload["grids"] == ["fp32 as trained", "fp16 grid", "int8 grid",
+                                "ternary grid", "90% zeros", "97% zeros"]
+    models = {entry["model"]: entry for entry in payload["models"]}
+    assert sorted(entry["parameters"] for entry in models.values()) == [52138, 76330, 526080, 814090]
+    for name, entry in models.items():
+        grids = entry["grids"]
+        assert list(grids) == payload["grids"]
+        for label, row in grids.items():
+            assert row["exact"] is True, (name, label)
+            assert row["bytes"] < entry["fp32_bytes"]
+        # The ordering is the result: identical down every column.
+        values = [grids[label]["bits_per_weight"] for label in order]
+        assert values == sorted(values), (name, values)
+        assert 26.0 < values[-1] < 27.1, name
+        assert 1.0 < values[0] < 1.5, name
+        assert grids["int8 grid"]["bits_per_weight"] > grids["fp16 grid"]["bits_per_weight"]
+        assert grids["97% zeros"]["bits_per_weight"] > grids["ternary grid"]["bits_per_weight"]
+
+    def spread(label):
+        values = [entry["grids"][label]["bits_per_weight"] for entry in models.values()]
+        return (max(values) - min(values)) / min(values)
+
+    # The deeper the assumption, the more the model decides the size.
+    assert spread("ternary grid") > 10 * spread("fp32 as trained")
+    assert spread("ternary grid") > 0.3
+    assert spread("fp32 as trained") < 0.05
+
+    section = PAPER.read_text(encoding="utf-8").split("5.84 The same six grids")[1]
+    section = section.split("<h2>")[0]
+    for text in ("Table 94", "1.014", "1.441", "26.980", "814,090", "52,138"):
+        assert text in section, text

@@ -174,6 +174,12 @@ an int8 grid only 1.54× (the coder is not told the scale), a ternary grid 31.37
 bits/weight — below the 1.585 alphabet floor, because a constant magnitude plane collapses and
 only the sign costs a bit — and 90% / 97% zeros at 6.33× and 16.30× (§5.83).
 `python bat.py compress tmp/grid_ternary.pt --mode lossless`.
+
+The ordering is not a property of one checkpoint: `scripts/lossless_grids_models.py` runs the same
+six grids over the four models §5.73 archives, and all four order identically — ternary 1.014–1.441
+bits/weight, 97% zeros 1.829–2.181, 90% zeros 5.041–5.485, fp16 13.992–14.598, int8 15.959–20.789,
+fp32 26.218–26.980 (§5.84). The level moves with the strength of the assumption: fp32 spreads 2.9%
+across models, ternary 42%.
 `recovery.py` trains after decompression through a plain `loss_fn(state)` callback:
 
 ```python
