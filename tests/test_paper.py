@@ -2701,3 +2701,52 @@ def test_the_grid_ordering_holds_on_four_checkpoints():
     section = section.split("<h2>")[0]
     for text in ("Table 94", "1.014", "1.441", "26.980", "814,090", "52,138"):
         assert text in section, text
+
+
+def test_the_machine_keeps_its_program_and_its_data_in_one_memory():
+    """A store the next instruction reads back, and a failure with two surfaces."""
+    payload = json.loads((PAPER.parent / "data" / "gate_memory.json").read_text(
+        encoding="utf-8"))
+    machine = payload["machine"]
+    assert machine["registers"] == {"A": 5, "PC": 3, "memory": 40}
+    assert machine["cells"] * machine["cell_bits"] == machine["registers"]["memory"]
+    assert machine["state_bits"] == 48 and machine["gates"] == 530
+    assert (machine["fetch_gates"] + machine["execute_gates"] + machine["latch_gates"]) \
+        == machine["gates"]
+    # The program sits in cells 0..3 and its constant in cell 5 of the same array.
+    cells = payload["program"]["cells"]
+    assert len(cells) == machine["cells"]
+    assert [cells[index] >> 3 for index in range(4)] == [0, 2, 0, 3]
+    assert [cells[index] & 0b111 for index in range(4)] == [5, 6, 6, 0]
+    assert cells[5] == 3
+    reference = payload["reference"]
+    assert (reference["answers"], reference["stores"], reference["halted"]) == (32, 32, 32)
+    assert reference["inputs"] == 32
+
+    def find(mode, **options):
+        for row in payload["encoders"]:
+            if row["mode"] != mode:
+                continue
+            if all(row["options"].get(key) == value for key, value in options.items()):
+                return row
+        raise AssertionError(f"no {mode} row for {options}")
+
+    lossless = find("lossless")
+    assert lossless["bytes"] == 4307 and lossless["weights_exact"] is True
+    ternary = find("ternary", threshold=0.0)
+    assert ternary["weights_exact"] is False and ternary["bytes"] == 2739
+    assert (ternary["answers"], ternary["stores"], ternary["halted"]) == (32, 32, 32)
+    # 99.52% structural zeros: a 99% budget prunes nothing, so this row is exact, not lossy.
+    assert machine["connections"] < 0.01 * machine["entries"]
+    sparse = find("sparse", sparsity=0.99)
+    assert sparse["weights_exact"] is True and sparse["halted"] == 32
+    # One damaged tensor, two surfaces: the store fails and the answer follows it.
+    two = find("codebook", layer_codebook_sizes={"gates": 2})
+    assert two["halted"] == 0
+    assert two["answers"] <= 2 and two["stores"] <= 1
+    assert two["stores"] <= two["answers"]
+
+    section = PAPER.read_text(encoding="utf-8").split("5.85 One tensor, one memory")[1]
+    section = section.split("<h2>")[0]
+    for text in ("Table 95", "2,739", "4,307", "530 rows", "1,478 connections", "99.52%"):
+        assert text in section, text

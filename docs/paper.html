@@ -5918,6 +5918,69 @@
       the case that moved the most. Data: <code>docs/data/lossless_grids_models.json</code>.
     </p>
 
+    <h2>5.85 One tensor, one memory: the program and its data in the same cells</h2>
+    <p>
+      §5.82 loaded a program into eight registers, but those registers were only ever read: the
+      tensor was an interpreter with no memory of its own. Make the eight cells memory and let the
+      program counter index them, and the instruction stream is fetched from the same array the
+      instructions can write to. The machine is 48 state wires — a 5-bit accumulator A, eight
+      5-bit cells and a 3-bit PC — in 530 rows: 206 for the fetch, 276 for the datapath, the store
+      and the counter, 48 latch lines. That is 1,478 connections in 307,930 entries, 1,231,720 B of
+      float32, and 99.52% of it is structural zero.
+    </p>
+    <p>
+      A cell holds five bits: two of opcode and three of address, so the instruction set is
+      <code>ADD k</code>, <code>XOR k</code>, <code>ST k</code>, <code>HLT</code> over eight
+      addresses. The demonstration program is four instructions and four data cells in one array —
+      <code>ADD 5; ST 6; ADD 6; HLT</code>, with cell 5 holding 3. It reads a constant out of
+      memory, writes the accumulator back into memory, and then reads back what it wrote, so the
+      answer depends on the store having happened: all 32 inputs end with A = 2A + 6 mod 32, cell
+      6 holding A + 3, and every input halted.
+    </p>
+    <table>
+      <caption><strong>Table 95.</strong> The five-bit machine with a store, decoded and clocked.
+      <em>answers</em> counts the 32 inputs whose A is right at the end, <em>stores</em> the ones
+      whose cell 6 is right, and <em>halted</em> the ones in HLT after five clocks. <em>ratio</em>
+      is against the 1,231,720 B float32 tensor.</caption>
+      <thead>
+        <tr><th>encoder</th><th>settings</th><th>bytes</th><th>ratio</th><th>weights</th>
+        <th>answers</th><th>stores</th><th>halted</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>lossless</td><td>planes, per-plane streams</td><td>4,307</td><td>285.98×</td><td>exact</td><td>32/32</td><td>32/32</td><td>32/32</td></tr>
+        <tr><td>codebook</td><td>K = 3</td><td>2,624</td><td>469.41×</td><td>exact</td><td>32/32</td><td>32/32</td><td>32/32</td></tr>
+        <tr class="highlight"><td>ternary</td><td>τ = 0</td><td>2,739</td><td>449.70×</td><td>moved</td><td>32/32</td><td>32/32</td><td>32/32</td></tr>
+        <tr><td>sparse</td><td>99%</td><td>2,447</td><td>503.36×</td><td>exact</td><td>32/32</td><td>32/32</td><td>32/32</td></tr>
+        <tr><td>codebook</td><td>K = 2</td><td>1,688</td><td>729.69×</td><td>moved</td><td>2/32</td><td>1/32</td><td>0/32</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Exact under the ternary codec again — 2,739 B, weights rescaled, and all three of answers,
+      stores and halts correct — and the sparse row is exact because the tensor is 99.52% zeros:
+      a 99% budget of 3,079 entries exceeds the 1,478 connections, so nothing is pruned and 2,447 B
+      is an exact archive rather than a lossy one, the same reading as §5.82.
+    </p>
+    <p>
+      The K = 2 row is the new failure, and it has two surfaces. Two centroids cannot hold the four
+      values this matrix uses, and the 1,688 B archive gets 1 of 32 stores right, 2 of 32 answers
+      right and halts for none of them. That is not §5.80's decay: there the wrong bit lived in a
+      register and was shifted; here the machine writes a wrong value into memory and a later
+      instruction reads it back, so a single damaged row can be visited twice in the same run. The
+      two counters exist to say which surface broke — a store count at or below the answer count is
+      the signature of damage upstream of the read-back, and here the store fails one input before
+      the answer does.
+    </p>
+    <p>
+      Four limits. Eight cells of five bits with a four-opcode set, so there is no arithmetic
+      worth the name: no multiply, no branch, no loop. <code>HLT</code> is the only control flow
+      besides the counter wrapping at eight. The design permits self-modifying code — a store to a
+      cell the counter has not reached yet changes what runs — but the demonstration program does
+      not exercise it, so this is a von Neumann memory map that has been measured, not a measured
+      self-modifying program. And the clock, the latch rule and the initial memory image are still
+      code. <code>python bat.py compress tmp/gate_memory.pt --mode ternary --threshold 0</code>
+      reproduces the highlighted row. Data: <code>docs/data/gate_memory.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -5965,7 +6028,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 95.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 96.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -6053,11 +6116,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 96).
+      rule and the same coder (Table 97).
     </p>
     <table>
       <caption>
-        <strong>Table 96.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 97.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -6104,12 +6167,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 97 edits
+      an edit is representable only if it crosses a rounding boundary. Table 98 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 97.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 98.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

@@ -180,6 +180,14 @@ six grids over the four models §5.73 archives, and all four order identically �
 bits/weight, 97% zeros 1.829–2.181, 90% zeros 5.041–5.485, fp16 13.992–14.598, int8 15.959–20.789,
 fp32 26.218–26.980 (§5.84). The level moves with the strength of the assumption: fp32 spreads 2.9%
 across models, ternary 42%.
+
+Memory makes it a machine rather than a calculator. `scripts/gate_memory.py` gives the tensor eight
+5-bit cells that the program counter indexes — so instructions are fetched from the same array a
+store can write — plus a 5-bit accumulator: 530 rows, 1,478 connections in 307,930 entries (§5.85).
+The program `ADD 5; ST 6; ADD 6; HLT` with cell 5 = 3 computes 2A + 6 for all 32 inputs and leaves
+the stored value in cell 6; the ternary archive keeps answers, stores and halts at 32/32 for 2,739 B,
+and a 2-centroid copy fails on both surfaces at once because the wrong value is written and then
+read back. `python bat.py compress tmp/gate_memory.pt --mode ternary --threshold 0`.
 `recovery.py` trains after decompression through a plain `loss_fn(state)` callback:
 
 ```python

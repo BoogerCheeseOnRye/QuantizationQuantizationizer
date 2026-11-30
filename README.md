@@ -22,7 +22,7 @@ On a transformer only the codebook survives (§5.33); fine-tuning rescues the ma
 number is reproduced by a script under `scripts/`; whether the quantiser shapes the weights is the hard part.
 
 📄 **[Paper](docs/paper.html)** — *Four-Stage Weight Compression, Measured End to End* (v3):
-97 measured tables, the least-squares scale theorem, the rate floor behind the 50–200×
+98 measured tables, the least-squares scale theorem, the rate floor behind the 50–200×
 question, and real-task checks on an MLP and two transformers.
 📐 **[Companion paper](docs/fidelity.html)** — *What Compression Fidelity Metrics Hide* (v1):
 why output drift is scale-dominated and gameable, and what to report instead.
@@ -124,7 +124,7 @@ Full CLI, format and library reference: [docs/mechanics.md](docs/mechanics.md).
 | A conv net, three seeds | 6.60× | **−0.28 points** mean (span 0.33); trained ternary −1.21 is the paper's best; trained sparse costs 5.84 and the 51.94× headline does not follow | paper §5.48, Tables 47–48 |
 | A conv-dominant net, three seeds | 5.19× (zip), **7.29× (deflate, now the default)**, 9.74× (K = 8) | codebook **−0.04 points** (span 0.49) on 81% kernels; the container is a bigger lever than the coder and cheaper to open; `--flat` trades 0.7% of the bytes for 4.6× faster decode — 34.7% of the archive is fixed bookkeeping | paper §5.49, Tables 49–51 |
 | Lossless, five trained models, and six grids of four | 1.19–1.22× on fp32; on a grid 2.19–31.56× (ternary **1.014–1.441 bits/weight**, below the 1.585 alphabet cost; an int8 grid is worse than fp16 every time and reaches only 1.54–2.00×) | **exact** — 0.0 error, `torch.equal`, on all 24 variants | paper §5.73–5.75, §5.83–5.84, Tables 82–84, 93–94 |
-| Programs in the weights (router, calculator, tool call, netlist, machine, program, interpreter) | 2.75× router, 2.98× / 6.81× tables, 3.54× tool call, 18.57× netlist, 32.81× machine, 34.50× program, 195.41× interpreter; 14–294× lossy | **163/163** routes, **129/129** sums; a 166-connection adder, an 81-row machine, a 69-row program counter and a 263-row interpreter in {−1, 0, +1} keep every answer, intermediate state and **three loaded programs** from their **ternary** archives (620 / 770 / 688 / 1,572 B), while a 2-centroid codebook decays 8/4/2/1 states, never halts, and breaks the three loads 1/1/0 | paper §5.76–5.82, Tables 85–92 |
+| Programs in the weights (router, calculator, tool call, netlist, machine, program, interpreter, machine-with-memory) | 2.75× router, 2.98× / 6.81× tables, 3.54× tool call, 18.57× netlist, 32.81× machine, 34.50× program, 195.41× interpreter; 14–294× lossy | **163/163** routes, **129/129** sums; a 166-connection adder, an 81-row machine, a 69-row program counter and a 263-row interpreter in {−1, 0, +1} keep every answer, intermediate state, **three loaded programs** and an 8-cell **store** (a program that writes to the same memory it is fetched from) from their **ternary** archives (620 / 770 / 688 / 1,572 / 2,739 B), while a 2-centroid codebook decays 8/4/2/1 states, never halts, and breaks the loads 1/1/0 and the store 2 answers / 1 store / 0 halts | paper §5.76–5.82, §5.85, Tables 85–92, 95 |
 | Prefix vs arithmetic coding | 18.36× → **20.28×** | a static rANS on the same symbol streams saves 3.9–9.5% at usable fidelity and 82% at τ = 0.95 (cosine 0.62); shipped as `--entropy rans`, archive version 3 | paper §5.47, Table 46 |
 
 The full survey — two models, 30 archives, the comparison against int8/int4/int2/low-rank, and

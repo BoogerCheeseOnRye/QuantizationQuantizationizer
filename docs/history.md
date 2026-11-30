@@ -676,3 +676,15 @@ and keeps only the open items.
   the least predictable of the four. The int8 grid is worse than fp16 on every model, so a coarser
   grid is not a smaller archive; sparsity still never wins at equal cost. Data:
   `docs/data/lossless_grids_models.json`.
+
+- **One tensor, one memory** — §5.85, Table 95. §5.82's eight registers were read-only. Here the
+  cells *are* memory: the program counter indexes them, so instructions are fetched from the same
+  array they can write to. 48 state wires (A 5, eight 5-bit cells, PC 3) in 530 rows — 206 fetch,
+  276 datapath/store/counter, 48 latch — 1,478 connections in 307,930 entries, 1,231,720 B. The
+  program `ADD 5; ST 6; ADD 6; HLT` with cell 5 = 3 reads a constant, stores the accumulator and
+  reads back what it stored, so all 32 inputs end at A = 2A + 6 with cell 6 = A + 3 and all halt.
+  Lossless 4,307 B, codebook K = 3 2,624 B, and the **ternary archive 2,739 B** keeps answers,
+  stores and halts all at 32/32; sparse 99% prunes nothing (budget 3,079 entries against 1,478
+  connections) so its 2,447 B is exact. K = 2 (1,688 B) is the new two-surface failure: 1 store,
+  2 answers, 0 halts — a wrong value is written to memory and read back, so one damaged row is
+  visited twice. Data: `docs/data/gate_memory.json`.
