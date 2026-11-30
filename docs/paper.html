@@ -5414,6 +5414,62 @@
       reproduces both top rows. Data: <code>docs/data/calculator_weights.json</code>.
     </p>
 
+    <h2>5.78 One archive that routes and adds</h2>
+    <p>
+      §5.76 put the router in the weights and §5.77 put the arithmetic there. This section
+      puts them in one state dict and runs the whole call from the decoded archive: hash the
+      request into 4096 dimensions, argmax against the 27 × 4096 router, and if the winner is
+      <code>math.sum</code>, fold the operands through the 1 × 512 addition layer — one
+      application per operand after the first, which is exact while every partial sum stays
+      inside 0–255. Three tensors, 706,560 B of float32, and not one of the decisions or sums
+      is a Python lookup.
+    </p>
+    <p>
+      What stays code is the interpreter, and it is worth naming: the hashing tokenizer that
+      turns text into features, the one-hot encoder that turns an integer into an operand
+      vector, and the rule that pulls numbers out of a sentence. Those are the same for every
+      tool and every request; the router and the arithmetic are the weights. The evaluation
+      is toolrx's 35 pinned queries plus 128 generated requests of the form “add <i>a</i> and
+      <i>b</i>” over pairs whose sum stays in range (seed 0), so the end-to-end call is measured
+      over 163 routes and 129 sums rather than a handful.
+    </p>
+    <table>
+      <caption><strong>Table 87.</strong> The tool call run from the decoded archive.
+      <em>routes</em> counts requests whose tool survived the round trip; <em>sums</em> counts
+      the additions the decoded addition layer still gets right. The codebook row gives the
+      router K = 16 and both arithmetic tensors K = 256, which is what those tables need to
+      survive on their own (§5.77).</caption>
+      <thead>
+        <tr><th>encoder</th><th>settings</th><th>bytes</th><th>ratio</th><th>routes</th>
+        <th>sums</th><th>exact</th></tr>
+      </thead>
+      <tbody>
+        <tr class="highlight"><td>lossless</td><td>planes, per-plane streams</td><td>199,677</td><td>3.54×</td><td>163/163</td><td>129/129</td><td>yes</td></tr>
+        <tr><td>codebook</td><td>router K = 16, tables K = 256</td><td>49,793</td><td>14.19×</td><td>151/163</td><td>124/129</td><td>no</td></tr>
+        <tr><td>ternary</td><td>τ = 0 on every tensor</td><td>13,849</td><td>51.02×</td><td>8/163</td><td>0/129</td><td>no</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The exact archive is 199,677 B and performs the call perfectly: 163 of 163 routes and
+      129 of 129 sums, with every tensor identical to the input. The lossy ones do not. Ternary
+      reaches 51.02× and routes 8 of 163 requests to the right tool while getting no sum right;
+      the codebook keeps 151 routes and 124 sums because its tables were sized for the
+      arithmetic, and the twelve routes it loses are the near-ties §5.76 described. That split
+      is the useful detail: quantising the tables was survivable when the codebook was big
+      enough, and quantising the router never was.
+    </p>
+    <p>
+      Two caveats, stated because they bound what this shows. The router sends 4 of the 128
+      generated requests somewhere other than <code>math.sum</code> even before any archive —
+      that is toolrx's own accuracy on phrasing it was not built from, not a codec effect — and
+      the fold only adds non-negative operands whose running total stays under 256, so the
+      arithmetic layer is doing what §5.77 proves it can do, not subtraction. Within those
+      bounds the result is the one this part of the paper has been building: a tool call can be
+      an archive, and it is exact or it is broken.
+      <code>python bat.py compress tmp/tool_agent.pt --mode lossless</code> reproduces the top
+      row. Data: <code>docs/data/tool_agent.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -5461,7 +5517,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 87.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 88.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -5549,11 +5605,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 88).
+      rule and the same coder (Table 89).
     </p>
     <table>
       <caption>
-        <strong>Table 88.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 89.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -5600,12 +5656,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 89 edits
+      an edit is representable only if it crosses a rounding boundary. Table 90 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 89.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 90.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

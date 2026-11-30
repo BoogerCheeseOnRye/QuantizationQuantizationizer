@@ -130,6 +130,12 @@ map (a 1 × 512 layer over one-hot operands) and a 256 × 256 times table, both 
 65,536 operand pairs, and stores them at 2.98× and 6.81× — exactness is cheaper on code than on
 trained weights (§5.77). Archive them with
 `python bat.py compress tmp/calculator_weights.pt --mode lossless`.
+
+The router and the arithmetic compose into one archive: `scripts/tool_agent.py` writes
+`tmp/tool_agent.pt` (router 27 × 4096, addition 1 × 512, times table 256 × 256) and runs the
+whole call from the decoded file — 163/163 routes and 129/129 sums at 199,677 B, 3.54×
+(§5.78). The tokenizer, the one-hot encoder and the argument extractor stay code; the decision
+and every addition are the weights.
 `recovery.py` trains after decompression through a plain `loss_fn(state)` callback:
 
 ```python

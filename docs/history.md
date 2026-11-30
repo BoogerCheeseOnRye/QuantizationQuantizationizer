@@ -592,3 +592,11 @@ and keeps only the open items.
   computes — the best keeps 84 of 65,536 products (codebook K = 256, 10.16×), ternary keeps
   511 at a nominal 211.75× — and codebook K = 256 on the addition table is exact only by
   accident, at 1,097 B against the lossless 687 B. Data: `docs/data/calculator_weights.json`.
+
+- **One archive that routes and adds** — §5.78, Table 87. The router (27 × 4096), the addition
+  layer (1 × 512) and the times table in one state dict: decoded, it runs the whole tool call —
+  hash, argmax, fold the operands through the arithmetic — for 163/163 routes and 129/129 sums
+  at **199,677 B (3.54×)**. Lossy archives smaller than that do not work: ternary (51.02×)
+  routes 8/163 and sums nothing, and a codebook sized for both tables keeps 151 routes and 124
+  sums because the router's near-ties flip. Tokenizer, one-hot encoder and argument extraction
+  stay code; the decision and every addition are the weights. Data: `docs/data/tool_agent.json`.

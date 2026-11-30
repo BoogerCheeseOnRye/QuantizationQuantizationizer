@@ -2366,3 +2366,31 @@ def test_the_calculator_in_the_weights_is_measured_and_exact():
     section = section.split("<h2>")[0]
     for text in ("Table 86", "2.98×", "6.81×", "65,536/65,536", "211.75×"):
         assert text in section, text
+
+
+def test_the_tool_call_runs_from_the_archive():
+    """Routing plus arithmetic from one decoded state dict, and nothing lossy survives it."""
+    payload = json.loads((PAPER.parent / "data" / "tool_agent.json").read_text(encoding="utf-8"))
+    assert payload["parts"]["router"]["shape"] == [27, 4096]
+    assert payload["parts"]["addition"]["shape"] == [1, 512]
+    assert payload["reference"]["sums"] == 129
+    rows = {row["mode"]: row for row in payload["encoders"]}
+    exact = rows["lossless"]
+    assert exact["exact"] is True
+    assert exact["routes_preserved"] == exact["routes_total"] == 163
+    assert exact["sums_correct"] == exact["sums_total"] == 129
+    assert 2.0 < exact["ratio"] < 6.0
+    # Every lossy archive is smaller and loses part of the call.
+    for row in payload["encoders"]:
+        if row is exact:
+            continue
+        assert row["exact"] is False
+        assert row["ratio"] > exact["ratio"]
+        assert row["routes_preserved"] < 163
+    assert rows["ternary"]["sums_correct"] == 0
+    assert rows["ternary"]["routes_preserved"] < rows["codebook"]["routes_preserved"]
+
+    section = PAPER.read_text(encoding="utf-8").split("5.78 One archive that routes and adds")[1]
+    section = section.split("<h2>")[0]
+    for text in ("Table 87", "199,677", "3.54×", "163/163", "129/129", "51.02×"):
+        assert text in section, text
