@@ -2799,3 +2799,48 @@ def test_the_clock_can_be_unrolled_into_the_tensor():
     section = section.split("<h2>")[0]
     for text in ("Table 96", "15,131", "1,546.90×", "2,415 rows", "6,914", "99.88%"):
         assert text in section, text
+
+
+def test_one_program_can_run_four_instructions():
+    """§5.87: the operand writes the instruction a jump lands on, and two centroids erase it."""
+    payload = json.loads((PAPER.parent / "data" / "gate_jump.json").read_text(
+        encoding="utf-8"))
+    machine = payload["machine"]
+    assert machine["cell_bits"] == 6 and machine["cells"] == 8
+    assert machine["state_bits"] == 5 + 8 * 6 + 3
+    assert (machine["fetch_gates"], machine["execute_gates"], machine["latch_gates"]) \
+        == (253, 320, 56)
+    assert machine["gates"] == machine["constant_rows"] + 253 + 320 + 56
+    assert machine["connections"] == 1748
+    assert machine["skipped_cells"] == [3, 4, 5]
+    cells = payload["program"]["cells"]
+    assert [cells[index] >> 3 for index in (0, 1, 2)] == [0, 2, 3]  # ADD, ST, JMP
+    assert cells[6] == 5 and len(cells) == 8
+    reference = payload["reference"]
+    # Eight inputs each: the operand picks which of the four reachable opcodes runs.
+    assert reference["classes"] == {"ADD": 8, "XOR": 8, "ST": 8, "JMP": 8, "HLT": 0}
+    assert (reference["instructions"], reference["state"], reference["program"]) == (32, 32, 32)
+
+    def find(mode, **options):
+        for row in payload["encoders"]:
+            if row["mode"] != mode:
+                continue
+            if all(row["options"].get(key) == value for key, value in options.items()):
+                return row
+        raise AssertionError(f"no {mode} row for {options}")
+
+    ternary = find("ternary", threshold=0.0)
+    assert ternary["bytes"] == 3314 and ternary["weights_exact"] is False
+    assert (ternary["instructions"], ternary["state"], ternary["program"]) == (32, 32, 32)
+    # Here the plane coder loses to the ternary one, because the tensor is 99.597% zeros.
+    assert find("lossless")["bytes"] > ternary["bytes"]
+    assert find("sparse", sparsity=0.99)["weights_exact"] is True
+    # The store is on the fetch's critical path, so two centroids run the wrong instruction.
+    two = find("codebook", layer_codebook_sizes={"gates": 2})
+    assert two["instructions"] == 0 and two["program"] == 0
+    assert two["state"] <= 1
+
+    section = PAPER.read_text(encoding="utf-8").split("5.87 One program, four behaviours")[1]
+    section = section.split("<h2>")[0]
+    for text in ("Table 97", "3,314", "523.92×", "630 rows", "1,748", "99.597%"):
+        assert text in section, text

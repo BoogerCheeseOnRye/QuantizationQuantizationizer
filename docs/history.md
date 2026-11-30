@@ -696,3 +696,13 @@ and keeps only the open items.
   expensive axis: 5.52× §5.85's archive to delete the interpreter. K = 2 (7,711 B) is a new failure
   — the image is weights, so the first clock answers 0/32 where §5.85's still ran the program.
   Data: `docs/data/gate_clock.json`.
+- **§5.87** — One program, four behaviours. Cells grow to six bits (three opcode, three address) so a
+  fifth opcode `JMP k` exists; `ADD 6; ST 7; JMP 7` writes A = v + 5 into cell 7 before the counter
+  arrives, and the instruction the jump lands on is `(v + 5) >> 3`: ADD, XOR, ST or JMP, eight inputs
+  each, from one fixed image. 630 rows (one constant wire, 253 fetch, 320 execute, 56 latch),
+  1,748 connections in
+  434,070 entries, 99.597% zeros; ternary **3,314 B (523.92×)** agrees with the reference on the
+  executed instruction, the end state and the program word 32/32, lossless is 4,908 B (the plane coder
+  loses to ternary at this density), sparse 2,829 B exact. K = 2 (1,944 B) executes the intended
+  instruction for **0 of 32**, because the store sits on the fetch's critical path. Data:
+  `docs/data/gate_jump.json`.

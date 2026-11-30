@@ -197,6 +197,16 @@ the last 48 rows the output — so one evaluation produces the whole run: 2,415 
 for rows costs 5.52× §5.85's archive. A 2-centroid copy now corrupts the program image before the
 first instruction, and its first clock answers 0/32. `python bat.py compress tmp/gate_clock.pt
 --mode ternary --threshold 0`.
+
+A jump and a store make the program choose itself. `scripts/gate_jump.py` grows the cells to six
+bits (three opcode, three address) so `JMP k` exists: `ADD 6; ST 7; JMP 7` writes A = v + 5 into cell
+7 before the counter arrives, and the opcode the jump lands on is `(v + 5) >> 3` — ADD, XOR, ST or
+JMP, eight inputs each, from one fixed image of 630 rows (one constant wire, 253 fetch, 320
+execute, 56 latch), 1,748 connections in 434,070 entries
+(§5.87). The ternary archive is 3,314 B (523.92×) and agrees with the reference on the executed
+instruction, the end state and the program word 32/32; a 2-centroid copy executes the intended
+instruction for 0/32, because the store sits on the fetch's critical path. `python bat.py compress
+tmp/gate_jump.pt --mode ternary --threshold 0`.
 `recovery.py` trains after decompression through a plain `loss_fn(state)` callback:
 
 ```python

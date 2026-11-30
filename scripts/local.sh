@@ -25,6 +25,7 @@
 #   ./scripts/local.sh grids              lossless on other people's grids, §5.83 (~40 s)
 #   ./scripts/local.sh grids4             the same six grids on four models, §5.84 (~60 s)
 #   ./scripts/local.sh clock               the machine's clock unrolled into rows, §5.86 (~90 s)
+#   ./scripts/local.sh jump                a jump and a store that writes an instruction, §5.87 (~40 s)
 #   ./scripts/local.sh memory             a machine with memory, §5.85 (~30 s)
 #   ./scripts/local.sh all                test, then conv at seeds 0 1 2, then entropy
 #   ./scripts/local.sh drives             which disks are mounted and writable (start here
@@ -738,6 +739,11 @@ job_clock() {
   run clock "$REPO" "$PYTHON" scripts/gate_clock.py
 }
 
+job_jump() {
+  need_venv
+  run jump "$REPO" "$PYTHON" scripts/gate_jump.py
+}
+
 job_memory() {
   need_venv
   run memory "$REPO" "$PYTHON" scripts/gate_memory.py
@@ -859,6 +865,7 @@ case "$JOB" in
   grids) preflight; job_grids ;;
   grids4) preflight; job_grids4 ;;
   clock) preflight; job_clock ;;
+  jump) preflight; job_jump ;;
   memory) preflight; job_memory ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;

@@ -6050,6 +6050,83 @@
       reproduces the highlighted row. Data: <code>docs/data/gate_clock.json</code>.
     </p>
 
+    <h2>5.87 One program, four behaviours: a jump, and an instruction the input writes</h2>
+    <p>
+      Two limits ended §5.85 and §5.86: no branch, and self-modifying code that the design allows
+      but the demonstration never exercised. Both close together. Cells grow from five bits to six —
+      three of opcode, three of address — so a fifth opcode, <code>JMP k</code>, exists and a program
+      can skip cells; and a store can write a word the counter has not reached, whose opcode is
+      therefore whatever the operand makes it. The machine is 630 rows: one constant-zero wire, 253
+      for the fetch and decode, 320 for the datapath, the store, the jump and the counter, and 56
+      latch lines. That is 56 state
+      bits — A 5, eight cells of 6, PC 3 — 1,748 connections in 434,070 entries, 1,736,280 B of
+      float32, and 99.597% structural zero.
+    </p>
+    <p>
+      The program is five short lines in eight cells: <code>ADD 6</code> with the constant 5 in cell
+      6, <code>ST 7</code>, <code>JMP 7</code>, and the three cells the jump skips never run. After
+      three clocks A is <span class="math"><i>v</i> + 5</span> and cell 7 holds the word the store
+      wrote — the store lands at clock 2, the counter reaches cell 7 at clock 4 — so the instruction
+      the jump lands on is <span class="math">(<i>v</i> + 5) &gt;&gt; 3</span>: <code>ADD</code> for
+      A in 0–7, <code>XOR</code> for 8–15, <code>ST</code> for 16–23, <code>JMP</code> for 24–31.
+      Measured, that is eight inputs each; the eight <code>ST</code> inputs write A into cells 0–7 in
+      turn, which is a second modification of the array the fetch reads.
+    </p>
+    <table>
+      <caption><strong>Table 97.</strong> One program whose fourth instruction is written by the
+      operand, decoded and clocked five times. <em>instruction</em> counts the 32 inputs that
+      execute the reference opcode at cell 7 (clock 4), <em>state</em> the ones that end in the
+      reference accumulator and counter, <em>program</em> the ones that leave the reference word in
+      cell 7. <em>ratio</em> is against the 1,736,280 B float32 tensor.</caption>
+      <thead>
+        <tr><th>encoder</th><th>settings</th><th>bytes</th><th>ratio</th><th>weights</th>
+        <th>instruction</th><th>state</th><th>program</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>lossless</td><td>planes, per-plane streams</td><td>4,908</td><td>353.77×</td><td>exact</td><td>32/32</td><td>32/32</td><td>32/32</td></tr>
+        <tr><td>codebook</td><td>K = 3</td><td>3,202</td><td>542.25×</td><td>exact</td><td>32/32</td><td>32/32</td><td>32/32</td></tr>
+        <tr class="highlight"><td>ternary</td><td>τ = 0</td><td>3,314</td><td>523.92×</td><td>moved</td><td>32/32</td><td>32/32</td><td>32/32</td></tr>
+        <tr><td>sparse</td><td>99%</td><td>2,829</td><td>613.74×</td><td>exact</td><td>32/32</td><td>32/32</td><td>32/32</td></tr>
+        <tr><td>codebook</td><td>K = 2</td><td>1,944</td><td>893.15×</td><td>moved</td><td>0/32</td><td>1/32</td><td>0/32</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Exact at all three surfaces: the ternary archive is 3,314 B (523.92×), its weights are
+      rescaled, and every input executes the same instruction at cell 7 as the reference, ends in
+      the same accumulator and counter, and leaves the same program word there. Lossless is 4,908 B,
+      larger than ternary here because at 99.597% zeros a plane coder pays for planes it does not
+      need; the 3-centroid codebook is 3,202 B and exact, and the 99% sparse budget of 4,340 entries
+      exceeds the 1,748 connections, so 2,829 B is exact rather than lossy.
+    </p>
+    <p>
+      One tensor, four behaviours — and not four programs stored side by side. The image is fixed,
+      the fetch path is the same rows for all 32 inputs, and the operand decides which bits of the
+      written word become the opcode. <code>HLT</code> is in the instruction set and unreachable from
+      a store: A is five bits and <code>HLT</code> is opcode 100, so a written cell always has a zero
+      in bit 5 and only the low four opcodes can be written. The measured mix is eight
+      <code>ADD</code>, eight <code>XOR</code>, eight <code>ST</code>, eight <code>JMP</code> and no
+      <code>HLT</code>.
+    </p>
+    <p>
+      The K = 2 row is the sharpest failure in the series. At 1,944 B the archive executes the
+      reference instruction at clock 4 for <b>none</b> of the 32 inputs, ends one input in the same
+      accumulator and counter, and leaves the same program word for none of them. That is not the
+      shape of §5.85's failure, where two inputs still answered correctly: the store sits on the
+      fetch's critical path, so a wrong datum is a wrong instruction, and there is no answer to be
+      right about until the instruction is right. The three columns are in that order on purpose —
+      the instruction is what the program intends, the state is what it did, the program word is what
+      it wrote for itself.
+    </p>
+    <p>
+      Limits. The jump is unconditional: there is still no conditional branch, so the operand chooses
+      which instruction runs but never whether one does, and the counter wraps at eight instead of
+      looping on a condition. Cell 6 holds the constant and so cannot be executed, which makes three
+      of the eight cells data the jump exists to skip. And this machine is in interpreter form, so
+      the clock, the latch rule and the image are code again; §5.86 measured what unrolling them into
+      rows costs. <code>python bat.py compress tmp/gate_jump.pt --mode ternary --threshold 0</code>
+      reproduces the highlighted row. Data: <code>docs/data/gate_jump.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -6097,7 +6174,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 97.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 98.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -6185,11 +6262,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 98).
+      rule and the same coder (Table 99).
     </p>
     <table>
       <caption>
-        <strong>Table 98.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 99.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -6236,12 +6313,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 99 edits
+      an edit is representable only if it crosses a rounding boundary. Table 100 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 99.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 100.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the
