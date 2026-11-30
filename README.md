@@ -22,7 +22,7 @@ On a transformer only the codebook survives (§5.33); fine-tuning rescues the ma
 number is reproduced by a script under `scripts/`; whether the quantiser shapes the weights is the hard part.
 
 📄 **[Paper](docs/paper.html)** — *Four-Stage Weight Compression, Measured End to End* (v3):
-86 measured tables, the least-squares scale theorem, the rate floor behind the 50–200×
+87 measured tables, the least-squares scale theorem, the rate floor behind the 50–200×
 question, and real-task checks on an MLP and two transformers.
 📐 **[Companion paper](docs/fidelity.html)** — *What Compression Fidelity Metrics Hide* (v1):
 why output drift is scale-dominated and gameable, and what to report instead.
@@ -124,7 +124,7 @@ Full CLI, format and library reference: [docs/mechanics.md](docs/mechanics.md).
 | Float-free forward pass, ternary MLP | 19.56× (20,813 B) | **0 of 10,000 decisions** changed by integer arithmetic; 9 against float32 | paper §5.46, Table 45 |
 | A conv net, three seeds | 6.60× | **−0.28 points** mean (span 0.33); trained ternary −1.21 is the paper's best; trained sparse costs 5.84 and the 51.94× headline does not follow | paper §5.48, Tables 47–48 |
 | A conv-dominant net, three seeds | 5.19× (zip), **7.29× (deflate, now the default)**, 9.74× (K = 8) | codebook **−0.04 points** (span 0.49) on 81% kernels; the container is a bigger lever than the coder and cheaper to open; `--flat` trades 0.7% of the bytes for 4.6× faster decode — 34.7% of the archive is fixed bookkeeping | paper §5.49, Tables 49–51 |
-| Lossless, five trained models | 1.15–1.19× (ceiling 1.20–1.23×) | **exact** — 0.0 error, `torch.equal` | paper §5.73–5.74, Tables 82–83 |
+| Lossless, five trained models | 1.19–1.22× (ceiling 1.20–1.23×) | **exact** — 0.0 error, `torch.equal` | paper §5.73–5.75, Tables 82–84 |
 | Prefix vs arithmetic coding | 18.36× → **20.28×** | a static rANS on the same symbol streams saves 3.9–9.5% at usable fidelity and 82% at τ = 0.95 (cosine 0.62); shipped as `--entropy rans`, archive version 3 | paper §5.47, Table 46 |
 
 The full survey — two models, 30 archives, the comparison against int8/int4/int2/low-rank, and
@@ -249,7 +249,7 @@ from `file://`; to serve them locally, `python -m http.server -d docs 3000`.
 
 ## Known limitations
 
-1. **It is lossy, by default.** Ternary at τ = 0.2 reaches cosine 0.907 and costs 5.6–21.2 points on MNIST depending on the seed (§5.36); block pruning at 75% drops cosine to 0.458. `--mode lossless` is exact at 1.15–1.19× (§5.73).
+1. **It is lossy, by default.** Ternary at τ = 0.2 reaches cosine 0.907 and costs 5.6–21.2 points on MNIST depending on the seed (§5.36); block pruning at 75% drops cosine to 0.458. `--mode lossless` is exact at 1.19–1.22× (§5.73–5.75).
 2. **Ratios are 6–52× at usable fidelity, not 50–200× on every model.** 51.94× is one MNIST
    classifier with a trained mask; the same pipeline on a transformer tops out at 6.59× (§5.33).
 3. **Decode is Python-bound.** ~9M weights/second after §5.18, and the loop is serial: fine for

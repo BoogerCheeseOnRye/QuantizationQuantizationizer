@@ -2233,8 +2233,10 @@ def test_the_lossless_mode_is_measured_and_exact():
         lossless = row["lossless"]
         assert lossless["exact"] is True
         assert row["lossy"]["exact"] is False
-        # Deflate is the only container that saves anything.
-        assert lossless["deflate"] <= min(lossless["zip"], lossless["packed"])
+        # The planes are coded inside the layer, so the container is a wrapper: all three
+        # land within a fraction of a percent of each other.
+        sizes = (lossless["zip"], lossless["packed"], lossless["deflate"])
+        assert max(sizes) / min(sizes) < 1.03
         assert lossless["planes_deflate"] < lossless["interleaved_deflate"]
         assert lossless["planes_xz"] <= lossless["planes_deflate"]
         assert abs(lossless["ratio"] - row["fp32_bytes"] / lossless["deflate"]) < 0.001
@@ -2246,7 +2248,7 @@ def test_the_lossless_mode_is_measured_and_exact():
 
     section = PAPER.read_text(encoding="utf-8").split("5.73 Lossless")[1]
     section = section.split("<h2>")[0]
-    for text in ("Table 82", "1.193", "1.151", "7.85", "8.08", "0.0", "6.6"):
+    for text in ("Table 82", "1.221", "1.186", "7.85", "8.08", "0.0", "6.4"):
         assert text in section, text
 
 
@@ -2262,7 +2264,7 @@ def test_the_lossless_floor_is_measured_and_below_the_shipped_size():
         assert abs(row["ideal_ratio"] - 32 / bound) < 0.002
         # The shipped archive is exact, so it cannot be below the entropy bound.
         assert row["shipped_bits_per_weight"] > bound
-        assert row["xz_bits_per_weight"] <= row["shipped_bits_per_weight"]
+        assert row["shipped_bits_per_weight"] < row["single_stream_bits_per_weight"]
         assert 0.0 < row["gap_percent"] < 10.0
         # The mantissa bytes are where a lossless coder has nothing to find.
         assert min(row["plane_bits"][:3]) > 7.5
@@ -2274,4 +2276,24 @@ def test_the_lossless_floor_is_measured_and_below_the_shipped_size():
     section = PAPER.read_text(encoding="utf-8").split("5.74 The lossless floor")[1]
     section = section.split("<h2>")[0]
     for text in ("Table 83", "26.11", "1.225", "1.145", "5.07%", "1.23×"):
+        assert text in section, text
+
+
+def test_the_per_plane_back_end_is_measured_and_smaller():
+    """Splitting the streams and the rANS choice have to be paid for by the data."""
+    payload = json.loads((PAPER.parent / "data" / "lossless_floor.json").read_text(encoding="utf-8"))
+    rows = payload["models"]
+    for row in rows:
+        assert row["single_stream_bytes"] > row["shipped_bytes"]
+        assert 0.0 < row["coding_gain_percent"] < 10.0
+        assert row["gap_percent"] < row["single_stream_gap_percent"]
+        assert abs(row["shipped_bytes"] * 8 / row["parameters"] - row["shipped_bits_per_weight"]) < 0.002
+        assert row["rans_planes"] <= row["plane_count"]
+        assert row["plane_count"] == row["tensors"] * 4
+        # The arithmetic coder is offered only where it pays, and it pays on big layers.
+        assert row["rans_planes"] < row["plane_count"]
+
+    section = PAPER.read_text(encoding="utf-8").split("5.75 The last percent")[1]
+    section = section.split("<h2>")[0]
+    for text in ("Table 84", "1,724,103", "2.28%", "3.91%", "0.40%"):
         assert text in section, text

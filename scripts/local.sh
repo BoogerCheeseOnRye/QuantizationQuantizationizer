@@ -14,7 +14,7 @@
 #   ./scripts/local.sh decodespeed        price a flat code against the walk (~2 min)
 #   ./scripts/local.sh containers         where a small archive spends its bytes, §5.49
 #   ./scripts/local.sh entropy            prefix tax vs rANS, §5.47          (~1 min)
-#   ./scripts/local.sh lossless           exact archives vs the lossy corner, §5.73–5.74 (~2 min)
+#   ./scripts/local.sh lossless           exact archives vs the lossy corner, §5.73–5.75 (~2 min)
 #   ./scripts/local.sh all                test, then conv at seeds 0 1 2, then entropy
 #   ./scripts/local.sh drives             which disks are mounted and writable (start here
 #                                         if --home is refused)

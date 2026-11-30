@@ -567,3 +567,12 @@ and keeps only the open items.
   transformer (242k, 29 tensors) lands at 1.145× shipped and 1.170× through xz, so the ceiling is
   architectural, not MLP-specific: past ~1.23× only storing fewer bits per weight helps, and
   every such technique in this paper costs fidelity. Data: `docs/data/lossless_floor.json`.
+
+- **One stream per plane** — §5.75, Table 84. The 1.4–5.1% gap §5.74 left on the table was
+  deflate's Huffman blocks mixing distributions: coding each byte plane as its own stream, and
+  offering the exponent plane to the rANS coder when its stream plus the 512-byte table is
+  smaller, shrinks every archive. Deep MLP 1,764,289 → **1,724,103 B (1.193× → 1.221×, 2.28%)**,
+  96-wide 258,815 → 256,689 (0.82%), 1024-wide 2,752,552 → 2,720,059 (1.18%), CNN 181,140 →
+  175,838 (2.93%), transformer 847,172 → 814,046 (3.91%). The mode now sits 0.25–1.23% above the
+  order-0 bound, so §5.74's ceiling stands with 1–4% of it taken. Old archives still load
+  through the single-array path. Data: `docs/data/lossless_floor.json`.

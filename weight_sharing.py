@@ -1158,20 +1158,43 @@ class ModelCompressor:
         itemsize = int(whole.element_size())
         count = int(whole.numel())
         if count:
-            data = whole.reshape(-1).view(torch.uint8).numpy()
-            planes = data.reshape(count, itemsize).T.reshape(-1).copy()
+            planes = whole.reshape(-1).view(torch.uint8).numpy().reshape(count, itemsize).T
         else:
-            planes = np.zeros(0, dtype=np.uint8)
-        return {
+            planes = np.zeros((itemsize, 0), dtype=np.uint8)
+        # One stream per plane, because a single deflate stream lets the exponent bytes
+        # of one tensor share a Huffman block with the mantissas of the next. That costs
+        # 0.5-2.2% on the measured models (paper section 5.75). The exponent plane is the
+        # only one with structure, so it is also offered to the rANS coder and kept there
+        # when its stream plus the frequency table is smaller than deflate's stream.
+        streams, sizes, coders, tables = [], [], [], []
+        for index in range(itemsize):
+            plane = np.ascontiguousarray(planes[index])
+            payload = zlib.compress(plane.tobytes(), 9)
+            coder = "deflate"
+            if count and index == itemsize - 1:
+                freqs = RansCoder.frequencies(plane, 256)
+                coded = RansCoder.encode(plane, freqs)
+                if len(coded) + freqs.nbytes < len(payload):
+                    payload, coder = coded, "rans"
+                    tables.append(freqs.astype(np.int16))
+            streams.append(payload)
+            sizes.append(len(payload))
+            coders.append(coder)
+        layer = {
             "name": name,
             "kind": "planes",
             "shape": tuple(whole.shape),
             "dtype": str(whole.dtype).replace("torch.", ""),
             "numel": count,
             "itemsize": itemsize,
-            "planes": torch.from_numpy(planes),
-            "payload_bits": int(planes.size) * 8,
+            "streams": torch.from_numpy(np.frombuffer(b"".join(streams), dtype=np.uint8).copy()),
+            "stream_sizes": sizes,
+            "coders": coders,
+            "payload_bits": itemsize * count * 8,
         }
+        if tables:
+            layer["tables"] = torch.from_numpy(np.concatenate(tables))
+        return layer
 
     @staticmethod
     def _decode_lossless(layer: Dict[str, object]) -> torch.Tensor:
@@ -1179,9 +1202,26 @@ class ModelCompressor:
         shape = tuple(int(d) for d in layer["shape"])
         dtype = getattr(torch, str(layer.get("dtype", "float32")), torch.float32)
         itemsize = int(layer["itemsize"])
-        planes = _to_numpy(layer["planes"]).reshape(-1)
-        if planes.size == 0:
+        count = int(layer.get("numel", 0))
+        if not count:
             return torch.empty(shape, dtype=dtype)
+        if "streams" in layer:
+            blob = _to_numpy(layer["streams"]).astype(np.uint8).tobytes()
+            tables = _to_numpy(layer.get("tables", torch.zeros(0, dtype=torch.int16)))
+            parts, cursor, table_cursor = [], 0, 0
+            for size, coder in zip(layer["stream_sizes"], layer["coders"]):
+                chunk = blob[cursor:cursor + int(size)]
+                cursor += int(size)
+                if coder == "rans":
+                    table = tables[table_cursor:table_cursor + 256].astype(np.int64)
+                    table_cursor += 256
+                    parts.append(RansCoder.decode(chunk, count, table).astype(np.uint8))
+                else:
+                    parts.append(np.frombuffer(zlib.decompress(chunk), dtype=np.uint8))
+            planes = np.concatenate(parts) if parts else np.zeros(0, dtype=np.uint8)
+        else:
+            # Archives written before the per-plane streams keep their single plane array.
+            planes = _to_numpy(layer["planes"]).reshape(-1)
         raw = planes.reshape(itemsize, -1).T.reshape(-1).tobytes()
         # The byte order is the machine's, little-endian on every platform this runs on.
         array = np.frombuffer(bytearray(raw), dtype=_numpy_dtype(dtype)).copy()

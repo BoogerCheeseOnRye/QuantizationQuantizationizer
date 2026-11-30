@@ -70,12 +70,49 @@ def plane_entropies(state: dict) -> list:
     return [value / weights for value in bits]
 
 
+def single_stream(state: dict, folder: Path) -> int:
+    """Size of the same archive with one deflate stream over the concatenated planes.
+
+    This is the container §5.73 measured, rebuilt here from the current artifact so the
+    comparison in §5.75 is generated rather than quoted: the layer dicts keep the field
+    order the old encoder wrote, because the header is JSON and its byte order is part of
+    the size.
+    """
+    compressor = ModelCompressor(mode="lossless", container="deflate")
+    artifact = dict(compressor.compress(state)["artifact"])
+    layers = {}
+    for name, value in state.items():
+        whole = value.detach().cpu().contiguous()
+        itemsize = int(whole.element_size())
+        count = int(whole.numel())
+        if count:
+            data = whole.reshape(-1).view(torch.uint8).numpy().reshape(count, itemsize).T
+            planes = data.reshape(-1).copy()
+        else:
+            planes = np.zeros(0, dtype=np.uint8)
+        layers[name] = {
+            "name": name,
+            "kind": "planes",
+            "shape": tuple(whole.shape),
+            "dtype": str(whole.dtype).replace("torch.", ""),
+            "numel": count,
+            "itemsize": itemsize,
+            "planes": torch.from_numpy(planes),
+            "payload_bits": itemsize * count * 8,
+        }
+    artifact["layers"] = layers
+    return ModelCompressor.save(artifact, folder / "single.thebat", container="deflate")
+
+
 def measure(name: str, state: dict, folder: Path) -> dict:
     weights = int(sum(value.numel() for value in state.values()))
     fp32_bytes = 4 * weights
     compressor = ModelCompressor(mode="lossless", container="deflate")
-    archive = ModelCompressor.save(
-        compressor.compress(state)["artifact"], folder / "floor.thebat", container="deflate"
+    artifact = compressor.compress(state)["artifact"]
+    archive = ModelCompressor.save(artifact, folder / "floor.thebat", container="deflate")
+    single = single_stream(state, folder)
+    modelled = sum(
+        1 for layer in artifact["layers"].values() for coder in layer.get("coders", []) if coder == "rans"
     )
     _, xz_bytes = coded(plane_bytes(state))
     planes = plane_entropies(state)
@@ -89,17 +126,29 @@ def measure(name: str, state: dict, folder: Path) -> dict:
         "plane_bits": [round(value, 3) for value in planes],
         "mantissa_bits": round(sum(planes[:3]) / 3, 3),
         "entropy_bits_per_weight": round(bound, 3),
+        "shipped_bytes": archive,
         "shipped_bits_per_weight": round(archive * 8 / weights, 3),
         "xz_bits_per_weight": round(xz_bytes * 8 / weights, 3),
+        "single_stream_bytes": single,
+        "single_stream_bits_per_weight": round(single * 8 / weights, 3),
+        "single_stream_ratio": round(fp32_bytes / single, 3),
+        "rans_planes": modelled,
+        "plane_count": int(sum(len(layer.get("coders", [])) for layer in artifact["layers"].values())),
         "ideal_ratio": round(32 / bound, 3),
         "shipped_ratio": round(fp32_bytes / archive, 3),
         "xz_ratio": round(fp32_bytes / xz_bytes, 3),
         "gap_percent": round(100 * (archive * 8 / weights - bound) / (archive * 8 / weights), 2),
+        "single_stream_gap_percent": round(
+            100 * (single * 8 / weights - bound) / (single * 8 / weights), 2
+        ),
+        "coding_gain_percent": round(100 * (1 - archive / single), 2),
     }
     print(
         f"  {name:<18} {weights:>9,}  sign/exp {planes[3]:.2f}  mantissa "
-        f"{row['mantissa_bits']:.2f}  H0 {bound:.2f}  shipped {row['shipped_bits_per_weight']:.2f} "
-        f"({row['shipped_ratio']:.3f}x)  ideal {row['ideal_ratio']:.3f}x  gap {row['gap_percent']:.2f}%"
+        f"{row['mantissa_bits']:.2f}  H0 {bound:.2f}  single {row['single_stream_bits_per_weight']:.2f} "
+        f"({row['single_stream_ratio']:.3f}x)  shipped {row['shipped_bits_per_weight']:.2f} "
+        f"({row['shipped_ratio']:.3f}x)  gain {row['coding_gain_percent']:.2f}%  "
+        f"gap {row['single_stream_gap_percent']:.2f}% -> {row['gap_percent']:.2f}%"
     )
     return row
 
@@ -128,7 +177,10 @@ def main() -> int:
         "note": (
             "plane_bits are the four byte-plane entropies in bits per weight (plane 0 is the "
             "low mantissa byte, plane 3 carries sign and exponent); ideal_ratio is 32 bits "
-            "over their sum, the best a memoryless coder could do on these bytes"
+            "over their sum, the best a memoryless coder could do on these bytes. "
+            "single_stream_* is the archive with one deflate stream over the concatenated "
+            "planes (the back end of section 5.73); shipped_* is the per-plane back end of "
+            "section 5.75; coding_gain_percent is how much smaller the latter is"
         ),
         "machine": provenance(),
         "models": rows,
