@@ -6327,6 +6327,70 @@
       table. Data: <code>docs/data/price_check.json</code>.
     </p>
 
+    <h2>5.91 The bias belongs to the multiplier, not the slope</h2>
+    <p>
+      §5.90 declined to divide out its 12.4% over-prediction because that would fit the slope to the
+      test set. The declined correction is now the experiment, applied to a third set of circuits
+      that neither the rule nor the correction has seen: a 24-bit adder, a 12-bit incrementer, a
+      5-bit multiplier and a 4-to-16 decoder — a new family whose gates take four literals each and
+      whose weights are still signs. Three rules are priced at once. <em>ceiling</em> is the published
+      350 + 2.0 × connections; <em>centre</em> scales the slope by the measured bias, 350 + 1.75 ×
+      connections; <em>scaled</em> multiplies the whole prediction by 0.8761, the mean
+      measured-over-budget ratio of §5.90's four circuits.
+    </p>
+    <table>
+      <caption><strong>Table 101.</strong> A second held-out set of four circuits, priced by three
+      rules. <em>ceiling</em> and <em>centre</em> correct the slope; <em>scaled</em> corrects the whole
+      prediction by the ratio measured on the first set. <em>measured</em> is the ternary archive, and
+      the error column is the scaled rule against it. Mean errors: ceiling −12.98%, centre −6.11%,
+      scaled −0.67%; worst 16.59%, 7.44% and 4.88%.</caption>
+      <thead>
+        <tr><th>circuit</th><th>connections</th><th>ceiling</th><th>centre</th><th>scaled</th>
+        <th>measured</th><th>scaled error</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>24-bit adder</td><td>518</td><td>1,386</td><td>1,256</td><td>1,214</td><td>1,164</td><td>−4.1%</td></tr>
+        <tr><td>12-bit incrementer</td><td>133</td><td>616</td><td>583</td><td>540</td><td>566</td><td>+4.9%</td></tr>
+        <tr><td>5-bit multiplier</td><td>940</td><td>2,230</td><td>1,995</td><td>1,954</td><td>1,860</td><td>−4.8%</td></tr>
+        <tr><td>4-to-16 decoder</td><td>84</td><td>518</td><td>497</td><td>454</td><td>460</td><td>+1.4%</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The bias reproduces on a set it never saw. Eight circuits in all, priced by the same rule, and
+      the mean over-prediction is −12.38% on the first four and −12.98% on these four, with every
+      circuit again over-predicted, here by 8.1% to 16.6%. A bias that survives a disjoint sample is
+      a property of the generator and the codec, not of the four points that revealed it — which is
+      exactly what §5.90 said four points could not establish.
+    </p>
+    <p>
+      Where the correction is applied matters more than its size. Scaling the slope by the bias
+      halves the error to a mean of −6.11%, because an over-prediction proportional to the whole
+      prediction is not proportional to the slope term: the fixed 350 B is left untouched and keeps
+      the rule high. Scaling the whole prediction by the measured ratio does centre it — mean −0.67%,
+      worst 4.88%, with the four residuals split two negative and two positive around the mean
+      instead of all four on the same side. For this generator the
+      price therefore has the form <span class="math"><i>a</i>(350 + 2.0 × connections)</span> with
+      <span class="math"><i>a</i> ≈ 0.876</span>: the fixed cost and the per-connection cost are
+      overstated by the same fraction, which is what a coder that compresses every row of a netlist
+      by a similar amount would do.
+    </p>
+    <p>
+      The extremes behave as §5.89's width story says they should. The decoder is the smallest circuit
+      in the paper, 84 connections, and the most expensive per connection at 5.476 B — above the
+      incrementer's 4.256 and far above the 5-bit multiplier's 1.979, which sits on the plateau. It
+      is also the largest of the four residuals, +4.9%, so what is left of the error is still not
+      random: it tracks the same fixed cost the ceiling carries too much of.
+    </p>
+    <p>
+      Limits. Two sets of four, one codec, one generator; 0.8761 was fitted on the first set and
+      applied to the second, which is a legitimate held-out use but a thin one, and a fourth set could
+      move it. Nothing here derives the factor from a mechanism — it is measured, and the mechanism
+      offered above is an interpretation of its shape, not a proof. And the rule only prices circuits
+      whose weights are signs by construction; a netlist with real-valued weights is outside this
+      table. <code>python scripts/price_centre.py</code> reproduces it. Data:
+      <code>docs/data/price_centre.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -6374,7 +6438,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 101.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 102.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -6462,11 +6526,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 102).
+      rule and the same coder (Table 103).
     </p>
     <table>
       <caption>
-        <strong>Table 102.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 103.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -6513,12 +6577,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 103 edits
+      an edit is representable only if it crosses a rounding boundary. Table 104 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 103.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 104.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

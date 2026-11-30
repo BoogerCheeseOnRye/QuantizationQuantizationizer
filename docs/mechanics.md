@@ -232,6 +232,13 @@ incrementer, a 6-bit multiplier and an 8-bit barrel shifter — priced from conn
 76.1%, so the rule is a ceiling about 12% high rather than a centre. Bytes per connection reproduces
 the width story: 1.84 for the multiplier at the plateau, 2.62 for the 16-bit adder, 3.17 for the
 mux-heavy shifter, 3.54 for the incrementer. `scripts/price_check.py`.
+
+A second held-out set (24-bit adder, 12-bit incrementer, 5-bit multiplier, 4-to-16 decoder) shows
+where the correction belongs (§5.91). The bias reproduces on a disjoint sample — −12.98% against
+−12.38% — so it is a property of the generator and codec, not of the four points that revealed it.
+Scaling the slope by it only halves the error (−6.11%), because the fixed 350 B is left high; scaling
+the whole prediction by the ratio 0.8761 measured on set one centres it at −0.67%, worst 4.88%. The
+usable form is *a*(350 + 2.0 × connections) with *a* ≈ 0.876. `scripts/price_centre.py`.
 `recovery.py` trains after decompression through a plain `loss_fn(state)` callback:
 
 ```python

@@ -1,0 +1,88 @@
+{
+  "task": "a second held-out set testing whether \u00a75.90's 12.4% over-prediction is a property of the generator or of the sample",
+  "rules": {
+    "ceiling": {
+      "fixed": 350,
+      "slope": 2.0,
+      "form": "350 + 2.0 \u00d7 connections"
+    },
+    "centre": {
+      "fixed": 350,
+      "slope": 1.75,
+      "form": "350 + 1.75 \u00d7 connections",
+      "derivation": "slope scaled by 1 \u2212 0.124, the mean over-prediction of \u00a75.90"
+    },
+    "scaled": {
+      "factor": 0.8761,
+      "form": "0.8761 \u00d7 (350 + 2.0 \u00d7 connections)",
+      "derivation": "mean measured/budget ratio over the four circuits of \u00a75.90"
+    }
+  },
+  "first_set_bias_percent": -12.38,
+  "scale_from_first_set": 0.8761,
+  "circuits": [
+    {
+      "name": "24-bit adder",
+      "rows": 165,
+      "connections": 518,
+      "ceiling": 1386,
+      "centre": 1256,
+      "scaled": 1214,
+      "measured": 1164,
+      "ceiling_error_percent": -16.02,
+      "centre_error_percent": -7.36,
+      "scaled_error_percent": -4.14,
+      "bytes_per_connection": 2.247
+    },
+    {
+      "name": "12-bit incrementer",
+      "rows": 45,
+      "connections": 133,
+      "ceiling": 616,
+      "centre": 583,
+      "scaled": 540,
+      "measured": 566,
+      "ceiling_error_percent": -8.12,
+      "centre_error_percent": -2.87,
+      "scaled_error_percent": 4.88,
+      "bytes_per_connection": 4.256
+    },
+    {
+      "name": "5-bit multiplier",
+      "rows": 318,
+      "connections": 940,
+      "ceiling": 2230,
+      "centre": 1995,
+      "scaled": 1954,
+      "measured": 1860,
+      "ceiling_error_percent": -16.59,
+      "centre_error_percent": -6.77,
+      "scaled_error_percent": -4.8,
+      "bytes_per_connection": 1.979
+    },
+    {
+      "name": "4-to-16 decoder",
+      "rows": 20,
+      "connections": 84,
+      "ceiling": 518,
+      "centre": 497,
+      "scaled": 454,
+      "measured": 460,
+      "ceiling_error_percent": -11.2,
+      "centre_error_percent": -7.44,
+      "scaled_error_percent": 1.36,
+      "bytes_per_connection": 5.476
+    }
+  ],
+  "summary": {
+    "ceiling_mean_percent": -12.98,
+    "ceiling_worst_percent": 16.59,
+    "centre_mean_percent": -6.11,
+    "centre_worst_percent": 7.44,
+    "scaled_mean_percent": -0.67,
+    "scaled_worst_percent": 4.88,
+    "centre_closer": 4,
+    "scaled_closer": 4,
+    "circuits": 4
+  }
+}

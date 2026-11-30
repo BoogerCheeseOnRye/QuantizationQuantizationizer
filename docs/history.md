@@ -732,3 +732,11 @@ and keeps only the open items.
   12% high, not a centre; dividing the bias out would be a fit on the test set and is left undone.
   Bytes per connection reproduces the width story: 1.84 (multiplier plateau), 2.62 (16-bit adder),
   3.17 (mux-heavy shifter), 3.54 (incrementer). Data: `docs/data/price_check.json`.
+- **§5.91** — The bias belongs to the multiplier, not the slope. §5.90's declined correction becomes the
+  experiment: a third set of four circuits (24-bit adder, 12-bit incrementer, 5-bit multiplier,
+  4-to-16 decoder) priced by three rules at once. The bias reproduces on a disjoint set — mean
+  **−12.98%** against −12.38% — so it belongs to the generator and codec. Scaling the *slope* by it
+  only halves the error (−6.11%); scaling the *whole prediction* by the ratio 0.8761 measured on set
+  one centres it at **−0.67%**, worst 4.88%, with two circuits inside 1.5%. The decoder, 84
+  connections, is the most expensive circuit per connection in the paper at 5.476 B. Data:
+  `docs/data/price_centre.json`.

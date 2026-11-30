@@ -2948,3 +2948,36 @@ def test_the_price_rule_survives_circuits_it_never_saw():
     section = section.split("<h2>")[0]
     for text in ("Table 100", "1,034", "−13.3%", "+76.1%", "12.4%", "18.0%"):
         assert text in section, text
+
+
+def test_the_bias_transfers_to_a_second_held_out_set():
+    """§5.91: the same over-prediction on a disjoint sample, and where the correction belongs."""
+    payload = json.loads((PAPER.parent / "data" / "price_centre.json").read_text(
+        encoding="utf-8"))
+    rows = {row["name"]: row for row in payload["circuits"]}
+    assert len(rows) == 4
+    factor = payload["scale_from_first_set"]
+    assert abs(factor - 0.8761) < 1e-4
+    for row in rows.values():
+        # All three columns are recomputed from the connection count, not trusted as stored.
+        ceiling = 350 + 2.0 * row["connections"]
+        assert row["ceiling"] == round(ceiling)
+        assert row["centre"] == round(350 + 1.75 * row["connections"])
+        assert row["scaled"] == round(factor * ceiling)
+        assert row["ceiling_error_percent"] < 0, "the published rule is still a ceiling"
+    summary = payload["summary"]
+    # The bias reproduces: the second set is as far over as the first, not nearer zero.
+    assert abs(summary["ceiling_mean_percent"] - payload["first_set_bias_percent"]) < 1.0
+    assert summary["ceiling_worst_percent"] > 16
+    # Correcting the whole prediction beats correcting the slope alone.
+    assert abs(summary["scaled_mean_percent"]) < abs(summary["centre_mean_percent"]) < 12
+    assert summary["scaled_worst_percent"] < 5
+    assert summary["scaled_closer"] == 4
+    assert rows["4-to-16 decoder"]["connections"] == 84
+    assert rows["4-to-16 decoder"]["bytes_per_connection"] > 5.4
+    assert rows["5-bit multiplier"]["bytes_per_connection"] < 2.0
+
+    section = PAPER.read_text(encoding="utf-8").split("5.91 The bias belongs")[1]
+    section = section.split("<h2>")[0]
+    for text in ("Table 101", "−12.98%", "−6.11%", "−0.67%", "0.8761", "5.476"):
+        assert text in section, text
