@@ -790,6 +790,30 @@ def test_the_entropy_section_quotes_its_probe():
     assert check["format_packed_bytes"] < check["huffman_packed_bytes"]
 
 
+def test_the_container_load_cost_matches_the_probe():
+    """§5.49: deflate inflates faster than zip unpickles, and the prose quotes the probe."""
+    import json
+
+    payload = json.loads((PAPER.parent / "data" / "container_decode.json").read_text(encoding="utf-8"))
+    assert payload["models"], "the probe has to have run"
+    for model in payload["models"]:
+        for mode in model["modes"]:
+            rows = {row["container"]: row for row in mode["rows"]}
+            assert set(rows) == {"zip", "packed", "deflate"}, mode["mode"]
+            assert rows["deflate"]["bytes"] < rows["zip"]["bytes"]
+            assert rows["deflate"]["load_ms"] < rows["zip"]["load_ms"], (
+                "the claim the default rests on: inflate is cheaper than unpickling")
+            assert rows["deflate"]["load_share_percent"] < 30.0
+
+    small = next(m for m in payload["models"] if m["model"] == "conv-dominant")
+    rows = {row["container"]: row for row
+            in {mode["mode"]: mode for mode in small["modes"]}["codebook 16"]["rows"]}
+    section = PAPER.read_text(encoding="utf-8").split("5.49 A conv-dominant model")[1].split("<h2>")[0]
+    assert f"{rows['deflate']['load_ms']:.2f} ms" in section
+    assert f"{rows['zip']['load_ms']:.2f} ms" in section
+    assert "container_decode.json" in section
+
+
 def test_the_container_table_comes_from_the_runs():
     """5.49: the frontier in three containers, and the 26-byte counterexample that corrects 5.15."""
     import json

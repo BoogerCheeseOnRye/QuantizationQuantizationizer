@@ -3401,8 +3401,8 @@
       can only add framing. Its 4–20% win is a ternary and sparse phenomenon, where the stored codes
       are eight-bit bytes with redundancy in them. §5.15's summary that deflate is "never larger than
       packed" is therefore too strong, and the measurement here is the counterexample. Second, the
-      container is not free at decode: deflate inflates the whole stream on load, and this paper has
-      not measured that pass on this model, so the win above is quoted as a size win only.
+      container is not free at decode: deflate inflates the whole stream on load. That pass used to be
+      the unmeasured half of this decision; it is measured next.
     </p>
     <p>
       So the default moves to <code>deflate</code>, where it is at worst 26 bytes worse and as much
@@ -3411,6 +3411,18 @@
       time, and re-basing them on a smaller one would change every number in the paper without
       changing a single model. What changes is what a user gets by default, and on this model that
       is 29% of the archive — 17,715 B down to 12,610 B, a ratio 40% higher.
+    </p>
+    <p>
+      <strong>The inflate pass, measured.</strong> Opening the conv-dominant codebook-16 archive
+      costs <strong>0.20 ms</strong> in deflate against <strong>1.17 ms</strong> in zip and 0.21 ms
+      in packed; on the 52,138-weight model, 0.52 ms against 2.58 and 0.43. Unpickling zip costs
+      more than inflating zlib, so the container that saves 29% of the bytes also cuts the load by
+      three quarters: the container is 5.6% of open-and-decode here under deflate, against 25.0%
+      under zip. Decode itself is 3.40 ms and 11.64 ms respectively, which is §5.18's Python loop
+      and, at the sparse end, §5.26's value stream — an order of magnitude more than the container
+      either way. Both halves of the decision are now measured, and they point the same way; the
+      one thing the containers do not change is the weights, which is asserted on every row of the
+      probe. Data: <code>docs/data/container_decode.json</code>.
     </p>
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>

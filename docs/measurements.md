@@ -473,6 +473,28 @@ and deflate inflates the whole stream on load, a cost this paper has not measure
 default moved to `deflate` on this evidence; the paper's tables keep zip, since re-basing them
 would change every number without changing a model.
 
+### What the container costs at load
+
+Min of five repeats per phase, seed 0, same trained weights; every container is asserted to decode
+to identical tensors.
+
+| Model | Mode | Container | Bytes | Load | Decode | Container share |
+|---|---|---|---|---|---|---|
+| §5.48, 52,138 weights | codebook 16 | zip | 31,215 B | 2.58 ms | 11.64 ms | 18.1% |
+| §5.48, 52,138 weights | codebook 16 | packed | 26,614 B | 0.43 ms | 11.54 ms | 3.6% |
+| §5.48, 52,138 weights | codebook 16 | deflate | 26,555 B | 0.52 ms | 8.30 ms | 5.9% |
+| conv-dominant, 23,002 weights | codebook 16 | zip | 17,327 B | 1.17 ms | 3.52 ms | 25.0% |
+| conv-dominant, 23,002 weights | codebook 16 | packed | 12,584 B | 0.21 ms | 3.54 ms | 5.6% |
+| conv-dominant, 23,002 weights | codebook 16 | deflate | 12,610 B | 0.20 ms | 3.40 ms | 5.6% |
+
+Inflating zlib is cheaper than unpickling a zip here, so the default change is a win on both axes
+on the model it was chosen for. The sizes in this table are files on disk; the frontier tables
+report the in-memory serialisation, which is 1.4% larger because the zip records a file name, and
+that bias is stated rather than applied.
+
+Reproduce with `python scripts/container_decode.py`; data in
+[`docs/data/container_decode.json`](docs/data/container_decode.json).
+
 ## Prefix vs arithmetic coding (§5.47)
 
 The 526k-parameter MLP's symbol streams, read back out of the archives and coded four ways.

@@ -316,6 +316,13 @@ and keeps only the open items.
   larger than packed for codebook mode here, which makes §5.15's "never larger than packed"
   too strong, and deflate's inflate pass at load is unmeasured. The CLI now defaults to
   `deflate`; the paper's tables stay on zip.
+- **The inflate pass priced** — §5.49, Table 51. Opening the conv-dominant codebook-16
+  archive costs 0.20 ms in deflate against 1.17 ms in zip and 0.21 ms in packed — unpickling
+  zip costs more than inflating zlib, so the container that saves 29% of the bytes also cuts
+  the load by three quarters. Decode itself is 3.40 ms and dwarfs either. Every container is
+  asserted to decode to identical tensors, so the speed numbers cannot come from a changed
+  archive. `docs/data/container_decode.json`.
+
 
 
 - **The prefix-code tax** — §5.47, Table 46. Section 6 charges every weight one bit because it is a
