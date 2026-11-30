@@ -2750,3 +2750,52 @@ def test_the_machine_keeps_its_program_and_its_data_in_one_memory():
     section = section.split("<h2>")[0]
     for text in ("Table 95", "2,739", "4,307", "530 rows", "1,478 connections", "99.52%"):
         assert text in section, text
+
+
+def test_the_clock_can_be_unrolled_into_the_tensor():
+    """§5.86: five cycles, one evaluation — and a codec that can corrupt the program itself."""
+    payload = json.loads((PAPER.parent / "data" / "gate_clock.json").read_text(
+        encoding="utf-8"))
+    machine = payload["machine"]
+    assert machine["clocks"] == 5 and machine["evaluations"] == 1
+    assert machine["rows_per_clock"] == 482
+    assert machine["rows"] == machine["constant_rows"] + machine["clocks"] * machine["rows_per_clock"]
+    # A row spans its own wire and every wire before it: the shape is rows x (8 + rows).
+    assert machine["entries"] == machine["rows"] * (8 + machine["rows"])
+    assert machine["connections"] == 6914
+    assert machine["zero_fraction"] > 0.99
+    reference = payload["reference"]
+    assert reference["answers_per_clock"] == [32, 32, 32, 32, 32]
+    assert (reference["stores"], reference["halted"]) == (32, 32)
+
+    def find(mode, **options):
+        for row in payload["encoders"]:
+            if row["mode"] != mode:
+                continue
+            if all(row["options"].get(key) == value for key, value in options.items()):
+                return row
+        raise AssertionError(f"no {mode} row for {options}")
+
+    ternary = find("ternary", threshold=0.0)
+    assert ternary["bytes"] == 15131 and ternary["weights_exact"] is False
+    assert ternary["answers"] == [32] * 5
+    assert (ternary["stores"], ternary["halted"]) == (32, 32)
+    # Time is the expensive axis: one clock alone is cheaper than the archive for five.
+    assert 0 < ternary["bytes_one_clock"] < ternary["bytes"]
+    assert ternary["bytes_per_clock"] > ternary["bytes_one_clock"]
+    # 99% of 5,851,545 entries is far more than 6,914 connections, so nothing is pruned.
+    assert find("sparse", sparsity=0.99)["weights_exact"] is True
+    # The program image is weights here, so two centroids break it before the first instruction.
+    two = find("codebook", layer_codebook_sizes={"gates": 2})
+    assert two["answers"][0] == 0 and two["answers"][-1] < 32
+    assert two["halted"] == 0
+    assert two["gates_lit"] > 2 * ternary["gates_lit"]
+    comparison = payload["comparison"]
+    assert comparison["interpreter_rows"] == 530
+    assert comparison["interpreter_bytes"] == 2739
+    assert comparison["unrolled_bytes"] == ternary["bytes"]
+
+    section = PAPER.read_text(encoding="utf-8").split("5.86 The clock goes into the weights")[1]
+    section = section.split("<h2>")[0]
+    for text in ("Table 96", "15,131", "1,546.90×", "2,415 rows", "6,914", "99.88%"):
+        assert text in section, text

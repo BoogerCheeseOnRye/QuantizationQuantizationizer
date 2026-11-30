@@ -688,3 +688,11 @@ and keeps only the open items.
   connections) so its 2,447 B is exact. K = 2 (1,688 B) is the new two-surface failure: 1 store,
   2 answers, 0 halts — a wrong value is written to memory and read back, so one damaged row is
   visited twice. Data: `docs/data/gate_memory.json`.
+- **§5.86** — The clock goes into the weights: five copies of §5.85's clock chained by wire ids in
+  one straight-line netlist, the program image built as constant rows, one evaluation for the whole
+  run. 2,415 rows (482 per clock), 6,914 connections in 5,851,545 entries, 99.88% structural zero;
+  ternary **15,131 B (1,546.90×)** exact at clocks 1, 3 and 5 and on stores and halts; lossless
+  23,502 B, sparse 11,299 B exact, K = 3 14,976 B. One clock on its own is 2,520 B, so time is the
+  expensive axis: 5.52× §5.85's archive to delete the interpreter. K = 2 (7,711 B) is a new failure
+  — the image is weights, so the first clock answers 0/32 where §5.85's still ran the program.
+  Data: `docs/data/gate_clock.json`.

@@ -188,6 +188,15 @@ The program `ADD 5; ST 6; ADD 6; HLT` with cell 5 = 3 computes 2A + 6 for all 32
 the stored value in cell 6; the ternary archive keeps answers, stores and halts at 32/32 for 2,739 B,
 and a 2-centroid copy fails on both surfaces at once because the wrong value is written and then
 read back. `python bat.py compress tmp/gate_memory.pt --mode ternary --threshold 0`.
+
+Unrolling puts the clock itself in the tensor. `scripts/gate_clock.py` chains five copies of that
+clock by wire ids — the initial image built as constant rows, the 5-bit accumulator the only input,
+the last 48 rows the output — so one evaluation produces the whole run: 2,415 rows (482 per clock),
+6,914 connections in 5,851,545 entries, 99.88% zeros (§5.86). The ternary archive is 15,131 B
+(1,546.90×) and exact at every clock; one clock on its own costs 2,520 B, so trading the interpreter
+for rows costs 5.52× §5.85's archive. A 2-centroid copy now corrupts the program image before the
+first instruction, and its first clock answers 0/32. `python bat.py compress tmp/gate_clock.pt
+--mode ternary --threshold 0`.
 `recovery.py` trains after decompression through a plain `loss_fn(state)` callback:
 
 ```python

@@ -5981,6 +5981,75 @@
       reproduces the highlighted row. Data: <code>docs/data/gate_memory.json</code>.
     </p>
 
+    <h2>5.86 The clock goes into the weights: five cycles on one pass</h2>
+    <p>
+      §5.85 left three pieces of the machine in Python: a loop that called the evaluator five
+      times, a latch rule that copied the last 48 rows back into the input array, and code that
+      wrote the program image into memory before the first clock. Each is an increment rather than
+      a rewrite, because the clock body already took the state as a list of wire ids. Keep that list
+      instead of an array slot and the builder can call the same body five times: the five copies of
+      the circuit are chained by wire ids and nothing reads the state back.
+    </p>
+    <p>
+      The initial image is rows too — <code>gate([], 0)</code> is a wire that is 1 for every input
+      and <code>gate([], 1)</code> is a wire that is 0 — so the program, the constant in cell 5, the
+      empty accumulator and the zeroed counter all arrive as constants the tensor carries. The only
+      input is the 5-bit accumulator, the only output is the last 48 rows, and the whole run is one
+      call to the evaluator over all 32 inputs. The machine is 2,415 rows: 5 constant rows and five
+      clocks of 482. That is 5,851,545 entries, 23,406,180 B of float32 and 6,914 connections, so
+      99.88% of the tensor is structural zero; a working input lights 666 of the 2,415 rows.
+    </p>
+    <table>
+      <caption><strong>Table 96.</strong> Five clocks of §5.85's machine unrolled into one
+      netlist, decoded and evaluated once. <em>answers</em> counts the 32 inputs whose accumulator
+      matches the good machine at clock 1, 3 and 5; <em>stores</em> and <em>halted</em> are the
+      counts at clock 5. <em>ratio</em> is against the 23,406,180 B float32 tensor.</caption>
+      <thead>
+        <tr><th>encoder</th><th>settings</th><th>bytes</th><th>ratio</th><th>weights</th>
+        <th>answers at 1, 3, 5</th><th>stores</th><th>halted</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>lossless</td><td>planes, per-plane streams</td><td>23,502</td><td>995.92×</td><td>exact</td><td>32, 32, 32</td><td>32/32</td><td>32/32</td></tr>
+        <tr><td>codebook</td><td>K = 3</td><td>14,976</td><td>1,562.91×</td><td>exact</td><td>32, 32, 32</td><td>32/32</td><td>32/32</td></tr>
+        <tr class="highlight"><td>ternary</td><td>τ = 0</td><td>15,131</td><td>1,546.90×</td><td>moved</td><td>32, 32, 32</td><td>32/32</td><td>32/32</td></tr>
+        <tr><td>sparse</td><td>99%</td><td>11,299</td><td>2,071.53×</td><td>exact</td><td>32, 32, 32</td><td>32/32</td><td>32/32</td></tr>
+        <tr><td>codebook</td><td>K = 2</td><td>7,711</td><td>3,035.43×</td><td>moved</td><td>0, 1, 0</td><td>1/32</td><td>0/32</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Exact at every clock, not only at the end: the ternary archive is 15,131 B, its weights are
+      rescaled, and the accumulator matches the good machine at clock 1, 3 and 5 for all 32 inputs,
+      the store lands and every input halts. Lossless is 23,502 B, only 1.55× the ternary row,
+      because at 99.88% zeros a plane coder is already close to the sparse one; the 99% budget of
+      58,515 entries exceeds the 6,914 connections, so 11,299 B is exact rather than lossy, the same
+      reading as §5.82 and §5.85.
+    </p>
+    <p>
+      <em>What a clock costs.</em> Built with one clock this machine is 487 rows, 241,065 entries
+      and 2,520 B in the ternary archive; with five it is 2,415 rows, 5,851,545 entries and
+      15,131 B. A netlist row spans every wire that exists when it is written, so five times the
+      rows means about 25 times the entries — 24.3× measured — while the archive grows 6.0×,
+      because the coder pays for the 6,914 connections and not for the zeros around them. The
+      15,131 B is 5.52× §5.85's 2,739 B, and what that buys is the interpreter: no loop, no latch
+      rule, no image in code.
+    </p>
+    <p>
+      The K = 2 row fails a third way, and a new one. The program image is weights now, so a codec
+      can corrupt the program before the first instruction runs: the accumulator is wrong for all
+      32 inputs at clock 1, where §5.85's K = 2 still executed the four instructions correctly
+      because there the image arrived as input bits. The damage is visible in the row count as
+      well — 1,565 of 2,415 rows are lit instead of 666 — one input's second clock comes out right
+      by coincidence, and no input halts.
+    </p>
+    <p>
+      Three limits remain. Unrolling is fixed when the tensor is built: there is no loop, and a
+      sixth clock means a sixth copy of 482 rows. The image is constant, so every input runs the
+      same program — §5.85's store is still the only way a run could change it, and this program
+      does not. And two lines of code are left, the input encoding and the output slice.
+      <code>python bat.py compress tmp/gate_clock.pt --mode ternary --threshold 0</code>
+      reproduces the highlighted row. Data: <code>docs/data/gate_clock.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -6028,7 +6097,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 96.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 97.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -6116,11 +6185,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 97).
+      rule and the same coder (Table 98).
     </p>
     <table>
       <caption>
-        <strong>Table 97.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 98.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -6167,12 +6236,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 98 edits
+      an edit is representable only if it crosses a rounding boundary. Table 99 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 98.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 99.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

@@ -106,11 +106,13 @@ def program() -> list:
     return cells
 
 
-def build() -> tuple:
-    net = Netlist(STATE)
-    argument = list(range(0, A_BITS))
-    memory = [A_BITS + cell * CELL_BITS + bit for cell in range(CELLS) for bit in range(CELL_BITS)]
-    counter = list(range(A_BITS + MEMORY_BITS, STATE))
+def phase(net: Netlist, argument: list, memory: list, counter: list) -> tuple:
+    """One clock, from a state given as wire ids to the next state as wire ids.
+
+    Nothing here reads or writes an array: the state is a list of wires, so the same body builds a
+    clock the interpreter runs in a loop (§5.85) and a clock that is unrolled into rows (§5.86).
+    """
+    start = len(net.rows)
 
     # Fetch the instruction, then read the cell it addresses.
     fetched = [read(net, selectors(net, counter), memory, bit) for bit in range(CELL_BITS)]
@@ -123,7 +125,7 @@ def build() -> tuple:
 
     chosen = selectors(net, address)
     operand = [read(net, chosen, memory, bit) for bit in range(CELL_BITS)]
-    fetch = len(net.rows)
+    fetch = len(net.rows) - start
 
     # Datapath: add, exclusive-or, or hold.
     sums: list = []
@@ -156,7 +158,15 @@ def build() -> tuple:
         carry_bit = and2(net, counter[index], carry_bit)
     next_counter = [mux(net, is_halt, counter[index], incremented[index])
                     for index in range(PC_BITS)]
-    execute = len(net.rows) - fetch
+    return next_argument, next_memory, next_counter, fetch, len(net.rows) - start - fetch
+
+
+def build() -> tuple:
+    net = Netlist(STATE)
+    memory = [A_BITS + cell * CELL_BITS + bit for cell in range(CELLS) for bit in range(CELL_BITS)]
+    counter = list(range(A_BITS + MEMORY_BITS, STATE))
+    next_argument, next_memory, next_counter, fetch, execute = phase(
+        net, list(range(A_BITS)), memory, counter)
 
     # Latch rows last, in register order: A, memory, PC.
     for wire in next_argument + next_memory + next_counter:

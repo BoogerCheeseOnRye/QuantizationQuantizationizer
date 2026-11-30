@@ -24,6 +24,7 @@
 #   ./scripts/local.sh alu                the program as data, §5.82 (~20 s)
 #   ./scripts/local.sh grids              lossless on other people's grids, §5.83 (~40 s)
 #   ./scripts/local.sh grids4             the same six grids on four models, §5.84 (~60 s)
+#   ./scripts/local.sh clock               the machine's clock unrolled into rows, §5.86 (~90 s)
 #   ./scripts/local.sh memory             a machine with memory, §5.85 (~30 s)
 #   ./scripts/local.sh all                test, then conv at seeds 0 1 2, then entropy
 #   ./scripts/local.sh drives             which disks are mounted and writable (start here
@@ -732,6 +733,11 @@ job_grids4() {
   run grids4 "$REPO" "$PYTHON" scripts/lossless_grids_models.py
 }
 
+job_clock() {
+  need_venv
+  run clock "$REPO" "$PYTHON" scripts/gate_clock.py
+}
+
 job_memory() {
   need_venv
   run memory "$REPO" "$PYTHON" scripts/gate_memory.py
@@ -852,6 +858,7 @@ case "$JOB" in
   alu) preflight; job_alu ;;
   grids) preflight; job_grids ;;
   grids4) preflight; job_grids4 ;;
+  clock) preflight; job_clock ;;
   memory) preflight; job_memory ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;
