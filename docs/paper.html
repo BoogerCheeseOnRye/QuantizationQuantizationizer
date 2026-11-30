@@ -5728,6 +5728,73 @@
       reproduces the highlighted row. Data: <code>docs/data/gate_program.json</code>.
     </p>
 
+    <h2>5.82 The program as data: one tensor, three loaded programs</h2>
+    <p>
+      §5.81's opcode was decoded from a program counter, but the sequence was compiled into the
+      rows, so a different program was a different tensor. Load the sequence instead and the same
+      weights run whatever is loaded. Eight program wires join the register file, the fetch reads
+      two of them by the program counter, and an ALU selected by those two bits executes:
+    </p>
+    <p>
+      <code>registers: P 8, A 8, PC 2, program 8 (four opcodes of two bits)</code><br>
+      <code>fetch: opcode = program[2 * PC]</code><br>
+      <code>execute: P &lt;- ALU(opcode, P, A); PC &lt;- PC + 1 (mod 4); program &lt;- program</code>
+    </p>
+    <p>
+      The instruction set is <code>NOP</code>, <code>ADD</code>, <code>SUB</code>,
+      <code>XOR</code>, and a program is four slots of it. The tensor is 263 rows — 20 fetch, 205
+      execute, 12 sequencing, 26 latch — with 705 connections in 76,796 entries (307,184 B of
+      float32). Because
+      the program is state and not weights, one tensor computes three different functions of the
+      same operand, and the only thing that changes between them is eight bits the caller loads:
+      <code>ADD ADD ADD NOP</code> gives 3A, <code>SUB SUB SUB NOP</code> gives −3A, and
+      <code>XOR ADD NOP NOP</code> gives 2A, each for all 256 inputs.
+    </p>
+    <table>
+      <caption><strong>Table 92.</strong> One interpreter, five archives, three loaded programs.
+      Each cell counts the 256 inputs whose P is right for that program after four clocks;
+      <em>weights</em> says whether the tensor came back bit for bit. <em>ratio</em> is against the
+      307,184 B float32 tensor.</caption>
+      <thead>
+        <tr><th>encoder</th><th>settings</th><th>bytes</th><th>ratio</th><th>weights</th>
+        <th>3A</th><th>−3A</th><th>2A</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>lossless</td><td>planes, per-plane streams</td><td>2,494</td><td>123.17×</td><td>exact</td><td>256</td><td>256</td><td>256</td></tr>
+        <tr><td>codebook</td><td>K = 3</td><td>1,513</td><td>203.03×</td><td>exact</td><td>256</td><td>256</td><td>256</td></tr>
+        <tr class="highlight"><td>ternary</td><td>τ = 0</td><td>1,572</td><td>195.41×</td><td>moved</td><td>256</td><td>256</td><td>256</td></tr>
+        <tr><td>sparse</td><td>99%</td><td>1,365</td><td>225.04×</td><td>exact</td><td>256</td><td>256</td><td>256</td></tr>
+        <tr><td>codebook</td><td>K = 2</td><td>1,046</td><td>293.67×</td><td>moved</td><td>1</td><td>1</td><td>0</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The ternary archive is exact for all three loads at 1,572 B, and this time the reason is
+      narrower than in §5.79–§5.81: the program is data, so the codec never touches it; all it can
+      damage are the 225 fetch and execute rows. The sparse row needs its own reading. The tensor
+      is 99.08% structural zeros, so a 99% budget keeps 768 of 76,796 entries and the matrix has
+      only 705 connections — nothing is pruned, the row is an exact archive, and its 1,365 B is
+      smaller than lossless only because indexing 705 positions beats the general coder. It is
+      not a lossy result and the weights column says so.
+    </p>
+    <p>
+      What is new is that one damaged tensor fails differently per program. At K = 2, three
+      centroids are not enough for the four values this matrix uses, and the 1,046 B archive
+      returns 1/256 for 3A, 1/256 for −3A and 0/256 for 2A. The three programs share rows but not
+      trajectories: 3A executes ADD three times, 2A begins with XOR, so the same wrong row is
+      reached at a different slot and its error is carried by a different sequence of
+      instructions. Which inputs survive is a property of the program as well as of the archive,
+      and a measurement that loaded one program would have reported this archive as broken
+      without ever showing that it breaks in three ways.
+    </p>
+    <p>
+      Four limits. The counter is 2 bits, so a program is four slots and longer ones need more
+      state; the opcode is 2 bits, so the ALU is four operations with no memory access; the clock,
+      the latch rule and the halt check are still code; and "the program is data" here means eight
+      wires of the initial state, not an instruction fetch from a stored image.
+      <code>python bat.py compress tmp/gate_alu.pt --mode ternary --threshold 0</code>
+      reproduces the highlighted row. Data: <code>docs/data/gate_alu.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -5775,7 +5842,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 92.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 93.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -5863,11 +5930,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 93).
+      rule and the same coder (Table 94).
     </p>
     <table>
       <caption>
-        <strong>Table 93.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 94.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -5914,12 +5981,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 94 edits
+      an edit is representable only if it crosses a rounding boundary. Table 95 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 94.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 95.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

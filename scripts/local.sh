@@ -21,6 +21,7 @@
 #   ./scripts/local.sh gates              a gate netlist in one tensor, §5.79 (~10 s)
 #   ./scripts/local.sh machine            a machine with a clock, §5.80 (~10 s)
 #   ./scripts/local.sh program            code and datapath, §5.81 (~10 s)
+#   ./scripts/local.sh alu                the program as data, §5.82 (~20 s)
 #   ./scripts/local.sh all                test, then conv at seeds 0 1 2, then entropy
 #   ./scripts/local.sh drives             which disks are mounted and writable (start here
 #                                         if --home is refused)
@@ -713,6 +714,11 @@ job_program() {
   run program "$REPO" "$PYTHON" scripts/gate_program.py
 }
 
+job_alu() {
+  need_venv
+  run alu "$REPO" "$PYTHON" scripts/gate_alu.py
+}
+
 job_toolrx() {
   need_venv
   run toolrx "$REPO" "$PYTHON" scripts/toolrx_weights.py
@@ -825,6 +831,7 @@ case "$JOB" in
   gates) preflight; job_gates ;;
   machine) preflight; job_machine ;;
   program) preflight; job_program ;;
+  alu) preflight; job_alu ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;
   shell)

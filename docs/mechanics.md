@@ -159,6 +159,14 @@ datapath, 14 latch) count the set bits of an 8-bit input in 1–17 clocks, exact
 ternary archive of 688 B (§5.81). A lossy archive that moves the zero test does not miscount,
 it never halts, which is the failure a final-answer metric cannot see.
 `python bat.py compress tmp/gate_program.pt --mode ternary --threshold 0`.
+
+Load the sequence instead of compiling it and the tensor holds an interpreter.
+`scripts/gate_alu.py` keeps eight program wires in the initial state, fetches two of them by the
+program counter and muxes an ALU on those bits (`NOP`, `ADD`, `SUB`, `XOR`, four slots), so one
+263-row archive computes 3A, −3A and 2A for every 8-bit input depending only on the load. The
+ternary archive keeps all three programs (1,572 B) because the program is data and only the 225
+fetch and execute rows are at risk; at 99.08% zeros a 99% sparse budget prunes nothing, so that
+row is exact too. `python bat.py compress tmp/gate_alu.pt --mode ternary --threshold 0`.
 `recovery.py` trains after decompression through a plain `loss_fn(state)` callback:
 
 ```python

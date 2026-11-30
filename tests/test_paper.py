@@ -2569,3 +2569,50 @@ def test_the_instruction_decode_survives_the_ternary_archive():
     section = section.split("<h2>")[0]
     for text in ("Table 91", "688", "878", "69 rows", "23,736", "never halts"):
         assert text in section, text
+
+
+def test_the_program_is_data_and_one_tensor_runs_three_of_them():
+    """One interpreter, three loaded programs, and a failure that depends on the load."""
+    payload = json.loads((PAPER.parent / "data" / "gate_alu.json").read_text(encoding="utf-8"))
+    machine = payload["machine"]
+    assert machine["registers"] == {"P": 8, "A": 8, "PC": 2, "program": 8}
+    assert machine["state_bits"] == 26
+    assert machine["gates"] == 263
+    assert (machine["fetch_gates"] + machine["execute_gates"] + machine["sequencing_gates"]
+            + machine["latch_gates"]) == machine["gates"]
+    assert machine["clocks"] == 4
+    names = [row["name"] for row in payload["programs"]]
+    assert names == ["3A", "-3A", "2A"]
+    opcodes = [row["opcodes"] for row in payload["programs"]]
+    assert opcodes == [[1, 1, 1, 0], [2, 2, 2, 0], [3, 1, 0, 0]]
+    reference = payload["reference"]
+    assert reference["basis"].startswith("every 8-bit")
+    assert set(reference["counts"].values()) == {256}
+
+    def find(mode, **options):
+        for row in payload["encoders"]:
+            if row["mode"] != mode:
+                continue
+            if all(row["options"].get(key) == value for key, value in options.items()):
+                return row
+        raise AssertionError(f"no {mode} row for {options}")
+
+    lossless = find("lossless")
+    assert lossless["bytes"] == 2494 and lossless["weights_exact"] is True
+    # The program is data, so the codec cannot touch it: all three loads survive ternary.
+    ternary = find("ternary", threshold=0.0)
+    assert ternary["weights_exact"] is False and ternary["bytes"] == 1572
+    assert ternary["counts"] == {"3A": 256, "-3A": 256, "2A": 256}
+    # At 99.08% zeros a 99% budget prunes nothing, so the sparse row is exact, not lossy.
+    sparse = find("sparse", sparsity=0.99)
+    assert sparse["weights_exact"] is True and sparse["counts"] == ternary["counts"]
+    assert sparse["bytes"] < lossless["bytes"]
+    # One damaged tensor, three different results: the failure belongs to the program too.
+    two = find("codebook", layer_codebook_sizes={"gates": 2})
+    assert two["counts"] == {"3A": 1, "-3A": 1, "2A": 0}
+    assert len({two["counts"][name] for name in names}) > 1
+
+    section = PAPER.read_text(encoding="utf-8").split("5.82 The program as data")[1]
+    section = section.split("<h2>")[0]
+    for text in ("Table 92", "1,572", "2,494", "263 rows", "705 connections", "3A", "−3A"):
+        assert text in section, text

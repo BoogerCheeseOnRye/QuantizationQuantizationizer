@@ -639,3 +639,16 @@ and keeps only the open items.
   The new failure is control flow: codebook K = 2 (575 B) gets 1 count and puts 0 of 256 inputs
   into `HLT` — the zero test moved, so the machine never stops — while sparse at 99% (512 B) never
   reaches the first branch. Data: `docs/data/gate_program.json`.
+
+- **The program as data** — §5.82, Table 92. §5.81 compiled the sequence into the rows; here eight
+  program wires are part of the initial state, the fetch reads two of them by the program counter,
+  and an ALU selected by those bits executes (`NOP`, `ADD`, `SUB`, `XOR`; four slots). The tensor
+  is 263 rows — 20 fetch, 205 execute, 12 sequencing, 26 latch — 705 connections in 76,796
+  entries, and one
+  archive of it computes **3A, −3A and 2A for all 256 inputs** depending only on the eight loaded
+  bits. Lossless is 2,494 B, codebook K = 3 is 1,513 B, and the **ternary archive at 1,572 B keeps
+  all three programs exact** — it can only damage the 225 fetch and execute rows, never the
+  program. Sparse at 99% prunes nothing (the budget of 768 entries exceeds the 705 connections),
+  so its 1,365 B is an exact archive, not a lossy one. New measurement: one damaged tensor fails
+  per program — K = 2 (1,046 B) gives 3A 1/256, −3A 1/256, 2A 0/256, because the three programs
+  reach the same wrong row at different slots. Data: `docs/data/gate_alu.json`.
