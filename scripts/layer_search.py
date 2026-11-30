@@ -6,25 +6,25 @@ least accuracy *from where the walk already was*. §5.52 wrote that mixture as a
 archive. But a greedy walk cannot see that a step it took early was a mistake, and the
 walk's rule says nothing about the container: it ranked steps by payload bytes.
 
-Now that the field exists, every assignment can be built. This enumerates all 16 assignments
-of K = 4 or K = 16 to the four weight tensors, measures each archive in zip and deflate,
-decodes it and scores it — so the question is no longer "what does a greedy walk find" but
-"what is the best assignment at this archive size", and the greedy answer can be checked
-against it.
+Now that the field exists, every assignment can be built. This enumerates every assignment
+of the requested codebook sizes to the four weight tensors, measures each archive in zip and
+deflate, decodes it and scores it — so the question is no longer "what does a greedy walk
+find" but "what is the best assignment at this archive size". §5.53 ran it over K = 4 and
+K = 16; §5.54 added the middle level, where a tensor that wants more than a 4-entry
+codebook but not a 16-entry one can ask for K = 8.
 
-Two levels rather than five, because the question is which tensors can afford the small
-codebook at all; §5.51's table already prices the intermediate K = 8 per tensor. A layer is
-named in the header only when it differs from the archive's default, which is how the option
-is meant to be used.
+A layer is named in the header only when it differs from the archive default of K = 16,
+which is how the option is meant to be used.
 
-Writes docs/data/layer_search{,_s1,_s2}.json and, from --means,
-docs/data/layer_search_means.json (each with a .js twin).
+Writes docs/data/<output>{,_s1,_s2}.json and, from --means,
+docs/data/<output>_means.json (each with a .js twin).
 
 Usage:
-    python scripts/layer_search.py                 # train 3 epochs, 16 assignments
+    python scripts/layer_search.py                       # K = 4 or 16, 16 assignments
+    python scripts/layer_search.py --levels 4 8 16       # 81 assignments
     python scripts/layer_search.py --seed 1 --tag _s1
-    python scripts/layer_search.py --reuse         # reuse weights trained by layer_choice.py
-    python scripts/layer_search.py --means         # the three-seed means
+    python scripts/layer_search.py --reuse               # reuse weights trained by layer_choice.py
+    python scripts/layer_search.py --means               # the three-seed means and the frontier
 """
 from __future__ import annotations
 
@@ -47,12 +47,22 @@ from real_task import dataset  # noqa: E402
 from weight_sharing import ModelCompressor  # noqa: E402
 
 DATA = ROOT / "docs" / "data"
-LEVELS = (4, 16)
 GREEDY = (4, 4, 4, 16)
 
 
 def label(combo) -> str:
     return "/".join(str(level) for level in combo)
+
+
+def frontier(rows) -> list:
+    """Assignments that are not beaten on both axes: sorted by bytes, rising accuracy."""
+    ordered = sorted(rows, key=lambda row: (row["deflate_bytes"], -row["delta_points"]))
+    best, kept = None, []
+    for row in ordered:
+        if best is None or row["delta_points"] > best + 0.005:
+            kept.append(row["assignment"])
+            best = row["delta_points"]
+    return kept
 
 
 def measure(state, x_test, y_test, baseline, fp32_bytes, combo):
@@ -77,26 +87,36 @@ def measure(state, x_test, y_test, baseline, fp32_bytes, combo):
     }
 
 
+def cache_for(seed: int) -> Path:
+    """The trained weights do not depend on which grid is being swept."""
+    return CACHE.with_name("layer_choice_state.pt" if seed == 0
+                           else f"layer_choice_state_s{seed}.pt")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--epochs", type=int, default=3)
+    parser.add_argument("--levels", type=int, nargs="+", default=[4, 16],
+                        help="codebook sizes each tensor may take (default: 4 16)")
+    parser.add_argument("--output", default="layer_search", help="data file prefix")
     parser.add_argument("--reuse", action="store_true",
                         help="load the trained weights from tmp/ instead of training")
     parser.add_argument("--tag", default="", help="suffix for the data files, e.g. _s1")
     parser.add_argument("--means", action="store_true",
-                        help="write the three-seed means from the existing per-seed files")
+                        help="write the three-seed means and the frontier from the per-seed files")
     args = parser.parse_args()
 
     if args.means:
-        return means()
+        return means(args.output)
 
+    levels = tuple(int(level) for level in args.levels)
     data = dataset()
     for split in ("x_train", "x_test"):
         data[split] = data[split].reshape(-1, 1, 28, 28)
     x_test, y_test = data["x_test"], data["y_test"]
 
-    cache = CACHE.with_name(f"layer_choice_state{args.tag}.pt")
+    cache = cache_for(args.seed)
     if args.reuse and cache.exists():
         state = torch.load(cache, map_location="cpu", weights_only=True)
         print(f"loaded trained weights from {cache}")
@@ -114,63 +134,72 @@ def main() -> int:
     print(f"seed {args.seed}: {weights:,} weights, FP32 test accuracy {baseline * 100:.2f}%")
 
     rows = [measure(state, x_test, y_test, baseline, fp32_bytes, combo)
-            for combo in itertools.product(LEVELS, repeat=len(WEIGHTS))]
+            for combo in itertools.product(levels, repeat=len(WEIGHTS))]
     uniform = next(row for row in rows if row["assignment"] == label((16,) * len(WEIGHTS)))
     varied = [row for row in rows if row["assignment"] != uniform["assignment"]]
     uniform_k8 = measure(state, x_test, y_test, baseline, fp32_bytes, (8,) * len(WEIGHTS))
 
+    kept = frontier(rows)
     for row in sorted(varied, key=lambda item: item["deflate_bytes"]):
-        print(f"  {row['assignment']:<12} {row['zip_bytes']:>7,} B zip  "
-              f"{row['deflate_bytes']:>7,} B deflate  {row['accuracy']:6.2f}%  "
-              f"{row['delta_points']:+6.2f}")
+        if row["assignment"] in kept:
+            print(f"  {row['assignment']:<12} {row['zip_bytes']:>7,} B zip  "
+                  f"{row['deflate_bytes']:>7,} B deflate  {row['accuracy']:6.2f}%  "
+                  f"{row['delta_points']:+6.2f}")
 
-    def best_at(budget: int, field: str = "deflate_bytes"):
-        candidates = [row for row in varied if row[field] <= budget]
+    def best_at(budget: int):
+        candidates = [row for row in varied if row["deflate_bytes"] <= budget]
         return max(candidates, key=lambda row: row["accuracy"])
 
-    greedy = next(row for row in rows if tuple(row["levels"]) == GREEDY)
     winners = {"uniform_k8": best_at(uniform_k8["deflate_bytes"]),
                "uniform_k16": best_at(uniform["deflate_bytes"])}
+    equal = [row for row in varied if row["delta_points"] >= uniform_k8["delta_points"] - 0.01]
+    cheapest = min(equal, key=lambda row: row["deflate_bytes"]) if equal else None
+    greedy = next(row for row in rows if tuple(row["levels"]) == GREEDY)
     dominated = [row["assignment"] for row in varied
                  if row["deflate_bytes"] <= greedy["deflate_bytes"]
                  and row["accuracy"] > greedy["accuracy"]]
     print(f"  best under K = 8 bytes: {winners['uniform_k8']['assignment']} "
           f"{winners['uniform_k8']['deflate_bytes']:,} B {winners['uniform_k8']['delta_points']:+.2f}")
-    print(f"  greedy choice {label(GREEDY)} is beaten by {dominated or 'nothing'}")
+    if cheapest:
+        print(f"  cheapest as good as K = 8 on the mean: {cheapest['assignment']} "
+              f"{cheapest['deflate_bytes']:,} B {cheapest['delta_points']:+.2f}")
 
     payload = {
-        "task": "conv-dominant per-tensor codebook assignment, every assignment at two levels",
+        "task": "conv-dominant per-tensor codebook assignment, every assignment at the given levels",
         "seed": args.seed,
         "epochs": args.epochs,
         "machine": provenance(),
         "baseline_accuracy": round(baseline * 100, 2),
         "parameters": int(weights),
         "fp32_bytes": int(fp32_bytes),
-        "levels": list(LEVELS),
+        "levels": list(levels),
         "note": "every row is a real archive: compressed with that assignment, measured in both "
                 "containers, decoded and scored; a tensor is named in the header only when it "
                 "differs from the archive default of K = 16",
         "rows": rows,
+        "frontier": kept,
         "uniform_k8": uniform_k8,
         "greedy": greedy["assignment"],
         "greedy_dominated_by": dominated,
         "best_under_k8_bytes": winners["uniform_k8"]["assignment"],
         "best_under_k16_bytes": winners["uniform_k16"]["assignment"],
+        "cheapest_as_good_as_k8": cheapest["assignment"] if cheapest else None,
     }
-    name = f"layer_search{args.tag}"
+    name = f"{args.output}{args.tag}"
     (DATA / f"{name}.json").write_text(json.dumps(payload, indent=2) + "\n")
     (DATA / f"{name}.js").write_text("window.BAT_LAYER_SEARCH = " + json.dumps(payload) + ";\n")
     print(f"wrote {DATA / (name + '.json')}")
     return 0
 
 
-def means() -> int:
-    """Average each assignment over the three seeds, keeping its spread."""
-    files = ("layer_search.json", "layer_search_s1.json", "layer_search_s2.json")
+def means(output: str) -> int:
+    """Average each assignment over the three seeds, keep its spread, and cut the frontier."""
+    files = (f"{output}.json", f"{output}_s1.json", f"{output}_s2.json")
     seeds = [json.loads((DATA / name).read_text(encoding="utf-8")) for name in files]
+    levels = seeds[0]["levels"]
 
     rows = []
-    for combo in itertools.product(LEVELS, repeat=len(WEIGHTS)):
+    for combo in itertools.product(levels, repeat=len(WEIGHTS)):
         key = label(combo)
         picked = [next(row for row in payload["rows"] if row["assignment"] == key)
                   for payload in seeds]
@@ -196,7 +225,6 @@ def means() -> int:
                 "delta_span": winner["delta_span"]}
 
     by_key = {row["assignment"]: row for row in rows}
-    uniform16 = by_key[label((16,) * len(WEIGHTS))]
     k8 = [payload["uniform_k8"] for payload in seeds]
     k8_row = {
         "assignment": label((8,) * len(WEIGHTS)),
@@ -208,8 +236,14 @@ def means() -> int:
                             - min(row["delta_points"] for row in k8), 2),
         "delta_by_seed": [row["delta_points"] for row in k8],
     }
+    uniform16 = by_key[label((16,) * len(WEIGHTS))]
+    kept = frontier(rows)
+    equal = [row for row in rows
+             if row["assignment"] != label((16,) * len(WEIGHTS))
+             and row["delta_points"] >= k8_row["delta_points"] - 0.01]
+    cheapest = min(equal, key=lambda row: row["deflate_bytes"]) if equal else None
     greedy = by_key[label(GREEDY)]
-    dominated = [row for row in rows
+    dominated = [row["assignment"] for row in rows
                  if row["deflate_bytes"] <= greedy["deflate_bytes"]
                  and row["delta_points"] >= greedy["delta_points"]
                  and row["assignment"] != greedy["assignment"]]
@@ -218,21 +252,25 @@ def means() -> int:
         "task": "conv-dominant per-tensor codebook assignment, means of three seeds",
         "seeds": [row["seed"] for row in seeds],
         "machine": provenance(),
-        "levels": list(LEVELS),
+        "levels": levels,
         "note": "means over the three seed files; every row is a real archive measured in both "
-                "containers and scored, and the spread is of the three held-out changes",
+                "containers and scored, and the spread is of the three held-out changes; the "
+                "frontier keeps the assignments no other row beats on both bytes and accuracy",
         "rows": rows,
+        "frontier": kept,
+        "frontier_rows": [by_key[key] for key in kept],
         "uniform_k16": uniform16,
         "uniform_k8": k8_row,
         "greedy": greedy,
-        "greedy_dominated_by": [row["assignment"] for row in dominated],
+        "greedy_dominated_by": dominated,
         "best_under_k8_bytes": best_at(k8_row["deflate_bytes"]),
         "best_under_k16_bytes": best_at(uniform16["deflate_bytes"]),
+        "cheapest_as_good_as_k8": cheapest,
     }
-    (DATA / "layer_search_means.json").write_text(json.dumps(payload, indent=2) + "\n")
-    (DATA / "layer_search_means.js").write_text(
+    (DATA / f"{output}_means.json").write_text(json.dumps(payload, indent=2) + "\n")
+    (DATA / f"{output}_means.js").write_text(
         "window.BAT_LAYER_SEARCH_MEANS = " + json.dumps(payload) + ";\n")
-    print(f"wrote {DATA / 'layer_search_means.json'}")
+    print(f"wrote {DATA / (output + '_means.json')}")
     return 0
 
 

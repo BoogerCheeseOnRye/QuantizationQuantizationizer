@@ -109,6 +109,7 @@ jobs
   layerchoice per-tensor codebook choice, three seeds and the means (§5.51)
   mixed      write the per-tensor mixed archive in every container (§5.52)
   search     enumerate every per-tensor assignment at two levels (§5.53)
+  grid       the same enumeration with K = 8 allowed per tensor (§5.54)
   entropy    measure the prefix tax against rANS (paper §5.47)          (~1 min)
   all        test, then conv at seeds 0 1 2, then entropy
   shell      open a shell with the venv active
@@ -392,6 +393,18 @@ job_search() {
   run search-means "$REPO" "$PYTHON" scripts/layer_search.py --means
 }
 
+job_grid() {
+  need_venv
+  local seed tag
+  for seed in $SEEDS; do
+    if [ "$seed" = 0 ]; then tag=""; else tag="_s$seed"; fi
+    run "grid-seed$seed" "$REPO" "$PYTHON" scripts/layer_search.py \
+      --epochs "$EPOCHS" --seed "$seed" --tag "$tag" \
+      --levels 4 8 16 --output layer_frontier || return 1
+  done
+  run grid-means "$REPO" "$PYTHON" scripts/layer_search.py --means --output layer_frontier
+}
+
 job_mixed() {
   need_venv
   local seed tag
@@ -455,6 +468,7 @@ case "$JOB" in
   layerchoice) preflight; job_layerchoice ;;
   mixed) preflight; job_mixed ;;
   search) preflight; job_search ;;
+  grid) preflight; job_grid ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;
   shell)

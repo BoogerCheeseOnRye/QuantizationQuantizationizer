@@ -1415,3 +1415,60 @@ def test_the_per_layer_search_is_exhaustive_and_beats_the_walk():
     assert "Table 55" in section
     for text in ("16/16/4/16", "9,063", "16/4/4/16", "7,818", "1,632", "17.3%", "95 B", "4.82"):
         assert text in section, text
+
+
+def test_the_three_level_grid_retires_the_two_level_frontier():
+    """§5.54: K = 8 per tensor halves the price of near-zero loss and dominates §5.52."""
+    import json
+
+    data = PAPER.parent / "data"
+    means = json.loads((data / "layer_frontier_means.json").read_text(encoding="utf-8"))
+    seeds = [json.loads((data / f"layer_frontier{tag}.json").read_text(encoding="utf-8"))
+             for tag in ("", "_s1", "_s2")]
+    assert means["seeds"] == [payload["seed"] for payload in seeds] == [0, 1, 2]
+    assert means["levels"] == [4, 8, 16]
+    assert len(means["rows"]) == 81, "three levels on four tensors"
+
+    rows = {row["assignment"]: row for row in means["rows"]}
+    kept = means["frontier"]
+    assert {row["assignment"] for row in means["frontier_rows"]} == set(kept)
+    assert len(kept) == 13
+    # no frontier row is beaten on both axes
+    for key in kept:
+        row = rows[key]
+        for other in means["rows"]:
+            assert not (other["deflate_bytes"] <= row["deflate_bytes"]
+                        and other["delta_points"] > row["delta_points"] + 0.005
+                        and other["assignment"] != key), (key, other["assignment"])
+
+    for key in ("8/8/8/16", "16/4/4/8", "16/4/4/16"):
+        row = rows[key]
+        deltas = [next(r for r in payload["rows"] if r["assignment"] == key)["delta_points"]
+                  for payload in seeds]
+        assert row["delta_by_seed"] == deltas
+        assert abs(sum(deltas) / 3 - row["delta_points"]) < 0.02
+
+    # The middle level retires §5.52's assignment: same mean, 513 B fewer bytes.
+    shipped = rows["4/4/4/16"]
+    better = rows["16/4/4/8"]
+    assert better["deflate_bytes"] < shipped["deflate_bytes"]
+    assert better["delta_points"] >= shipped["delta_points"] - 0.01
+    assert "4/4/4/16" not in kept, "the two-level frontier point is dominated once 8 is allowed"
+    assert better["delta_span"] < shipped["delta_span"]
+
+    # And near-zero loss halves its price.
+    kernels8 = rows["8/8/8/16"]
+    uniform16 = rows["16/16/16/16"]
+    assert kernels8["deflate_bytes"] < 0.85 * uniform16["deflate_bytes"]
+    assert abs(kernels8["delta_points"] - uniform16["delta_points"]) < 0.02
+    assert kernels8["delta_span"] < uniform16["delta_span"]
+    assert kernels8["delta_span"] < means["uniform_k8"]["delta_span"], (
+        "narrower than either uniform setting, which is what the section quotes")
+
+    # The budget answer §5.53 gave does not move.
+    assert means["cheapest_as_good_as_k8"]["assignment"] == "16/4/4/16"
+
+    section = PAPER.read_text(encoding="utf-8").split("5.54 The middle level")[1].split("<h2>")[0]
+    assert "Table 56" in section
+    for text in ("8/8/8/16", "10,090", "2,534", "20.1%", "16/4/4/8", "7,210", "513 B", "13 points"):
+        assert text in section, text

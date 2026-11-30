@@ -3795,6 +3795,73 @@
       <code>docs/data/layer_search_means.json</code>.
     </p>
 
+    <h2>5.54 The middle level</h2>
+    <p>
+      §5.53's grid had two levels, so every assignment in it had to be brutal or safe on every
+      tensor at once. The field does not require that: a tensor can take any K from the family
+      the archive already supports, and K = 8 was left out of the grid only to keep it at
+      sixteen rows. With 8 in the family the grid is 81 assignments, 98 s of compression and
+      scoring, and the frontier it produces has 13 points. Table 56 is that frontier.
+    </p>
+    <table>
+      <caption><strong>Table 56.</strong> The frontier of the 81 assignments of K = 4, 8 or 16 to
+      the four weight tensors, mean of three seeds: no row here is beaten by another on both
+      bytes and accuracy. Names are conv1/conv2/conv3/fc; Δ is the held-out change against each
+      seed's baseline with its span, and the last row is uniform K = 8 for reference.</caption>
+      <thead>
+        <tr><th>conv1/conv2/conv3/fc</th><th>zip</th><th>deflate</th><th>Δ points</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>4/4/4/4</td><td>11,891</td><td>6,520</td><td>−1.91 (3.15)</td></tr>
+        <tr><td>8/4/4/4</td><td>11,891</td><td>6,575</td><td>−1.27 (1.33)</td></tr>
+        <tr><td>4/4/4/8</td><td>12,403</td><td>7,106</td><td>−0.75 (0.36)</td></tr>
+        <tr><td>8/4/4/8</td><td>12,403</td><td>7,154</td><td>−0.46 (0.45)</td></tr>
+        <tr><td><strong>16/4/4/8</strong></td><td>12,467</td><td><strong>7,210</strong></td><td>−0.42 (0.47)</td></tr>
+        <tr><td>8/8/4/8</td><td>12,936</td><td>7,748</td><td>−0.33 (0.73)</td></tr>
+        <tr><td>8/4/4/16</td><td>13,043</td><td>7,772</td><td>−0.23 (0.48)</td></tr>
+        <tr><td>16/4/4/16</td><td>13,107</td><td>7,818</td><td>−0.21 (0.43)</td></tr>
+        <tr><td>8/8/4/16</td><td>13,576</td><td>8,370</td><td>−0.11 (0.63)</td></tr>
+        <tr><td>8/16/4/16</td><td>14,216</td><td>9,022</td><td>−0.06 (0.58)</td></tr>
+        <tr><td><strong>8/8/8/16</strong></td><td>15,283</td><td><strong>10,090</strong></td><td>−0.05 (0.17)</td></tr>
+        <tr><td>8/8/16/16</td><td>17,075</td><td>11,942</td><td>−0.04 (0.32)</td></tr>
+        <tr><td>16/8/16/16</td><td>17,075</td><td>11,994</td><td>+0.00 (0.41)</td></tr>
+        <tr><td>uniform K = 8, <code>--codebook-size 8</code></td><td>14,579</td><td>9,450</td><td>−0.21 (0.35)</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The middle level is where the classifier's precision stops setting the price of the whole
+      archive. <strong>8/8/8/16</strong> — every kernel at K = 8, the classifier at 16 — is
+      15,283 B zip and 10,090 B deflate for −0.05 points with a 0.17 span, against uniform
+      K = 16's 17,715 B, 12,624 B and −0.04 with a 0.49 span: 2,534 B of deflate, 20.1%, for the
+      same mean accuracy and a narrower spread than either uniform setting produces. The
+      two-level grid could not express it, because its near-zero rows either kept every kernel
+      at 16 (16/8/16/16, 11,994 B) or paid for the classifier at 4.
+    </p>
+    <p>
+      It also retires §5.52's assignment. 4/4/4/16 was a frontier point at 7,723 B and −0.42;
+      with 8 available, <strong>16/4/4/8</strong> reaches the same −0.42 in 7,210 B — 513 B less,
+      with a narrower span, 0.47 against 0.54. The two-level frontier was not wrong, it was
+      pinned to a coarse family: the classifier wants more than four entries and does not need
+      sixteen, and only the middle level can say so.
+    </p>
+    <p>
+      What does not move is the budget answer. The cheapest archive whose mean matches uniform
+      K = 8's −0.21 is still 16/4/4/16 at 7,818 B, and the next step down, 8/4/4/16 at
+      7,772 B, gives up 0.02 points. The kernels tolerate four entries, the classifier does not,
+      and no extra level changes that. The best mean under the K = 8 archive's size is now
+      8/16/4/16 — 9,022 B at −0.06 with a 0.58 span, 448 B and 0.15 points better than uniform
+      K = 8 — but with a wider span than K = 8's own, the same caveat §5.53 attached to
+      16/16/4/16.
+    </p>
+    <p>
+      What the enumeration buys, in the end, is the shape of the frontier rather than a new
+      operating point: with three levels the price of near-zero loss halves, the price of
+      K = 8's accuracy does not move, and the assignment a reader should copy is one the
+      two-level grid could not name. Data: <code>docs/data/layer_frontier.json</code> and its
+      <code>_s1</code>/<code>_s2</code> twins, means and the frontier in
+      <code>docs/data/layer_frontier_means.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -3842,7 +3909,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 56.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 57.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -3930,11 +3997,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 57).
+      rule and the same coder (Table 58).
     </p>
     <table>
       <caption>
-        <strong>Table 57.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 58.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -3981,12 +4048,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 58 edits
+      an edit is representable only if it crosses a rounding boundary. Table 59 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 58.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 59.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

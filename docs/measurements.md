@@ -668,6 +668,21 @@ once the weights are trained); data in
 [`docs/data/layer_search.json`](docs/data/layer_search.json) and its seeds, means in
 [`docs/data/layer_search_means.json`](docs/data/layer_search_means.json).
 
+### The middle level
+
+The same enumeration with K = 8 allowed per tensor: 81 assignments, 98 s per seed, 13 points
+on the frontier. 8/8/8/16 — kernels at 8, classifier at 16 — is 15,283 B zip and 10,090 B
+deflate for −0.05 (span 0.17), against uniform K = 16's 17,715 B, 12,624 B and −0.04 (0.49):
+2,534 B of deflate, 20.1%, for the same mean and a narrower spread. It also retires §5.52's
+assignment: 16/4/4/8 reaches its −0.42 in 7,210 B, 513 B less. The budget answer does not
+move — 16/4/4/16 is still the cheapest archive matching uniform K = 8's mean at 7,818 B —
+because the classifier wants more than four entries and does not need sixteen.
+
+Reproduce with `python scripts/layer_search.py --levels 4 8 16 --output layer_frontier`
+(`--seed 0/1/2`, then `--means --output layer_frontier`); data in
+[`docs/data/layer_frontier.json`](docs/data/layer_frontier.json) and its seeds, means and
+frontier in [`docs/data/layer_frontier_means.json`](docs/data/layer_frontier_means.json).
+
 Reproduce with `python scripts/layout_cost.py`; data in
 [`docs/data/layout_cost.json`](docs/data/layout_cost.json).
 

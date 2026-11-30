@@ -380,6 +380,13 @@ and keeps only the open items.
   1,632 B or 17.3% less. The greedy endpoint is a frontier point 95 B smaller at −0.42, but the
   walk ranked steps by payload and had no stopping rule. 4/16/4/4 is the worst row (−2.51, span 4.82), worse than all-K = 4 at more bytes, though
   conv2 alone costs 0.17: per-tensor losses are not addends. `docs/data/layer_search*`.
+- **The middle level** — §5.54, Table 56. The same enumeration with K = 8 allowed per tensor:
+  81 assignments, 13 on the frontier. 8/8/8/16 (kernels at 8, classifier at 16) is 15,283 B zip
+  / 10,090 B deflate at −0.05 with a 0.17 span, against uniform K = 16's 17,715 B / 12,624 B at
+  −0.04 with 0.49: 2,534 B of deflate, 20.1%, for the same mean and a narrower spread. It also
+  retires §5.52's assignment — 16/4/4/8 does its −0.42 in 7,210 B, 513 B less — while the
+  budget answer stays 16/4/4/16 at 7,818 B, because only the classifier needs more than four
+  entries. `docs/data/layer_frontier*`.
 
 
 
