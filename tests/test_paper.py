@@ -2889,3 +2889,35 @@ def test_a_loop_stops_when_its_state_stops_changing():
     section = section.split("<h2>")[0]
     for text in ("Table 98", "3,346", "564.00×", "658 rows", "1,820", "99.614%"):
         assert text in section, text
+
+
+def test_connections_price_a_machine_only_to_a_factor():
+    """§5.89: the line through nine circuits looks like a law until each is held out."""
+    payload = json.loads((PAPER.parent / "data" / "price_machines.json").read_text(
+        encoding="utf-8"))
+    rows = {row["name"]: row for row in payload["circuits"]}
+    assert len(rows) == 9
+    fit = payload["fit"]
+    assert abs(fit["slope"] - 2.1493) < 1e-4 and abs(fit["intercept"] + 25.0) < 0.1
+    assert fit["r2"] > 0.99
+    # Every circuit's own count is reproduced from its builder, so the table is not stale.
+    assert rows["8-bit adder"]["connections"] == 166
+    assert rows["countdown loop"]["connections"] == 1820
+    assert rows["clock unrolled five times"]["ternary"] == 15131
+    assert rows["countdown loop"]["ternary"] == 3346
+    # The spread is the finding: a constant B/conn is falsified by the small machines.
+    assert min(row["bytes_per_connection"] for row in rows.values()) > 1.8
+    assert max(row["bytes_per_connection"] for row in rows.values()) > 3.5
+    assert payload["large_worst_percent"] > 25
+    assert payload["small_worst_percent"] > 100
+    for row in rows.values():
+        assert abs(row["error"] - (row["ternary"] - row["predicted"])) < 0.2
+        assert row["predicted"] > 0
+    # Rows are the rival explanation and they cannot order these two.
+    assert rows["clock unrolled five times"]["rows"] > 3 * rows["countdown loop"]["rows"]
+    assert rows["clock unrolled five times"]["ternary"] < 5 * rows["countdown loop"]["ternary"]
+
+    section = PAPER.read_text(encoding="utf-8").split("5.89 What a machine costs")[1]
+    section = section.split("<h2>")[0]
+    for text in ("Table 99", "0.9939", "2.15", "+125%", "3.76", "1.84", "2,423"):
+        assert text in section, text

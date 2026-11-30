@@ -715,3 +715,12 @@ and keeps only the open items.
   2,959 B exact. K = 2 (2,008 B, the smallest here) halts for **0 of 32** and spends the full
   192-clock cap on every input: a terminating program becomes a divergent one. Data:
   `docs/data/gate_loop.json`.
+- **§5.89** — What a machine costs. §5.86's claim that the coder pays for connections is tested by
+  rebuilding all nine circuits and holding each out of a least-squares line in connection count: the
+  line is −25 + 2.15 × connections with R² 0.9939, but 84% of that variance is the unrolled clock, and
+  the held-out errors run from +6% to +125%. B/conn falls 3.76 → 1.84 as machines grow and rises to
+  2.19 for the 2,415-row clock, so the price is a property of **layout width**, which no integer
+  counted from the circuit carries. Rows and entry counts are refuted as rivals. Least squares is the
+  wrong estimator here, because one 15,131 B machine carries 84% of the variance: the eyeballed
+  budget 350 + 2.0 × connections lands within **17.2%** on all nine, where the fitted line misses the
+  adder by 125%. Data: `docs/data/price_machines.json`.

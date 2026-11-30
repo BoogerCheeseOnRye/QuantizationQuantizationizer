@@ -1,0 +1,204 @@
+{
+  "task": "price a gate netlist from its connection count, across the nine circuits in \u00a75.79\u2013\u00a75.88",
+  "fit": {
+    "slope": 2.1493,
+    "intercept": -25.0,
+    "r2": 0.9939
+  },
+  "large_threshold": 1400,
+  "large_worst_percent": 28.89,
+  "small_worst_percent": 124.85,
+  "large_bytes_per_connection": [
+    1.853,
+    2.188,
+    1.896,
+    1.838
+  ],
+  "small_bytes_per_connection": [
+    3.735,
+    2.249,
+    3.377,
+    3.76,
+    2.23
+  ],
+  "settings": [
+    {
+      "mode": "lossless",
+      "options": {}
+    },
+    {
+      "mode": "ternary",
+      "options": {
+        "threshold": 0.0
+      }
+    },
+    {
+      "mode": "codebook",
+      "options": {
+        "layer_codebook_sizes": {
+          "gates": 3
+        }
+      }
+    }
+  ],
+  "circuits": [
+    {
+      "name": "8-bit adder",
+      "section": "\u00a75.79",
+      "rows": 53,
+      "entries": 3816,
+      "connections": 166,
+      "zero_percent": 95.65,
+      "fp32": 15264,
+      "lossless": 822,
+      "ternary": 620,
+      "codebook3": 615,
+      "bytes_per_connection": 3.735,
+      "predicted": 275.7,
+      "error": 344.3,
+      "error_percent": 124.85
+    },
+    {
+      "name": "4-bit multiplier",
+      "section": "\u00a75.79",
+      "rows": 191,
+      "entries": 38582,
+      "connections": 562,
+      "zero_percent": 98.543,
+      "fp32": 154328,
+      "lossless": 1934,
+      "ternary": 1264,
+      "codebook3": 1232,
+      "bytes_per_connection": 2.249,
+      "predicted": 1170.0,
+      "error": 94.0,
+      "error_percent": 8.03
+    },
+    {
+      "name": "shift-and-add machine",
+      "section": "\u00a75.80",
+      "rows": 81,
+      "entries": 8424,
+      "connections": 228,
+      "zero_percent": 97.293,
+      "fp32": 33696,
+      "lossless": 1027,
+      "ternary": 770,
+      "codebook3": 760,
+      "bytes_per_connection": 3.377,
+      "predicted": 407.7,
+      "error": 362.3,
+      "error_percent": 88.85
+    },
+    {
+      "name": "bit counter",
+      "section": "\u00a75.81",
+      "rows": 69,
+      "entries": 5934,
+      "connections": 183,
+      "zero_percent": 96.916,
+      "fp32": 23736,
+      "lossless": 878,
+      "ternary": 688,
+      "codebook3": 675,
+      "bytes_per_connection": 3.76,
+      "predicted": 306.7,
+      "error": 381.3,
+      "error_percent": 124.3
+    },
+    {
+      "name": "program-as-data interpreter",
+      "section": "\u00a75.82",
+      "rows": 263,
+      "entries": 76796,
+      "connections": 705,
+      "zero_percent": 99.082,
+      "fp32": 307184,
+      "lossless": 2494,
+      "ternary": 1572,
+      "codebook3": 1513,
+      "bytes_per_connection": 2.23,
+      "predicted": 1478.1,
+      "error": 93.9,
+      "error_percent": 6.36
+    },
+    {
+      "name": "machine with memory",
+      "section": "\u00a75.85",
+      "rows": 530,
+      "entries": 307930,
+      "connections": 1478,
+      "zero_percent": 99.52,
+      "fp32": 1231720,
+      "lossless": 4307,
+      "ternary": 2739,
+      "codebook3": 2624,
+      "bytes_per_connection": 1.853,
+      "predicted": 3203.3,
+      "error": -464.3,
+      "error_percent": -14.49
+    },
+    {
+      "name": "clock unrolled five times",
+      "section": "\u00a75.86",
+      "rows": 2415,
+      "entries": 5851545,
+      "connections": 6914,
+      "zero_percent": 99.882,
+      "fp32": 23406180,
+      "lossless": 23502,
+      "ternary": 15131,
+      "codebook3": 14976,
+      "bytes_per_connection": 2.188,
+      "predicted": 11739.8,
+      "error": 3391.2,
+      "error_percent": 28.89
+    },
+    {
+      "name": "self-written instruction",
+      "section": "\u00a75.87",
+      "rows": 630,
+      "entries": 434070,
+      "connections": 1748,
+      "zero_percent": 99.597,
+      "fp32": 1736280,
+      "lossless": 4908,
+      "ternary": 3314,
+      "codebook3": 3202,
+      "bytes_per_connection": 1.896,
+      "predicted": 3784.9,
+      "error": -470.9,
+      "error_percent": -12.44
+    },
+    {
+      "name": "countdown loop",
+      "section": "\u00a75.88",
+      "rows": 658,
+      "entries": 471786,
+      "connections": 1820,
+      "zero_percent": 99.614,
+      "fp32": 1887144,
+      "lossless": 5207,
+      "ternary": 3346,
+      "codebook3": 3217,
+      "bytes_per_connection": 1.838,
+      "predicted": 3955.9,
+      "error": -609.9,
+      "error_percent": -15.42
+    }
+  ],
+  "rival": {
+    "rows": "the two tensors with the most rows are 2,415 rows for 15,131 B and 658 rows for 3,346 B: 3.7\u00d7 the rows and 4.5\u00d7 the bytes, which a line in rows cannot separate from a line in connections; the entries span 241,065 to 5,851,545",
+    "rows_order": [
+      "8-bit adder",
+      "bit counter",
+      "shift-and-add machine",
+      "4-bit multiplier",
+      "program-as-data interpreter",
+      "machine with memory",
+      "self-written instruction",
+      "countdown loop",
+      "clock unrolled five times"
+    ]
+  }
+}

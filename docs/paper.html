@@ -6196,6 +6196,77 @@
       the highlighted row. Data: <code>docs/data/gate_loop.json</code>.
     </p>
 
+    <h2>5.89 What a machine costs: connections price it to a factor, not to a rule</h2>
+    <p>
+      §5.86 asserted that the coder pays for a netlist's connections and not for the zeros around
+      them, and never tested it. Nine circuits from §5.79–§5.88 are rebuilt here from their own
+      builders and encoded with the same three settings, so the claim can be checked against every
+      tensor the arc produced. The connection counts run from 166 to 6,914 and the float32 tensors
+      from 15,264 B to 23,406,180 B — a factor of 1,533 in the thing being compressed, so a line
+      that predicts the archive from one integer would be worth having.
+    </p>
+    <table class="tight">
+      <caption><strong>Table 99.</strong> Nine gate circuits, rebuilt and encoded. <em>held-out</em>
+      is the ternary archive predicted by a least-squares line through the other eight machines, and
+      <em>error</em> is the measured archive against it. <em>B/conn</em> is ternary bytes per
+      connection. The line through all nine is −25 + 2.15 × connections, R² = 0.9939.</caption>
+      <thead>
+        <tr><th>circuit</th><th>rows</th><th>connections</th><th>fp32 B</th><th>ternary</th>
+        <th>B/conn</th><th>held-out</th><th>error</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>8-bit adder (§5.79)</td><td>53</td><td>166</td><td>15,264</td><td>620</td><td>3.735</td><td>276</td><td>+125%</td></tr>
+        <tr><td>4-bit multiplier (§5.79)</td><td>191</td><td>562</td><td>154,328</td><td>1,264</td><td>2.249</td><td>1,170</td><td>+8%</td></tr>
+        <tr><td>shift-and-add (§5.80)</td><td>81</td><td>228</td><td>33,696</td><td>770</td><td>3.377</td><td>408</td><td>+89%</td></tr>
+        <tr><td>bit counter (§5.81)</td><td>69</td><td>183</td><td>23,736</td><td>688</td><td>3.760</td><td>307</td><td>+124%</td></tr>
+        <tr><td>interpreter (§5.82)</td><td>263</td><td>705</td><td>307,184</td><td>1,572</td><td>2.230</td><td>1,478</td><td>+6%</td></tr>
+        <tr><td>machine with memory (§5.85)</td><td>530</td><td>1,478</td><td>1,231,720</td><td>2,739</td><td>1.853</td><td>3,203</td><td>−14%</td></tr>
+        <tr><td>clock unrolled (§5.86)</td><td>2,415</td><td>6,914</td><td>23,406,180</td><td>15,131</td><td>2.188</td><td>11,740</td><td>+29%</td></tr>
+        <tr><td>self-written instruction (§5.87)</td><td>630</td><td>1,748</td><td>1,736,280</td><td>3,314</td><td>1.896</td><td>3,785</td><td>−12%</td></tr>
+        <tr><td>countdown loop (§5.88)</td><td>658</td><td>1,820</td><td>1,887,144</td><td>3,346</td><td>1.838</td><td>3,956</td><td>−15%</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The aggregate fit is good enough to look like a law — R² = 0.9939 — but 84% of that variance
+      is the unrolled clock's own 15,131 B, and the fit is not a prediction. Holding each machine out
+      in turn and fitting the other eight under-prices the multiplier by 8% and the interpreter by
+      6%, over-prices the machine with memory by 14%, the jump by 12% and the loop by 15%,
+      under-prices the clock by 29% — and then misses the adder by 125% and the counter by 124%. The
+      misses are systematic but not monotone in connection count: the four small machines cost more
+      than the line expects, the three mid-sized ones less, and the widest one more again.
+      Connection count prices a machine to a factor of about two, not to a rule.
+    </p>
+    <p>
+      What the residuals are made of is visible in the B/conn column. It falls from 3.76 at 183
+      connections to 1.84 at 1,820 — a fixed cost shared out over fewer connections when there are
+      few of them — and then rises to 2.19 for the clock, whose rows are 2,423 wide against the
+      loop's 717. A gate row costs what its span costs: the same connection in a wide netlist sits
+      further from column zero. So the price is a property of layout, and no integer counted from the
+      circuit alone can carry a layout. The mechanism §5.86 proposed survives — zeros do not enter
+      the archive, which is why 95.65% zero and 99.882% zero tensors sit on the same scale at all —
+      while the pricing rule it implied does not.
+    </p>
+    <p>
+      Two rival integers are worse. Rows cannot separate the clock from the loop: 2,415 rows for
+      15,131 B against 658 rows for 3,346 B is 3.7× the rows for 4.5× the bytes, and the ordering
+      inverts elsewhere in the table. Entries cannot either: the clock is 5,851,545 entries and the
+      loop 471,786, a factor of 12.4, while the archives differ by 4.5. Connection count is the best
+      single integer available and still not sufficient.
+    </p>
+    <p>
+      What a builder can use is a budget rather than a fit. Least squares is the wrong estimator on
+      nine points where one machine of 15,131 B carries 84% of the variance: the plain rule
+      350 + 2.0 × connections, chosen by eye rather than fitted, lands within 17.2% on all nine,
+      including the adder and the counter the fitted line misses by 125% and 124%, and two bytes per
+      connection with no fixed term already lands within 9.4% on the four machines above 1,400
+      connections. That is a budget and not a law — it was chosen against these nine and has not met
+      a machine it did not see. Limits: three encoders only,
+      ternary is the one priced, and all nine circuits come from this paper's own generator — the
+      table says what this codec does to these netlists, not to netlists in general.
+      <code>python scripts/price_machines.py</code> reproduces it. Data:
+      <code>docs/data/price_machines.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -6243,7 +6314,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 99.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 100.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -6331,11 +6402,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 100).
+      rule and the same coder (Table 101).
     </p>
     <table>
       <caption>
-        <strong>Table 100.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 101.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -6382,12 +6453,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 101 edits
+      an edit is representable only if it crosses a rounding boundary. Table 102 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 101.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 102.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

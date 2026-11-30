@@ -216,6 +216,15 @@ bounds the harness. 658 rows, 1,820 connections in 471,786 entries; the ternary 
 (564.00×) and reproduces every clock, while a 2-centroid copy at 2,008 B halts for **0 of 32** — a
 divergent program rather than a wrong answer. `python bat.py compress tmp/gate_loop.pt --mode ternary
 --threshold 0`.
+
+What all nine machines cost together: `scripts/price_machines.py` rebuilds every circuit from
+§5.79–§5.88 and fits ternary bytes against connection count — 166 to 6,914 connections, 15,264 B to
+23,406,180 B of float32 (§5.89). One line gives −25 + 2.15 × connections with R² 0.9939, and holding
+each machine out of the line shows why that is not a law: the held-out errors run from +6% to +125%.
+Bytes per connection falls from 3.76 at 183 connections to 1.84 at 1,820, then rises to 2.19 for the
+clock, whose rows are 2,423 wide — the price tracks **layout width**, not the connection count alone.
+Least squares is the wrong estimator on nine points where one machine carries 84% of the variance:
+the eyeballed budget 350 + 2.0 × connections lands within 17.2% on all nine. `scripts/price_machines.py`.
 `recovery.py` trains after decompression through a plain `loss_fn(state)` callback:
 
 ```python
