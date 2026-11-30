@@ -706,3 +706,12 @@ and keeps only the open items.
   loses to ternary at this density), sparse 2,829 B exact. K = 2 (1,944 B) executes the intended
   instruction for **0 of 32**, because the store sits on the fetch's critical path. Data:
   `docs/data/gate_jump.json`.
+- **§5.88** — The loop the data decides. A sixth opcode `JZ k` (jump when A = 0, one gate) turns the
+  unconditional jump into a branch: `ADD 6; JZ 4; JMP 0` with 31 = −1 in cell 6 counts every input
+  down to zero, so the trip count is the operand — 3v clocks, 96 for v = 0, **1,584 clocks for the 32
+  inputs**. The halt is read off the tensor (a stopped machine's state stops changing), so the cap of
+  192 only bounds the harness. 658 rows, 1,820 connections in 471,786 entries, 99.614% zeros;
+  ternary **3,346 B (564.00×)** reproduces every clock and every halt, lossless 5,207 B, sparse
+  2,959 B exact. K = 2 (2,008 B, the smallest here) halts for **0 of 32** and spends the full
+  192-clock cap on every input: a terminating program becomes a divergent one. Data:
+  `docs/data/gate_loop.json`.

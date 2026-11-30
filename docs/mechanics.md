@@ -207,6 +207,15 @@ execute, 56 latch), 1,748 connections in 434,070 entries
 instruction, the end state and the program word 32/32; a 2-centroid copy executes the intended
 instruction for 0/32, because the store sits on the fetch's critical path. `python bat.py compress
 tmp/gate_jump.pt --mode ternary --threshold 0`.
+
+A conditional branch makes the running time a measurement. `scripts/gate_loop.py` adds `JZ k` (jump
+when A = 0, one gate) and loops `ADD 6; JZ 4; JMP 0` with 31 = −1 in cell 6, so every input counts
+down and stops after *v* decrements: 3*v* clocks, 96 for *v* = 0, 1,584 for the 32 inputs
+(§5.88). A halted machine's state stops changing, so the halt is read off the tensor and the cap only
+bounds the harness. 658 rows, 1,820 connections in 471,786 entries; the ternary archive is 3,346 B
+(564.00×) and reproduces every clock, while a 2-centroid copy at 2,008 B halts for **0 of 32** — a
+divergent program rather than a wrong answer. `python bat.py compress tmp/gate_loop.pt --mode ternary
+--threshold 0`.
 `recovery.py` trains after decompression through a plain `loss_fn(state)` callback:
 
 ```python

@@ -2844,3 +2844,48 @@ def test_one_program_can_run_four_instructions():
     section = section.split("<h2>")[0]
     for text in ("Table 97", "3,314", "523.92×", "630 rows", "1,748", "99.597%"):
         assert text in section, text
+
+
+def test_a_loop_stops_when_its_state_stops_changing():
+    """§5.88: the trip count is the operand, and two centroids never reach the exit."""
+    payload = json.loads((PAPER.parent / "data" / "gate_loop.json").read_text(
+        encoding="utf-8"))
+    machine = payload["machine"]
+    assert machine["instruction_set"]["101"] == "JZ k"
+    assert (machine["fetch_gates"], machine["execute_gates"], machine["latch_gates"]) \
+        == (257, 344, 56)
+    assert machine["gates"] == machine["constant_rows"] + 257 + 344 + 56
+    assert machine["connections"] == 1820
+    assert machine["halt_rule"] == "the state stops changing"
+    cells = payload["program"]["cells"]
+    assert [cells[index] >> 3 for index in (0, 1, 2, 4)] == [0, 5, 3, 4]  # ADD, JZ, JMP, HLT
+    assert cells[6] == 31  # −1 mod 32, so the countdown adds
+    reference = payload["reference"]
+    assert (reference["halts"], reference["clocks"]) == (32, 32)
+    assert (reference["clock_min"], reference["clock_max"]) == (3, 96)
+    assert reference["total"] == 1584
+    clocks = reference["clocks_per_input"]
+    assert clocks[0] == 96, "v = 0 wraps to 31 and takes a full lap"
+    assert all(clocks[value] == 3 * value for value in range(1, 32))
+
+    def find(mode, **options):
+        for row in payload["encoders"]:
+            if row["mode"] != mode:
+                continue
+            if all(row["options"].get(key) == value for key, value in options.items()):
+                return row
+        raise AssertionError(f"no {mode} row for {options}")
+
+    ternary = find("ternary", threshold=0.0)
+    assert ternary["bytes"] == 3346 and ternary["weights_exact"] is False
+    assert (ternary["halts"], ternary["clocks"], ternary["total"]) == (32, 32, 1584)
+    assert find("sparse", sparsity=0.99)["weights_exact"] is True
+    # The smallest archive is the one that never stops: every input spends the cap.
+    two = find("codebook", layer_codebook_sizes={"gates": 2})
+    assert two["bytes"] == 2008 and two["halts"] == 0 and two["clocks"] == 0
+    assert two["total"] == machine["cap"] * 32
+
+    section = PAPER.read_text(encoding="utf-8").split("5.88 The loop the data decides")[1]
+    section = section.split("<h2>")[0]
+    for text in ("Table 98", "3,346", "564.00×", "658 rows", "1,820", "99.614%"):
+        assert text in section, text

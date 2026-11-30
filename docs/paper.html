@@ -6127,6 +6127,75 @@
       reproduces the highlighted row. Data: <code>docs/data/gate_jump.json</code>.
     </p>
 
+    <h2>5.88 The loop the data decides: one branch, and a stop the state reports</h2>
+    <p>
+      §5.87's jump was unconditional and the counter still wrapped at eight, so the operand could
+      choose which instruction ran and never whether one ran. A sixth opcode fixes that: <code>JZ
+      k</code> jumps only when A is zero, and a program can then loop until its data says stop. The
+      test is one gate, <span class="math">sum(−A<sub>i</sub>) ≥ 0</span>, true exactly when every
+      bit of A is clear. The machine is 658 rows — one constant wire, 257 for the fetch and decode,
+      344 for the datapath, the store, the two branches and the counter, 56 latch lines — with 56
+      state bits, 1,820 connections in 471,786 entries, 1,887,144 B of float32 and 99.614%
+      structural zero.
+    </p>
+    <p>
+      The program is four instructions: <code>ADD 6</code> with 31 in cell 6, which is −1 mod 32;
+      <code>JZ 4</code>, <code>JMP 0</code>, and <code>HLT</code> in cell 4. Every input counts down
+      from <i>v</i> and stops at zero, so the loop runs 3<i>v</i> clocks for <i>v</i> ≥ 1 and 96 for
+      <i>v</i> = 0, which wraps to 31 and takes a full lap: measured at 3 to 96 clocks and 1,584
+      clocks for the 32 inputs together. The stop is not in the code either. A halted machine's state
+      stops changing — <code>HLT</code> holds A, the cells and the counter at once, and nothing else
+      holds all three — so the interpreter compares consecutive states and reads the halt off the
+      tensor; the cap of 192 clocks only decides when the harness gives up, not when the program
+      stops.
+    </p>
+    <table>
+      <caption><strong>Table 98.</strong> A countdown loop with a conditional exit, decoded and
+      clocked until its state stops changing. <em>halts</em> counts the 32 inputs whose state stopped
+      within 192 clocks, <em>clocks</em> the ones that stopped on the reference clock, and
+      <em>spent</em> the clocks the 32 inputs used together, counting the cap against any input that
+      never stopped. <em>ratio</em> is against the 1,887,144 B float32 tensor.</caption>
+      <thead>
+        <tr><th>encoder</th><th>settings</th><th>bytes</th><th>ratio</th><th>weights</th>
+        <th>halts</th><th>clocks</th><th>spent</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>lossless</td><td>planes, per-plane streams</td><td>5,207</td><td>362.42×</td><td>exact</td><td>32/32</td><td>32/32</td><td>1,584</td></tr>
+        <tr><td>codebook</td><td>K = 3</td><td>3,217</td><td>586.62×</td><td>exact</td><td>32/32</td><td>32/32</td><td>1,584</td></tr>
+        <tr class="highlight"><td>ternary</td><td>τ = 0</td><td>3,346</td><td>564.00×</td><td>moved</td><td>32/32</td><td>32/32</td><td>1,584</td></tr>
+        <tr><td>sparse</td><td>99%</td><td>2,959</td><td>637.76×</td><td>exact</td><td>32/32</td><td>32/32</td><td>1,584</td></tr>
+        <tr><td>codebook</td><td>K = 2</td><td>2,008</td><td>939.81×</td><td>moved</td><td>0/32</td><td>0/32</td><td>6,144</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The ternary archive is 3,346 B (564.00×), its weights are rescaled, and all 32 inputs halt on
+      the same clock as the reference for a total of 1,584 — the branch, the countdown and the exit
+      are all exact. Lossless is 5,207 B, again larger than ternary at this density; K = 3 is 3,217 B
+      and exact; and the 99% sparse budget of 4,717 entries exceeds the 1,820 connections, so
+      2,959 B is exact rather than lossy.
+    </p>
+    <p>
+      The K = 2 row is a failure of a kind the series has not had. At 2,008 B — the smallest archive
+      here — <b>none</b> of the 32 inputs halts: after 192 clocks every state is still changing, so
+      the 32 inputs spend 6,144 clocks and produce no answer, no instruction and no exit. Earlier
+      rows were wrong; this one never finishes. The exit condition is itself a damaged row, and a
+      condition that never becomes true is not a wrong answer that a caller could notice and reject —
+      it is a program that runs until something outside it stops the process. The cap is the only
+      reason this measurement ends at all.
+    </p>
+    <p>
+      That also says where §5.86's unrolling stops. A straight-line netlist can hold a fixed number
+      of clocks; it cannot hold "3<i>v</i> of them, where <i>v</i> is the operand", because the
+      longest run is 96 clocks and the shortest is 3 — unrolling would mean 96 copies of 658 rows to
+      run a three-clock case. A data-dependent trip count is exactly what an interpreter buys, so
+      this machine keeps its clock in code and pays for it, and §5.86 priced that choice. Limits
+      remain: the loop count is bounded by the five-bit accumulator at 32 iterations, the only
+      condition is <code>A = 0</code>, so there is no comparison and no subtraction opcode — the
+      countdown adds 31 — and the cap, the clock and the image are code.
+      <code>python bat.py compress tmp/gate_loop.pt --mode ternary --threshold 0</code> reproduces
+      the highlighted row. Data: <code>docs/data/gate_loop.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -6174,7 +6243,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 98.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 99.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -6262,11 +6331,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 99).
+      rule and the same coder (Table 100).
     </p>
     <table>
       <caption>
-        <strong>Table 99.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 100.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -6313,12 +6382,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 100 edits
+      an edit is representable only if it crosses a rounding boundary. Table 101 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 100.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 101.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

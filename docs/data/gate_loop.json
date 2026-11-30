@@ -1,0 +1,187 @@
+{
+  "task": "a program that loops until its data says stop, clocked until its state stops changing, so the running time is measured rather than written down",
+  "machine": {
+    "name": "six-bit cells, six opcodes, one conditional branch",
+    "instruction_set": {
+      "000": "ADD k",
+      "001": "XOR k",
+      "010": "ST k",
+      "011": "JMP k",
+      "100": "HLT",
+      "101": "JZ k"
+    },
+    "registers": {
+      "A": 5,
+      "PC": 3,
+      "memory": 48
+    },
+    "cells": 8,
+    "cell_bits": 6,
+    "state_bits": 56,
+    "gates": 658,
+    "constant_rows": 1,
+    "fetch_gates": 257,
+    "execute_gates": 344,
+    "latch_gates": 56,
+    "entries": 471786,
+    "fp32_bytes": 1887144,
+    "connections": 1820,
+    "cap": 192,
+    "halt_rule": "the state stops changing"
+  },
+  "program": {
+    "cells": [
+      6,
+      44,
+      24,
+      0,
+      32,
+      0,
+      31,
+      0
+    ],
+    "disassembly": [
+      "ADD 6",
+      "JZ 4",
+      "JMP 0",
+      "never runs",
+      "HLT",
+      "never runs",
+      "31 (= -1)",
+      "never runs"
+    ],
+    "effect": "A counts down from v and stops at zero: 3v clocks, or 96 for v = 0"
+  },
+  "reference": {
+    "inputs": 32,
+    "basis": "every 5-bit input",
+    "halts": 32,
+    "clocks": 32,
+    "total": 1584,
+    "clock_min": 3,
+    "clock_max": 96,
+    "clocks_per_input": [
+      96,
+      3,
+      6,
+      9,
+      12,
+      15,
+      18,
+      21,
+      24,
+      27,
+      30,
+      33,
+      36,
+      39,
+      42,
+      45,
+      48,
+      51,
+      54,
+      57,
+      60,
+      63,
+      66,
+      69,
+      72,
+      75,
+      78,
+      81,
+      84,
+      87,
+      90,
+      93
+    ]
+  },
+  "encoders": [
+    {
+      "mode": "lossless",
+      "options": {},
+      "bytes": 5207,
+      "ratio": 362.42,
+      "weights_exact": true,
+      "halts": 32,
+      "clocks": 32,
+      "total": 1584,
+      "inputs": 32
+    },
+    {
+      "mode": "codebook",
+      "options": {
+        "layer_codebook_sizes": {
+          "gates": 3
+        }
+      },
+      "bytes": 3217,
+      "ratio": 586.62,
+      "weights_exact": true,
+      "halts": 32,
+      "clocks": 32,
+      "total": 1584,
+      "inputs": 32
+    },
+    {
+      "mode": "ternary",
+      "options": {
+        "threshold": 0.0
+      },
+      "bytes": 3346,
+      "ratio": 564.0,
+      "weights_exact": false,
+      "halts": 32,
+      "clocks": 32,
+      "total": 1584,
+      "inputs": 32
+    },
+    {
+      "mode": "codebook",
+      "options": {
+        "layer_codebook_sizes": {
+          "gates": 2
+        }
+      },
+      "bytes": 2008,
+      "ratio": 939.81,
+      "weights_exact": false,
+      "halts": 0,
+      "clocks": 0,
+      "total": 6144,
+      "inputs": 32
+    },
+    {
+      "mode": "sparse",
+      "options": {
+        "sparsity": 0.99
+      },
+      "bytes": 2959,
+      "ratio": 637.76,
+      "weights_exact": true,
+      "halts": 32,
+      "clocks": 32,
+      "total": 1584,
+      "inputs": 32
+    }
+  ],
+  "pipeline": {
+    "code": [
+      "the clock loop",
+      "the cap",
+      "the initial state"
+    ],
+    "weights": [
+      "the fetch",
+      "the decode",
+      "the countdown",
+      "the branch",
+      "the halt"
+    ],
+    "data": [
+      "the program",
+      "the constant 31",
+      "the operand",
+      "the trip count"
+    ]
+  }
+}
