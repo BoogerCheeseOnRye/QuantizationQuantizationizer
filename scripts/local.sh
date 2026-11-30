@@ -125,6 +125,7 @@ jobs
   blockdigit the budgeted blocks on a second 784-wide tensor (§5.66)
   blockauto  the per-tensor block policy on four models (§5.67)
   blockbands the auto guard's error band swept on four models (§5.68)
+  blockrows784 the block policy at 784 weights and four row counts (§5.69)
   entropy    measure the prefix tax against rANS (paper §5.47)          (~1 min)
   all        test, then conv at seeds 0 1 2, then entropy
   shell      open a shell with the venv active
@@ -633,6 +634,17 @@ job_blockbands() {
   done
 }
 
+job_blockrows784() {
+  need_venv
+  local seed tag
+  for seed in $SEEDS; do
+    if [ "$seed" = 0 ]; then tag=""; else tag="_s$seed"; fi
+    run "blockrows784$seed" "$REPO" "$PYTHON" scripts/block_rows784.py \
+      --seed "$seed" --tag "$tag" --train || return 1
+  done
+  run blockrows784-means "$REPO" "$PYTHON" scripts/block_rows784.py --means
+}
+
 job_rows() {
   need_venv
   local seed tag
@@ -723,6 +735,7 @@ case "$JOB" in
   blockdigit) preflight; job_blockdigit ;;
   blockauto) preflight; job_blockauto ;;
   blockbands) preflight; job_blockbands ;;
+  blockrows784) preflight; job_blockrows784 ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;
   shell)

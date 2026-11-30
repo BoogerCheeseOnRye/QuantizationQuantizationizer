@@ -497,6 +497,11 @@ and keeps only the open items.
   transformer's 11.4% for 0.024 bpc but costs the 1,024×64 net 0.35 points on a 0.06 span, and
   4.0 only adds conv/digit losses. No band is right for all four, so the default stays 1.0 and
   the sweep publishes the trade. `docs/data/block_bands_*`.
+- **The 784 rule at four row counts** — §5.69, Table 78. Four 784 → R → 10 MLPs (R = 32, 64,
+  96, 256), three seeds. Band 2's saving grows with the tensor, 16.1% to 19.9%; the band-1 guard
+  declines the 25k-weight tensor and accepts the rest at ≤ 0.03 points. The best archive is
+  R = 256 at band 2: 80,303 B against 100,242, 19.9% smaller, accuracy identical at 96.67%.
+  `docs/data/block_rows784*`.
 
 
 

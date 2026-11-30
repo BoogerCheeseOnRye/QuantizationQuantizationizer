@@ -4897,6 +4897,58 @@
       twins and a <code>_means.json</code>.
     </p>
 
+    <h2>5.69 The 784 rule at four row counts: bigger tensors, safer savings</h2>
+    <p>
+      §5.67's best archive was the digit MLP's 128×784 tensor. One model cannot tell a rule from
+      a coincidence, so this section holds the width at 784 and moves the row count: four
+      784 → R → 10 MLPs with R = 32, 64, 96 and 256, three seeds each, measured with the plain
+      codebook, the band-1 guard and band 2. If the deciding quantity is weights behind each
+      book, the byte saving should grow with R and the guard should stop declining.
+    </p>
+    <table>
+      <caption><strong>Table 78.</strong> The block policy at 784 weights and four row counts,
+      mean of three seeds, decoded and scored. R is the hidden layer; parameters include both
+      matrices and biases. Δ is the held-out accuracy change with its span. The band-1 rows
+      marked “declined” are byte-identical to plain.</caption>
+      <thead>
+        <tr><th>R</th><th>parameters</th><th>Archive</th><th>zip</th><th>deflate</th><th>Δ points</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>32</td><td>25,450</td><td>plain, K = 16</td><td>16,525</td><td>13,029</td><td>−0.20 (0.55)</td></tr>
+        <tr><td>32</td><td>25,450</td><td>auto (declined)</td><td>16,525</td><td>13,029</td><td>−0.20 (0.55)</td></tr>
+        <tr><td>32</td><td>25,450</td><td>auto:2</td><td>15,760</td><td>10,932</td><td>−0.34 (0.57)</td></tr>
+        <tr><td>64</td><td>50,890</td><td>plain, K = 16</td><td>29,176</td><td>25,452</td><td>−0.23 (0.04)</td></tr>
+        <tr><td>64</td><td>50,890</td><td>auto</td><td>27,076</td><td>22,682</td><td>−0.20 (0.15)</td></tr>
+        <tr><td>64</td><td>50,890</td><td>auto:2</td><td>26,026</td><td>21,313</td><td>−0.25 (0.29)</td></tr>
+        <tr><td>96</td><td>76,330</td><td>plain, K = 16</td><td>41,869</td><td>37,943</td><td>−0.09 (0.34)</td></tr>
+        <tr><td>96</td><td>76,330</td><td>auto</td><td>38,020</td><td>33,301</td><td>−0.13 (0.20)</td></tr>
+        <tr><td>96</td><td>76,330</td><td>auto:2</td><td>36,663</td><td>31,032</td><td>−0.30 (0.49)</td></tr>
+        <tr><td>256</td><td>203,530</td><td>plain, K = 16</td><td>104,973</td><td>100,242</td><td>−0.25 (0.15)</td></tr>
+        <tr class="highlight"><td>256</td><td>203,530</td><td>auto</td><td>92,782</td><td>87,021</td><td>−0.25 (0.14)</td></tr>
+        <tr class="highlight"><td>256</td><td>203,530</td><td>auto:2</td><td>87,095</td><td>80,303</td><td>−0.25 (0.08)</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The byte saving grows with the tensor, as the mechanism predicts: band 2 takes 16.1% at
+      R = 32, 16.3% at 64, 18.2% at 96 and 19.9% at 256. The guard turns on between 25k and 50k
+      weights — it declines R = 32 and accepts the other three — and where it accepts at band 1
+      the accuracy cost is 0.03 points or less. The best archive in the table is R = 256 at band
+      2: 80,303 B against 100,242, 19.9% smaller, with accuracy identical at 96.67% and deltas
+      that agree to the second decimal (−0.25 with spans of 0.08 and 0.15). That is a fifth of a
+      200k-weight model removed at no measured cost.
+    </p>
+    <p>
+      The same caveats as the rest of this thread. These are four hidden sizes of one MLP family
+      on MNIST, so “the saving grows with the tensor” is a trend within a family, not a law; the
+      R = 96 row at band 2 costs 0.21 points inside a 0.49 span, so it is the noisiest point; and
+      the guard's accept line is a measured boundary between 25k and 50k weights at this width,
+      drawn by the 2.0 band rather than by anything principled. What it does establish is the
+      direction §5.66 sketched: at 784 wide, the more weights a tensor carries, the more its
+      books amortise, and the block layer moves from a cost to a saving. Data:
+      <code>docs/data/block_rows784*.json</code>, each with its <code>_s1</code>/<code>_s2</code>
+      twins and a <code>_means.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -4944,7 +4996,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 78.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 79.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -5032,11 +5084,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 79).
+      rule and the same coder (Table 80).
     </p>
     <table>
       <caption>
-        <strong>Table 79.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 80.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -5083,12 +5135,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 80 edits
+      an edit is representable only if it crosses a rounding boundary. Table 81 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 80.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 81.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

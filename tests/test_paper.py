@@ -2071,3 +2071,31 @@ def test_the_auto_band_is_swept_and_the_default_stays():
     section = section.split("<h2>")[0]
     for text in ("Table 77", "22,427", "35,065", "116,508", "0.35"):
         assert text in section, text
+
+
+def test_the_block_layer_saves_more_as_the_784_tensor_grows():
+    """§5.69: four row counts, monotone byte saving, guard declines only the smallest."""
+    import json
+
+    data = json.loads((PAPER.parent / "data" / "block_rows784_means.json")
+                      .read_text(encoding="utf-8"))
+    by = {(row["hidden"], row["label"]): row for row in data["archives"]}
+    assert sorted({row["hidden"] for row in data["archives"]}) == [32, 64, 96, 256]
+    assert [row["parameters"] for row in data["archives"] if row["label"] == "plain, K = 16"] \
+        == [25450, 50890, 76330, 203530]
+
+    plain = {r: by[(r, "plain, K = 16")]["deflate_bytes"] for r in (32, 64, 96, 256)}
+    band2 = {r: by[(r, "block auto:2")]["deflate_bytes"] for r in (32, 64, 96, 256)}
+    saved = [1 - band2[r] / plain[r] for r in (32, 64, 96, 256)]
+    assert all(saved[i] < saved[i + 1] for i in range(3)), saved
+    assert round(saved[0] * 100, 1) == 16.1 and round(saved[-1] * 100, 1) == 19.9
+
+    assert by[(32, "block auto")]["deflate_bytes"] == plain[32], "declines the smallest"
+    for rows in (64, 96, 256):
+        assert by[(rows, "block auto")]["deflate_bytes"] < plain[rows], rows
+    assert by[(256, "block auto:2")]["deflate_bytes"] == 80303
+    assert by[(256, "block auto:2")]["accuracy"] == by[(256, "plain, K = 16")]["accuracy"]
+
+    section = PAPER.read_text(encoding="utf-8").split("5.69 The 784 rule")[1].split("<h2>")[0]
+    for text in ("Table 78", "80,303", "19.9%", "96.67%"):
+        assert text in section, text
