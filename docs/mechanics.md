@@ -185,6 +185,10 @@ Coverage includes:
   lose by the zlib framing where it does not: §5.49 measures 12,610 B against packed's
   12,584 B for codebook 16 on a 23k-parameter model, so "never larger than packed" was
   too strong a claim
+- flat codes (`--flat`): every symbol the same width, so decode is a reshape and one
+  table lookup; bit-exact against the walk, +0.7% of the archive for codebook 16 and
+  4.61x faster decompress, +17.2% in ternary, and no change in sparse because its
+  positions and raw values never consult a code width (§5.49)
 - the rANS coder: round-trips its symbols exactly, stores the same codes as Huffman in
   fewer bytes where the alphabet is skewed but not where it is even, writes version 3 with
   the coder recorded, patches and survives all three containers, and refuses slicing,

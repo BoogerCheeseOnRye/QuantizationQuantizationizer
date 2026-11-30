@@ -790,6 +790,31 @@ def test_the_entropy_section_quotes_its_probe():
     assert check["format_packed_bytes"] < check["huffman_packed_bytes"]
 
 
+def test_the_flat_code_price_matches_the_probe():
+    """§5.49: a flat code is nearly free in codebook mode and a real cost in ternary."""
+    import json
+
+    payload = json.loads((PAPER.parent / "data" / "decode_speed.json").read_text(encoding="utf-8"))
+
+    def row(model, mode):
+        entry = next(m for m in payload["models"] if m["model"] == model)
+        return next(m for m in entry["modes"] if m["mode"] == mode)
+
+    codebook16 = row("conv-dominant", "codebook 16")
+    assert codebook16["huffman_bits_per_symbol"] < codebook16["flat_bits_per_symbol"], (
+        "the reason the vectorised walk fires on nothing: the widths are not uniform")
+    assert codebook16["flat_archive_extra_percent"] < 1.0
+    assert codebook16["decompress_speedup"] > 4.0
+    assert row("conv-dominant", "ternary 0.2")["flat_archive_extra_percent"] > 10.0
+    assert row("conv-dominant", "sparse 0.95")["flat_archive_extra_percent"] == 0.0, (
+        "sparse never consults a code width, so flat must not move its bytes")
+
+    section = PAPER.read_text(encoding="utf-8").split("5.49 A conv-dominant model")[1].split("<h2>")[0]
+    assert "A fixed-width code, priced" in section
+    assert "--flat" in section
+    assert f"{codebook16['decompress_speedup']:.2f}\u00d7" in section
+
+
 def test_the_container_load_cost_matches_the_probe():
     """§5.49: deflate inflates faster than zip unpickles, and the prose quotes the probe."""
     import json

@@ -322,6 +322,14 @@ and keeps only the open items.
   the load by three quarters. Decode itself is 3.40 ms and dwarfs either. Every container is
   asserted to decode to identical tensors, so the speed numbers cannot come from a changed
   archive. `docs/data/container_decode.json`.
+- **A fixed-width code, priced** — §5.49. The decode walk is serial, so the first idea
+  was to vectorise codebook archives on the assumption their codes share a width. They do
+  not: sixteen symbols average 3.929 bits, so that fast path measures 1.0× and the
+  assumption is recorded as wrong. Choosing the width instead costs 0.7% of the archive and
+  takes decompress from 3.29 ms to 0.71 ms (4.61×) on the conv-dominant net, 2.4% for
+  6.42× at 52,138 weights; ternary pays 17.2% and sparse is untouched. `--flat` ships the
+  option, the default stays Huffman so published bytes do not move. `docs/data/decode_speed.json`.
+
 
 
 

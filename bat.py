@@ -58,7 +58,7 @@ def load_tensors(path: str) -> Dict[str, torch.Tensor]:
 def build_compressor(
     mode, threshold, codebook_size, block_size, prune_ratio, sparsity=0.95,
     scale="mean", container="deflate", code_values=False, side_dtype="fp32",
-    entropy="huffman",
+    entropy="huffman", flat=False,
 ) -> ModelCompressor:
     if isinstance(threshold, str) and threshold != "auto":
         try:
@@ -78,6 +78,7 @@ def build_compressor(
             code_values=code_values,
             side_dtype=side_dtype,
             entropy=entropy,
+            flat=flat,
         )
     except ValueError as exc:
         raise click.BadParameter(str(exc)) from exc
@@ -177,6 +178,14 @@ def reject_batch_suffix(path) -> None:
 @click.argument("model_path", type=click.Path(exists=True, dir_okay=False))
 @click.option("--output", "-o", default="compressed.thebat", show_default=True, help="Archive path.")
 @click.option("--report", "report_path", default=None, help="JSON report path (default: <output>_report.json).")
+@click.option(
+    "--flat",
+    is_flag=True,
+    help=(
+        "Fixed-width codes, every symbol the same bits: +1.8% of the code stream for a "
+        "16-entry codebook, 12.7x faster decode (§5.49)."
+    ),
+)
 @compressor_options
 def compress(
     model_path,
@@ -193,6 +202,7 @@ def compress(
     code_values,
     side_dtype,
     entropy,
+    flat,
 ):
     """Compress a model into a .thebat archive."""
     reject_batch_suffix(output)
@@ -203,11 +213,12 @@ def compress(
 
     compressor = build_compressor(
         mode, threshold, codebook_size, block_size, prune_ratio, sparsity, scale_mode,
-        container, code_values, side_dtype, entropy,
+        container, code_values, side_dtype, entropy, flat,
     )
     click.echo(
         f"   mode={mode} threshold={threshold} codebook={codebook_size} "
         f"block={block_size} prune={prune_ratio} sparse={sparsity} scale={scale_mode}"
+        + (" flat" if flat else "")
     )
     result = compressor.compress(state)
     artifact, report = result["artifact"], result["report"]

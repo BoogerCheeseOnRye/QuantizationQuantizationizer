@@ -495,6 +495,29 @@ that bias is stated rather than applied.
 Reproduce with `python scripts/container_decode.py`; data in
 [`docs/data/container_decode.json`](docs/data/container_decode.json).
 
+### The price of a fixed-width code
+
+Min of five repeats, seed 0; every flat archive is asserted to decode to the same tensors as
+the Huffman one. Ratio is FP32 bytes over artifact bytes.
+
+| Model | Mode | Bits/symbol | Archive | Decompress |
+|---|---|---|---|---|
+| §5.48 conv net | codebook 8 | 2.724 → 3.000 (+10.1%) | 8.67× → 8.07× (+7.5%) | 6.01 → 1.00 ms (6.03×) |
+| §5.48 conv net | codebook 16 | 3.892 → 4.000 (+2.8%) | 6.59× → 6.43× (+2.4%) | 6.80 → 1.06 ms (6.42×) |
+| §5.48 conv net | ternary 0.2 | 1.107 → 2.000 (+80.7%) | 15.17× → 10.66× (+42.4%) | 5.54 → 0.85 ms (6.50×) |
+| §5.48 conv net | sparse 0.95 | 4.613 → 8.000 (+73.4%) | 16.49× → 16.49× (+0.0%) | 1.55 → 1.58 ms (0.98×) |
+| conv-dominant | codebook 8 | 2.884 → 3.000 (+4.0%) | 6.31× → 6.18× (+2.2%) | 2.95 → 0.67 ms (4.37×) |
+| conv-dominant | codebook 16 | 3.929 → 4.000 (+1.8%) | 5.19× → 5.16× (+0.7%) | 3.29 → 0.71 ms (4.61×) |
+| conv-dominant | ternary 0.2 | 1.354 → 2.000 (+47.7%) | 8.83× → 7.53× (+17.2%) | 2.72 → 0.61 ms (4.44×) |
+| conv-dominant | sparse 0.95 | 5.147 → 8.000 (+55.4%) | 8.84× → 8.84× (+0.0%) | 1.21 → 1.19 ms (1.01×) |
+
+Codebook archives are where the swap is nearly free; ternary pays for it and sparse does
+not change, because its positions and raw values never consult a code width. The walk's own
+cost is unchanged, so this is purely a property of the stored code.
+
+Reproduce with `python scripts/decode_speed.py`; data in
+[`docs/data/decode_speed.json`](docs/data/decode_speed.json).
+
 ## Prefix vs arithmetic coding (§5.47)
 
 The 526k-parameter MLP's symbol streams, read back out of the archives and coded four ways.

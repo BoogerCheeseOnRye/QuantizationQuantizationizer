@@ -256,6 +256,7 @@ class HuffmanCoder:
         self.codes = _canonical_codes(self.lengths)
         self._lut_symbol, self._lut_length = self._build_lut()
         self._packed = None
+        self._uniform = None
 
     @classmethod
     def from_frequencies(cls, freqs) -> "HuffmanCoder":
@@ -342,6 +343,10 @@ class HuffmanCoder:
         if not 0 <= bit_offset <= nbits:
             raise ValueError(f"bit offset {bit_offset} outside the {nbits}-bit stream")
 
+        width, table = self._uniform_length()
+        if width:
+            return self._decode_uniform(bits, nbits, count, bit_offset, width, table)
+
         stream = bits[bit_offset:nbits]
         available = stream.size
 
@@ -357,6 +362,52 @@ class HuffmanCoder:
         if len(out) < count:
             raise ValueError(f"bitstream exhausted after {len(out)} of {count} symbols")
         return np.array(out, dtype=np.int64)
+
+    def _uniform_length(self):
+        """``(width, table)`` when every symbol has the same code length, else ``(0, None)``.
+
+        A single width makes the code stream a fixed-stride array, so decoding is a
+        reshape and one table lookup instead of a per-symbol walk. Codebook alphabets
+        with a power-of-two size land here: sixteen equiprobable symbols are four bits
+        each, which is the mode §5.49 spent its round on.
+        """
+        if self._uniform is None:
+            used = self.lengths[self.lengths > 0]
+            width = int(used[0]) if used.size and bool(np.all(used == used[0])) else 0
+            table = None
+            if width:
+                table = np.full(1 << width, -1, dtype=np.int64)
+                for symbol in range(self.num_symbols):
+                    if self.lengths[symbol]:
+                        table[int(self.codes[symbol])] = symbol
+            self._uniform = (width, table)
+        return self._uniform
+
+    def uniform_width(self) -> int:
+        """The code width every symbol shares, or 0 when the lengths differ."""
+        return self._uniform_length()[0]
+
+    def _decode_uniform(self, bits, nbits: int, count: int, bit_offset: int,
+                        width: int, table) -> np.ndarray:
+        """Vectorised decode for a fixed code width, bit-exact with the walk below."""
+        end = bit_offset + count * width
+        if end > nbits:
+            available = max(nbits - bit_offset, 0) // width
+            raise ValueError(
+                f"bitstream exhausted after {available} of {count} symbols"
+            )
+        block = bits[bit_offset:end]
+        if width == 1:
+            index = block.astype(np.int64)
+        else:
+            index = block.reshape(count, width).dot(1 << np.arange(width - 1, -1, -1))
+        out = table[index]
+        bad = np.flatnonzero(out < 0)
+        if bad.size:
+            raise ValueError(
+                f"invalid code at bit offset {bit_offset + int(bad[0]) * width}"
+            )
+        return out
 
     def _decode_windows(self, stream, limit: int, count: int, base_offset: int):
         """Decode from the first ``limit`` bits of ``stream``; say whether it finished."""
@@ -827,6 +878,7 @@ class ModelCompressor:
         code_values: bool = False,
         side_dtype: str = "fp32",
         entropy: str = "huffman",
+        flat: bool = False,
     ):
         if mode not in self.MODES:
             raise ValueError(f"mode must be one of {self.MODES}, got {mode!r}")
@@ -842,6 +894,8 @@ class ModelCompressor:
             raise ValueError(f"sparsity must be in (0, 1), got {sparsity}")
         if side_dtype not in ("fp32", "fp16"):
             raise ValueError(f"side_dtype must be 'fp32' or 'fp16', got {side_dtype!r}")
+        if flat and entropy != "huffman":
+            raise ValueError("flat codes are Huffman-only; rANS stores a frequency table")
         if entropy not in self.ENTROPY_CODERS:
             raise ValueError(
                 f"entropy must be one of {self.ENTROPY_CODERS}, got {entropy!r}"
@@ -880,6 +934,7 @@ class ModelCompressor:
         self.code_values = bool(code_values)
         self.side_dtype = str(side_dtype)
         self.entropy = str(entropy)
+        self.flat = bool(flat)
 
         self.quantizer = OneBitQuantizer(self.threshold)
         self.pruner = StructuredPruner(self.block_size)
@@ -987,7 +1042,7 @@ class ModelCompressor:
             comp = self.sharer.compress_layer(weight)
             codebook = torch.as_tensor(comp["codebook"]).to(torch.float32)
             entry = {"codebook": codebook}
-            if self.entropy == "rans":
+            if self.entropy == "rans" or (self.flat and int(codebook.numel()) > 1):
                 entry.update(self._code_stream(_to_numpy(comp["indices"]), int(codebook.numel())))
             else:
                 entry.update(
@@ -1023,7 +1078,14 @@ class ModelCompressor:
         """
         symbols = np.asarray(symbols, dtype=np.int64).reshape(-1)
         if self.entropy == "huffman":
-            coder = HuffmanCoder.from_symbols(symbols, int(alphabet))
+            if self.flat and int(alphabet) > 1:
+                # Every symbol the same width, so decoding is a reshape and a table
+                # lookup instead of a per-symbol walk. §5.49 prices it: +1.8% of the
+                # bits for codebook 16, and 12.7x less decode time.
+                width = max(1, int(np.ceil(np.log2(int(alphabet)))))
+                coder = HuffmanCoder(np.full(int(alphabet), width))
+            else:
+                coder = HuffmanCoder.from_symbols(symbols, int(alphabet))
             data, nbits = coder.encode(symbols)
             return {
                 "code_lengths": torch.from_numpy(coder.lengths.copy()),

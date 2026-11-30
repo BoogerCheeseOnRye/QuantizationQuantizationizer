@@ -5,6 +5,7 @@ import torch.nn as nn
 from click.testing import CliRunner
 
 from bat import cli
+from weight_sharing import ModelCompressor
 
 
 def make_model():
@@ -143,3 +144,26 @@ def test_the_cli_defaults_to_the_container_the_paper_measured():
     option = next(p for p in bat.compress.params if getattr(p, "name", "") == "container")
     assert option.default == "deflate"
     assert bat.build_compressor("ternary", 0.2, 16, 64, 0.0).container == "deflate"
+
+
+def test_flat_codes_are_optional_and_round_trip(tmp_path):
+    """§5.49: --flat costs under 3% of the bytes for codebook 16 and keeps the weights."""
+    import numpy as np
+    from bat import build_compressor
+
+    g = torch.Generator().manual_seed(0)
+    state = {"w": torch.randn(64, 32, generator=g) * 0.04}
+    plain = build_compressor("codebook", 0.1, 16, 8, 0.0)
+    flat = build_compressor("codebook", 0.1, 16, 8, 0.0, flat=True)
+    assert flat.container == "deflate"
+    plain_art = plain.compress(state)["artifact"]
+    flat_art = flat.compress(state)["artifact"]
+
+    from weight_sharing import HuffmanCoder
+    layer = next(iter(flat_art["layers"].values()))
+    assert HuffmanCoder(np.asarray(layer["code_lengths"])).uniform_width() == 4
+    assert ModelCompressor.artifact_bytes(flat_art) < 1.03 * ModelCompressor.artifact_bytes(plain_art)
+
+    left = plain.decompress(plain_art)
+    right = flat.decompress(flat_art)
+    assert all(torch.equal(left[name], right[name]) for name in left)

@@ -7,10 +7,11 @@
 # every byte it downloads on a disk you choose, and runs one job at a time, logging each.
 #
 #   ./scripts/local.sh setup              venv + CPU torch + pytest/flake8   (once, ~10 min)
-#   ./scripts/local.sh test               the 244-test suite and flake8      (~4 min)
+#   ./scripts/local.sh test               the 246-test suite and flake8      (~4 min)
 #   ./scripts/local.sh conv               the conv-net frontier, §5.48       (~2 min/seed)
 #   ./scripts/local.sh convdom            the conv-dominant frontier, §5.49   (~3 min/seed)
 #   ./scripts/local.sh loadcost           what each container costs at load  (~2 min)
+#   ./scripts/local.sh decodespeed        price a flat code against the walk (~2 min)
 #   ./scripts/local.sh containers         where a small archive spends its bytes, §5.49
 #   ./scripts/local.sh entropy            prefix tax vs rANS, §5.47          (~1 min)
 #   ./scripts/local.sh all                test, then conv at seeds 0 1 2, then entropy
@@ -94,11 +95,12 @@ usage() {
 jobs
   setup      create .venv, install CPU-only torch, pytest and flake8   (once, ~10 min)
   drives     list mounted disks, writable paths and free space (for --home)
-  test       run the 244-test suite and flake8                          (~4 min)
+  test       run the 246-test suite and flake8                          (~4 min)
   conv       train and charge the conv net (paper §5.48)                (~2 min/seed)
   convdom    train and charge the conv-dominant net (paper §5.49)      (~3 min/seed)
   containers measure payload vs container overhead on both conv nets (§5.49)
   loadcost   price the inflate pass: load and decode time per container (§5.49)
+  decodespeed price a fixed-width code against the per-symbol walk (§5.49)
   entropy    measure the prefix tax against rANS (paper §5.47)          (~1 min)
   all        test, then conv at seeds 0 1 2, then entropy
   shell      open a shell with the venv active
@@ -350,6 +352,11 @@ job_loadcost() {
   run loadcost "$REPO" "$PYTHON" scripts/container_decode.py
 }
 
+job_decodespeed() {
+  need_venv
+  run decodespeed "$REPO" "$PYTHON" scripts/decode_speed.py
+}
+
 job_entropy() {
   need_venv
   run entropy "$REPO" "$PYTHON" scripts/entropy_probe.py
@@ -373,6 +380,7 @@ case "$JOB" in
   convdom) preflight; job_convdom ;;
   containers) preflight; job_containers ;;
   loadcost) preflight; job_loadcost ;;
+  decodespeed) preflight; job_decodespeed ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;
   shell)

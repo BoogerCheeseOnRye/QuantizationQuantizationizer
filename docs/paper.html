@@ -3424,6 +3424,23 @@
       one thing the containers do not change is the weights, which is asserted on every row of the
       probe. Data: <code>docs/data/container_decode.json</code>.
     </p>
+    <p>
+      <strong>A fixed-width code, priced.</strong> The decoder walks symbols one at a time, so the
+      probe first asked whether codebook archives already have a width worth vectorising. They do
+      not: sixteen symbols over this model average 3.929 bits, so the codes are 3, 4
+      and 5 bits interleaved and a vectorised decode of the existing stream measures 1.0× — the
+      fast path has nothing to fire on. What does work is choosing the width: a flat
+      4-bit code over the same symbols costs 0.7% of the
+      archive and turns the walk into a reshape, taking end-to-end decompress from
+      3.29 ms to 0.71 ms (4.61×) for 5.19× → 5.16×. On the
+      52,138-weight model the same swap is 2.4% of the bytes for 6.42×, and codebook 8 is
+      2.2% for 4.37×. It is not free where the code stream is already tight: ternary averages
+      1.354 bits per symbol, so a flat 2-bit code doubles it and costs
+      17.2% of the archive, which is a trade rather than a default. Sparse is untouched at
+      0.0%, because its positions and raw values never consult a code width. <code>bat.py
+      compress --flat</code> ships the option; the default stays Huffman, so every published ratio
+      keeps the bytes it was measured with.
+    </p>
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
