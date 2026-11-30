@@ -537,6 +537,37 @@ recording as such: sparse decode is dominated by the scatter and the scale gathe
 Reproduce with `python scripts/sparse_positions.py`; data in
 [`docs/data/sparse_positions.json`](docs/data/sparse_positions.json).
 
+### Where the fixed cost sits
+
+Bytes counted from the stored tensors, on zip archives; `layout` is the compact JSON the
+archive writes, `framing` is what the container adds per tensor (deflate removes it).
+
+| Model | Mode | Tables | Layout | Framing | Total |
+|---|---|---|---|---|---|
+| §5.48 conv net | codebook 16 | 64 B | 1,192 B | 4,837 B | 31,667 B |
+| §5.48 conv net | ternary 0.2 | 12 B | 1,192 B | 4,949 B | 13,747 B |
+| §5.48 conv net | sparse 0.95 | 1,024 B | 1,310 B | 5,775 B | 12,647 B |
+| conv-dominant | codebook 16 | 64 B | 1,209 B | 4,937 B | 17,715 B |
+| conv-dominant | ternary 0.2 | 12 B | 1,208 B | 4,897 B | 10,419 B |
+| conv-dominant | sparse 0.95 | 1,024 B | 1,331 B | 5,743 B | 10,407 B |
+
+One Huffman table per archive, priced against the shipped container:
+
+| Model | Mode | Tables pooled | Deflate | Plus payload bits |
+|---|---|---|---|---|
+| §5.48 conv net | codebook 16 | 48 B | 26,555 → 26,594 B | +0.1% |
+| §5.48 conv net | ternary 0.2 | 9 B | 5,636 → 5,638 B | +0.0% |
+| §5.48 conv net | sparse 0.95 | 768 B | 5,788 → 5,719 B | +1.0% |
+| conv-dominant | codebook 16 | 48 B | 12,610 → 12,602 B | +0.2% |
+| conv-dominant | ternary 0.2 | 9 B | 5,266 → 5,269 B | +0.1% |
+| conv-dominant | sparse 0.95 | 768 B | 3,712 → 3,616 B | +4.8% |
+
+Sparse is the only arm where it helps, and by 2.6% after compression; codebook and
+ternary are a wash. Declined: a new archive version for that is not a trade worth making.
+
+Reproduce with `python scripts/archive_overhead.py`; data in
+[`docs/data/archive_overhead.json`](docs/data/archive_overhead.json).
+
 ## Prefix vs arithmetic coding (§5.47)
 
 The 526k-parameter MLP's symbol streams, read back out of the archives and coded four ways.

@@ -334,6 +334,13 @@ and keeps only the open items.
   faster and the whole decompress 1.05×, which is inside the noise at 0.95 sparsity. Kept
   for being shorter and bit-exact on 46 adversarial streams, not as a speed win — the
   sparse cost is the tensor scatter and the scale gather. `docs/data/sparse_positions.json`.
+- **The fixed cost, taken apart** — §5.49. Field-by-field: sparse Huffman tables are
+  1,024 B of a 10,407 B archive, codebook 64 B, ternary 12 B; layout JSON 1,208 B; per-tensor
+  framing 4,897 B, which deflate removes. Pooling one table per archive saves 768 B raw but
+  only 96 B after deflate (2.6%) on the conv-dominant sparse arm and is a wash elsewhere, so
+  it is measured, priced and declined rather than shipped. The layout is the next candidate.
+  `docs/data/archive_overhead.json`.
+
 
 
 

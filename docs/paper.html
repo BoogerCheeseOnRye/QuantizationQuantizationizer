@@ -3452,6 +3452,28 @@
       adversarial streams, not because it is a speed win. The rest of the sparse cost is the
       tensor scatter and the scale gather, where there is no loop to remove.
     </p>
+    <p>
+      <strong>The fixed cost, taken apart.</strong> Before building the shared table the
+      previous paragraph points at, this takes the archive apart by field. On the conv-dominant
+      net the Huffman tables are <strong>1,024 B</strong> in a sparse archive
+      (10,407 B), <strong>64 B</strong> for codebook 16 and 12 B for ternary, because
+      the alphabet is the width: 256 symbols for gaps, 16 for a codebook, 2 for
+      ternary. The layout JSON is <strong>1,331 B</strong>, and the per-tensor container framing is
+      <strong>5,743 B</strong> — the 4.8 kB that deflate removes and §5.49 was measuring.
+    </p>
+    <p>
+      One table per archive is therefore worth 768 B raw on sparse and
+      48 B on codebook, but deflate already removes most of what a shared table
+      would save: re-coding all four layers against their pooled frequencies shrinks the
+      deflated archive from 3,712 B to 3,616 B
+      (2.6%) on the conv-dominant model, while paying
+      4.8% more payload bits, and it is a wash or slightly worse everywhere else
+      (12,610 B to 12,602 B for codebook 16, 5,266 B to
+      5,269 B for ternary). 1.2% of one arm's archive does not pay for a new
+      archive version, so this is measured, priced and declined rather than shipped. What is left
+      is the 1,331 B of layout, which no per-layer trick touches, and that is the next
+      candidate. Data: <code>docs/data/archive_overhead.json</code>.
+    </p>
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The

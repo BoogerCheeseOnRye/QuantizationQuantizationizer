@@ -790,6 +790,35 @@ def test_the_entropy_section_quotes_its_probe():
     assert check["format_packed_bytes"] < check["huffman_packed_bytes"]
 
 
+def test_the_overhead_decomposition_and_declined_table():
+    """§5.49: the field arithmetic, and the shared table that is not worth a version."""
+    import json
+
+    payload = json.loads((PAPER.parent / "data" / "archive_overhead.json").read_text(encoding="utf-8"))
+
+    def row(model, mode):
+        entry = next(m for m in payload["models"] if m["model"] == model)
+        return next(m for m in entry["modes"] if m["mode"] == mode)
+
+    sparse = row("conv-dominant", "sparse 0.95")
+    codebook = row("conv-dominant", "codebook 16")
+    ternary = row("conv-dominant", "ternary 0.2")
+
+    assert sparse["code_lengths"] == 4 * 256 and sparse["shared_table_saving"] == 3 * 256
+    assert codebook["code_lengths"] == 4 * 16 and codebook["shared_table_saving"] == 3 * 16
+    assert ternary["code_lengths"] == 4 * 3
+    assert sparse["layout_json"] < 1400, "the layout is counted the way it is stored, not loose JSON"
+    assert sparse["shared_deflate_bytes"] < sparse["deflate_bytes"], "sparse is the arm that helps"
+    saving = 1 - sparse["shared_deflate_bytes"] / sparse["deflate_bytes"]
+    assert 0.01 < saving < 0.05, "the section says 2.6%, not more"
+    for other in (codebook, ternary):
+        assert abs(1 - other["shared_deflate_bytes"] / other["deflate_bytes"]) < 0.01
+
+    section = PAPER.read_text(encoding="utf-8").split("5.49 A conv-dominant model")[1].split("<h2>")[0]
+    assert "The fixed cost, taken apart" in section
+    assert "measured, priced and declined" in section
+
+
 def test_the_position_walk_matches_its_reference():
     """§5.49: the cumsum must be bit-exact, and it is honest about not being a speed win."""
     import json
