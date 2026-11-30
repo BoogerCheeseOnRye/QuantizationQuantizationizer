@@ -2148,3 +2148,30 @@ def test_the_block_layer_needs_width_and_rows_together():
     section = section.split("<h2>")[0]
     for text in ("Table 79", "13.7%", "11.4%", "25,088", "12,288"):
         assert text in section, text
+
+
+def test_the_block_saving_flattens_past_784_and_the_guard_declines():
+    """§5.71: 1024 and 2048 wide save ~a fifth at band 2, and band 1 refuses both."""
+    import json
+
+    def means(width):
+        return json.loads((PAPER.parent / "data" / f"block_wide_{width}_means.json")
+                          .read_text(encoding="utf-8"))
+
+    saved = {}
+    for width in (1024, 2048):
+        data = means(width)
+        assert data["target"] == "fc1.weight"
+        by = {row["label"]: row for row in data["archives"]}
+        plain, band1, band2 = (by["plain, K = 16"], by["block auto"], by["block auto:2"])
+        assert band1["deflate_bytes"] == plain["deflate_bytes"], "band 1 declines"
+        assert band1["layer_payload_bytes"] == plain["layer_payload_bytes"]
+        saved[width] = 1 - band2["layer_payload_bytes"] / plain["layer_payload_bytes"]
+        assert band2["delta_points"] < plain["delta_points"]
+    assert round(saved[1024] * 100, 1) == 19.8 and round(saved[2048] * 100, 1) == 21.4
+    assert means(1024)["archives"][0]["parameters"] == 814090
+    assert means(2048)["archives"][0]["parameters"] == 1628170
+
+    section = PAPER.read_text(encoding="utf-8").split("5.71 Past 784")[1].split("<h2>")[0]
+    for text in ("Table 80", "19.8%", "21.4%", "316,500", "621,061"):
+        assert text in section, text

@@ -127,6 +127,7 @@ jobs
   blockbands the auto guard's error band swept on four models (§5.68)
   blockrows784 the block policy at 784 weights and four row counts (§5.69)
   blockwidthrows the block policy on 384/96-wide tensors at four row counts (§5.70)
+  blockwide  the block policy on 1024/2048-wide tensors (§5.71)
   entropy    measure the prefix tax against rANS (paper §5.47)          (~1 min)
   all        test, then conv at seeds 0 1 2, then entropy
   shell      open a shell with the venv active
@@ -660,6 +661,20 @@ job_blockwidthrows() {
   done
 }
 
+job_blockwide() {
+  need_venv
+  local width seed tag
+  for width in 1024 2048; do
+    for seed in $SEEDS; do
+      if [ "$seed" = 0 ]; then tag=""; else tag="_s$seed"; fi
+      run "blockwide-$width-$seed" "$REPO" "$PYTHON" scripts/block_wide.py \
+        --width "$width" --seed "$seed" --tag "$tag" --train || return 1
+    done
+    run "blockwide-$width-means" "$REPO" "$PYTHON" scripts/block_wide.py \
+      --width "$width" --means || return 1
+  done
+}
+
 job_rows() {
   need_venv
   local seed tag
@@ -752,6 +767,7 @@ case "$JOB" in
   blockbands) preflight; job_blockbands ;;
   blockrows784) preflight; job_blockrows784 ;;
   blockwidthrows) preflight; job_blockwidthrows ;;
+  blockwide) preflight; job_blockwide ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;
   shell)

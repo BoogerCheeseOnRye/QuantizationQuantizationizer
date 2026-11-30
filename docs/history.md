@@ -507,6 +507,11 @@ and keeps only the open items.
   256-row tensor is accepted (11.4% for 0.01 points). 25,088 weights at 784 is declined while
   12,288 at 384 is accepted, so shape and band decide together and neither dimension alone
   predicts the guard. The §5.69 title is corrected in place. `docs/data/block_widths_rows_*`.
+- **Past 784** — §5.71, Table 80. 1024×784 and 2048×784 (814k and 1.63M parameters), three
+  seeds: band 2 takes 19.8% and 21.4% of the payload at 0.06 and 0.12 points, so the curve
+  flattens near a fifth. Both are refused at the default band, because a bigger tensor lets the
+  plain codebook fit better and the relative-error criterion tightens with it — the guard
+  declines where the saving is largest. `docs/data/block_wide_*`.
 
 
 

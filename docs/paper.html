@@ -5001,6 +5001,45 @@
       twins and <code>_means.json</code>.
     </p>
 
+    <h2>5.71 Past 784: the saving plateaus near a fifth, and the guard stops accepting</h2>
+    <p>
+      §5.70 left one direction untested: a tensor larger than the 784-wide family. This section
+      widens a single hidden layer to 1024 and 2048 rows — 814k and 1.63M parameters — and
+      applies the block policy to the width-wide matrix only, three seeds each.
+    </p>
+    <table>
+      <caption><strong>Table 80.</strong> The block policy on 1024×784 and 2048×784 tensors, mean
+      of three seeds. Payload is the target tensor's bytes. Both band-1 rows are declines and
+      byte-identical to plain; only band 2 is applied.</caption>
+      <thead>
+        <tr><th>width</th><th>parameters</th><th>payload plain</th><th>auto</th>
+        <th>payload auto:2</th><th>Δ points</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>1024</td><td>814,090</td><td>394,657</td><td>declined</td><td>316,500</td><td>−0.19 (0.14)</td></tr>
+        <tr class="highlight"><td>2048</td><td>1,628,170</td><td>789,864</td><td>declined</td><td>621,061</td><td>−0.27 (0.27)</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The saving grows a little and then flattens: 19.9% at 784×256, 19.8% at 1024, 21.4% at 2048.
+      A fifth of the payload is what this codebook and budget can take off a large tensor, and
+      doubling the tensor past that buys 1.6 points more, not another fifth. The accuracy cost
+      rises with the saving: 0.06 points at 1024, 0.12 at 2048, each inside a span of similar
+      size.
+    </p>
+    <p>
+      The more useful finding is about the guard. Both tensors are refused at band 1 — the default
+      — and only band 2 applies the layer. This is not the guard malfunctioning; it is the
+      criterion behaving as written. The bigger the tensor, the better the plain codebook fits
+      it, so the block layer's error relative to plain exceeds the 2.0 line even while it removes
+      a fifth of the bytes. The guard therefore declines precisely where the saving is largest,
+      and the operator has to reach for <code>auto:2</code> deliberately. That is a design
+      lesson the earlier sections could not show: relative squared error is the wrong yardstick
+      at scale, because it tightens as the reference improves. Recorded, not repaired: the
+      measurements needed to replace it with an absolute criterion do not exist yet. Data:
+      <code>docs/data/block_wide_1024*.json</code>, <code>block_wide_2048*.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -5048,7 +5087,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 80.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 81.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -5136,11 +5175,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 81).
+      rule and the same coder (Table 82).
     </p>
     <table>
       <caption>
-        <strong>Table 81.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 82.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -5187,12 +5226,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 82 edits
+      an edit is representable only if it crosses a rounding boundary. Table 83 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 82.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 83.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the
