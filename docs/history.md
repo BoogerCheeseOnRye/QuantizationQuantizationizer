@@ -366,6 +366,13 @@ and keeps only the open items.
   bends the frontier instead of sliding along it. It still loses to spending the bytes
   (uniform K = 8: 1,718 B more for 0.21 points), and a mixture needs a per-tensor mode field,
   which is the version 4 header question again. `docs/data/layer_choice{,_s1,_s2,_means}.json`.
+- **The per-tensor field, written** — §5.52, Table 54. `--layer-codebook` ships the option, and
+  the archive it writes — kernels at K = 4, classifier at K = 16 — is 13,043 B zip and 7,727 B
+  deflate (11.90×) for −0.42, against uniform K = 8's 14,579 B, 9,450 B (9.74×) and −0.21. So
+  1,723 B of container is bought for 21 B of deflated header, and the archive still says version
+  2: every layer already stores its codebook, so a mixture needs no new format version, which
+  corrects §5.51's guess. The decode is asserted tensor-equal to the stitched mixture, so the
+  two probes measure one object. §5.51's estimate was 182 B low. `docs/data/mixed_archive*`.
 
 
 

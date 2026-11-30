@@ -3646,10 +3646,9 @@
       bits, and the redundant layout fields for 100 B of a header that every archive pays once.
       A per-tensor codebook size is four small integers inside a layout that is already
       1,230–1,352 B raw and 399–466 B after deflate: tens of bytes against 1,718 B, for a
-      frontier point at 20.4% less payload than uniform K = 8. It is not built here because the
-      format stores one mode per archive and a mixture needs a version 4 header — the same
-      header the layout round deferred. This is the measurement that says what that header is
-      worth, and the next round can decide whether to write it.
+      frontier point at 20.4% less payload than uniform K = 8. It is not built in this section;
+      §5.52 writes it, and finds that it needs no new archive version at all. What is left for a
+      version 4 is the layout the round before this one priced.
     </p>
     <p>
       A mixed row is a real model, loaded from the mixture and scored; the payload bytes are the
@@ -3658,6 +3657,62 @@
       table bytes, because the format cannot write one yet. Data:
       <code>docs/data/layer_choice.json</code> and its <code>_s1</code>/<code>_s2</code> twins,
       means and the chord in <code>docs/data/layer_choice_means.json</code>.
+    </p>
+
+    <h2>5.52 The per-tensor field, written</h2>
+    <p>
+      §5.51 left one number unpriced: what a mixture costs in container and table bytes, since
+      the archive it measured did not exist. It exists now. <code>ModelCompressor</code> takes a
+      per-tensor codebook map, <code>bat.py compress --layer-codebook conv1.weight=4</code>
+      repeats it, and the archive written for the kernels at K = 4 and the classifier at K = 16
+      is in Table 54.
+    </p>
+    <table>
+      <caption><strong>Table 54.</strong> The mixed archive against the uniform K = 8 one, mean of
+      three seeds. Bytes are the artifact, measured as every other table measures it; Δ is the
+      held-out change against each seed's FP32 baseline with its span; payload is the per-tensor
+      sum §5.51 priced. The last row is §5.51's estimate for the mixture: the K = 8 archive with
+      its payload difference subtracted.</caption>
+      <thead>
+        <tr><th>archive</th><th>zip</th><th>deflate</th><th>deflate ratio</th><th>Δ points</th><th>payload</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>kernels K = 4, classifier K = 16</td><td>13,043</td><td><strong>7,727</strong></td><td>11.90×</td><td>−0.42 (0.54)</td><td>6,706 B</td></tr>
+        <tr><td>uniform K = 8</td><td>14,579</td><td>9,450</td><td>9.74×</td><td>−0.21 (0.35)</td><td>8,424 B</td></tr>
+        <tr><td>§5.51's estimate for the mixture</td><td>12,861</td><td>—</td><td>—</td><td>—</td><td>6,706 B</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The archive is 1,723 B smaller than the K = 8 one in deflate and 1,536 B smaller in zip
+      — 18.2% of the container that ships — and it decodes to exactly the model §5.51 scored:
+      −0.42 points over three seeds with a 0.54 span, the same to two decimals. That is the
+      cross-check the probe was built for. The mixed decode is asserted equal, tensor by tensor,
+      to the stitched mixture, so the two measurements are the same object and not two
+      implementations of the same idea.
+    </p>
+    <p>
+      The estimate was off by 182 B. §5.51 subtracted the payload difference from the K = 8
+      archive and predicted 12,861 B; the real mixture is 13,043 B, because three Huffman tables
+      over three different alphabets, and the changed set of scales and codebooks, cost more than
+      one table over a uniform codebook does. So the field pays for itself by 82 times rather
+      than by a hypothetical margin: 1,723 B of container against 21 B of deflated header, and
+      64 B in zip, where the map is four numbers in the layout.
+    </p>
+    <p>
+      It also needs no new format version, which is the part §5.51 guessed wrong when it called
+      this a version 4 question. Every layer already stores the codebook it was encoded against,
+      so a version 2 reader decodes a mixed archive with the same code it decodes a uniform one.
+      The <code>codebook_sizes</code> map in the header is documentation for the report, not
+      dispatch: the archive's version field still says 2, and the decode is bit-identical to the
+      stitched tensors. What version 4 would still buy is the layout — 1,331 B of it, of which
+      the redundant fields are 100 B — and that is unchanged by this section.
+    </p>
+    <p>
+      What ships is the option, not a default: <code>--layer-codebook</code> is opt-in, every
+      earlier archive keeps its bytes, and <code>--codebook-size</code> still governs the tensors
+      the option does not name. Data: <code>docs/data/mixed_archive.json</code> and its
+      <code>_s1</code>/<code>_s2</code> twins, means in
+      <code>docs/data/mixed_archive_means.json</code>.
     </p>
 
     <h2>6. The rate floor, and the one measurement that got past it</h2>
@@ -3707,7 +3762,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 54.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 55.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -3795,11 +3850,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 55).
+      rule and the same coder (Table 56).
     </p>
     <table>
       <caption>
-        <strong>Table 55.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 56.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -3846,12 +3901,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 56 edits
+      an edit is representable only if it crosses a rounding boundary. Table 57 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 56.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 57.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

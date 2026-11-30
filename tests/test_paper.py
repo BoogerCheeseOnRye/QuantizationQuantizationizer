@@ -1310,3 +1310,49 @@ def test_the_per_layer_choice_is_measured_and_priced():
     for text in ("docs/data/layer_choice_means.json", "6,706", "1,718", "0.80",
                  "\u22121.91", "\u22120.42", "20.4%"):
         assert text in section, text
+
+
+def test_the_per_tensor_field_is_a_real_archive():
+    """§5.52: the mixture ships, saves 18% of deflate, and needs no new version."""
+    import json
+
+    data = PAPER.parent / "data"
+    means = json.loads((data / "mixed_archive_means.json").read_text(encoding="utf-8"))
+    seeds = [json.loads((data / f"mixed_archive{tag}.json").read_text(encoding="utf-8"))
+             for tag in ("", "_s1", "_s2")]
+    choices = [json.loads((data / f"layer_choice{tag}.json").read_text(encoding="utf-8"))
+               for tag in ("", "_s1", "_s2")]
+    assert means["seeds"] == [row["seed"] for row in seeds] == [0, 1, 2]
+    assert means["decodes_to_stitched_tensors"]
+    assert means["format_version"] == 2, "a mixture needs no new archive version"
+
+    mixed, uniform = means["mixed"], means["uniform_k8"]
+    assert mixed["zip_bytes"] < uniform["zip_bytes"]
+    assert mixed["deflate_bytes"] < uniform["deflate_bytes"]
+    assert mixed["payload_bytes"] < uniform["payload_bytes"]
+    saved = uniform["deflate_bytes"] - mixed["deflate_bytes"]
+    assert saved == means["deflate_saved_bytes"]
+    assert saved > 50 * means["header_bytes"]["deflate"], "the field has to pay for itself"
+    assert means["header_bytes"]["deflate"] < means["header_bytes"]["packed"]
+
+    for row in seeds:
+        expected = (row["uniform_k8"]["bytes"]["zip"]
+                    - (row["uniform_k8"]["payload_bytes"] - row["mixed"]["payload_bytes"]))
+        assert abs(expected - row["estimate_zip_bytes"]) < 2
+        assert abs(row["mixed"]["bytes"]["zip"] - row["estimate_zip_bytes"]) < 400
+        assert row["format_version"] == 2
+        assert row["decodes_to_stitched_tensors"]
+
+    # The real archive is the stitched mixture §5.51 scored, seed by seed.
+    for row, choice in zip(seeds, choices):
+        step = next(r for r in choice["path"] if r["step"] == 3)
+        assert row["mixed"]["delta_points"] == step["delta_points"], row["seed"]
+        assert abs(row["mixed"]["payload_bytes"] - step["payload_bytes"]) < 0.01
+    assert abs(mixed["delta_points"] - (-0.42)) < 0.01
+    assert abs(uniform["delta_points"] - (-0.21)) < 0.01
+
+    section = PAPER.read_text(encoding="utf-8").split("5.52 The per-tensor field")[1].split("<h2>")[0]
+    assert "Table 54" in section
+    for text in ("13,043", "7,727", "1,723", "182", "82 times", "version 2",
+                 "docs/data/mixed_archive_means.json"):
+        assert text in section, text

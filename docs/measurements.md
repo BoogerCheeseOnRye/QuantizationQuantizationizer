@@ -634,6 +634,21 @@ mode per archive, so the container and table bytes of a mixture are not priced. 
 [`docs/data/layer_choice.json`](docs/data/layer_choice.json) and its seeds, means in
 [`docs/data/layer_choice_means.json`](docs/data/layer_choice_means.json).
 
+### The field, written
+
+`ModelCompressor(layer_codebook_sizes=...)` and `bat.py compress --layer-codebook
+conv1.weight=4` (repeatable) write mixtures. Kernels at K = 4 with the classifier at K = 16,
+three seeds: 13,043 B zip, 7,727 B deflate (11.90×), −0.42 (span 0.54), against uniform
+K = 8's 14,579 B, 9,450 B (9.74×), −0.21 (0.35). 1,723 B of deflate for 21 B of header map,
+and the archive still says version 2: every layer stores the codebook it was encoded against,
+so a mixture needs no new format version — §5.51's "version 4" guess is corrected in place in
+§5.52. §5.51's payload-only estimate was 182 B low. The decode is asserted tensor-equal to
+the stitched mixture, which is why the accuracy matches §5.51 to two decimals.
+
+Reproduce with `python scripts/mixed_archive.py --seed 0/1/2` then `--means`; data in
+[`docs/data/mixed_archive.json`](docs/data/mixed_archive.json) and its seeds, means in
+[`docs/data/mixed_archive_means.json`](docs/data/mixed_archive_means.json).
+
 Reproduce with `python scripts/layout_cost.py`; data in
 [`docs/data/layout_cost.json`](docs/data/layout_cost.json).
 

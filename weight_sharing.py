@@ -42,6 +42,16 @@ AUTO_GRID = (0.0, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9)
 AUTO_OBJECTIVES = ("sse", "cosine")
 
 
+def _check_layer_codebook_sizes(sizes: Dict[str, int]) -> None:
+    """Reject a per-tensor size the k-means codebook cannot build."""
+    for name, size in sizes.items():
+        if not MIN_CODEBOOK_SIZE <= int(size) <= MAX_CODEBOOK_SIZE:
+            raise ValueError(
+                f"layer_codebook_sizes[{name!r}] must be in "
+                f"[{MIN_CODEBOOK_SIZE}, {MAX_CODEBOOK_SIZE}], got {size}"
+            )
+
+
 def _to_numpy(value) -> np.ndarray:
     if isinstance(value, torch.Tensor):
         return value.detach().cpu().numpy()
@@ -889,6 +899,7 @@ class ModelCompressor:
         side_dtype: str = "fp32",
         entropy: str = "huffman",
         flat: bool = False,
+        layer_codebook_sizes: Optional[Dict[str, int]] = None,
     ):
         if mode not in self.MODES:
             raise ValueError(f"mode must be one of {self.MODES}, got {mode!r}")
@@ -949,6 +960,10 @@ class ModelCompressor:
         self.quantizer = OneBitQuantizer(self.threshold)
         self.pruner = StructuredPruner(self.block_size)
         self.sharer = StructuredWeightSharing(self.codebook_size)
+        self.layer_codebook_sizes = {
+            str(name): int(size) for name, size in (layer_codebook_sizes or {}).items()
+        }
+        _check_layer_codebook_sizes(self.layer_codebook_sizes)
         self.sparse_coder = SparseIndexCoder(self.sparsity)
 
     # -- helpers ---------------------------------------------------------
@@ -1049,7 +1064,11 @@ class ModelCompressor:
             base["payload_bits"] = int(comp["payload_bits"])
             return base
         else:
-            comp = self.sharer.compress_layer(weight)
+            sharer = self.sharer
+            size = self.layer_codebook_sizes.get(name)
+            if size is not None and size != self.codebook_size:
+                sharer = StructuredWeightSharing(size)
+            comp = sharer.compress_layer(weight)
             codebook = torch.as_tensor(comp["codebook"]).to(torch.float32)
             entry = {"codebook": codebook}
             if self.entropy == "rans" or (self.flat and int(codebook.numel()) > 1):
@@ -1188,6 +1207,8 @@ class ModelCompressor:
             "layers": layers,
             "tensor_order": list(state.keys()),
         }
+        if self.layer_codebook_sizes:
+            self._record_layer_codebooks(artifact, layers)
         if self.side_dtype == "fp16":
             # The uncoded side channels -- per-channel scales, codebooks and passthrough
             # tensors -- are the only float32 payload left in an encoded archive. Storing
@@ -1234,6 +1255,28 @@ class ModelCompressor:
             "layers": layer_reports,
         }
         return {"artifact": artifact, "report": report}
+
+    def _record_layer_codebooks(self, artifact: Dict[str, object],
+                                layers: Dict[str, Dict[str, object]]) -> None:
+        """Record which tensor asked for which codebook size.
+
+        A mixture needs no format version of its own: every layer already stores the
+        codebook it was encoded against, so any reader of this format decodes a mixed
+        archive with the same code it decodes a uniform one. The map is here so a report can
+        say what was asked for; it is written only when the option is used, so no earlier
+        archive's header bytes move.
+        """
+        missing = [name for name in self.layer_codebook_sizes if name not in layers]
+        if missing:
+            raise ValueError(f"layer_codebook_sizes names tensors not in the model: {missing}")
+        raw = [name for name in self.layer_codebook_sizes
+               if layers[name].get("kind") == "raw"]
+        if raw:
+            raise ValueError(
+                "layer_codebook_sizes names tensors stored raw (below the encoding "
+                f"floor): {raw}"
+            )
+        artifact["config"]["codebook_sizes"] = dict(self.layer_codebook_sizes)
 
     @staticmethod
     def _least_squares_scale(

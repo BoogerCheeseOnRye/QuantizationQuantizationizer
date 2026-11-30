@@ -1,5 +1,7 @@
 import json
 
+import click
+import pytest
 import torch
 import torch.nn as nn
 from click.testing import CliRunner
@@ -167,3 +169,55 @@ def test_flat_codes_are_optional_and_round_trip(tmp_path):
     left = plain.decompress(plain_art)
     right = flat.decompress(flat_art)
     assert all(torch.equal(left[name], right[name]) for name in left)
+
+
+def test_per_layer_codebooks_are_opt_in_and_version_two():
+    """§5.52: a per-tensor codebook is a header map, not a new format version."""
+    torch.manual_seed(0)
+    state = {"a.weight": torch.randn(8, 9), "b.weight": torch.randn(16, 9)}
+    plain = ModelCompressor(mode="codebook", codebook_size=8).compress(state)["artifact"]
+    assert "codebook_sizes" not in plain["config"], "the map only appears when the option is used"
+
+    mixed = ModelCompressor(mode="codebook", codebook_size=8,
+                            layer_codebook_sizes={"a.weight": 2})
+    artifact = mixed.compress(state)["artifact"]
+    assert artifact["config"]["codebook_sizes"] == {"a.weight": 2}
+    assert artifact["version"] == plain["version"] == 2, "a mixture needs no new version"
+    assert int(artifact["layers"]["a.weight"]["codebook"].numel()) == 2
+    assert int(artifact["layers"]["b.weight"]["codebook"].numel()) == 8
+    restored = mixed.decompress(artifact)
+    assert set(restored) == set(state)
+    assert all(restored[name].shape == state[name].shape for name in state)
+    # a reader that never heard of the map decodes the same tensors
+    naive = ModelCompressor(mode="codebook", codebook_size=8).decompress(artifact)
+    assert torch.equal(naive["a.weight"], restored["a.weight"])
+    assert torch.equal(naive["b.weight"], restored["b.weight"])
+
+    with pytest.raises(ValueError):
+        ModelCompressor(mode="codebook", codebook_size=8, layer_codebook_sizes={"a.weight": 1})
+    with pytest.raises(ValueError):
+        ModelCompressor(mode="codebook", codebook_size=8,
+                        layer_codebook_sizes={"c.weight": 4}).compress(state)
+
+
+def test_the_cli_takes_per_layer_codebooks(tmp_path):
+    from bat import parse_layer_codebook
+
+    assert parse_layer_codebook(("conv1.weight=4", "fc.weight=16")) == {
+        "conv1.weight": 4, "fc.weight": 16}
+    with pytest.raises(click.BadParameter):
+        parse_layer_codebook(("conv1.weight",))
+
+    model = make_model()
+    model_path = tmp_path / "model.pt"
+    torch.save({"state_dict": model.state_dict()}, model_path)
+    archive = tmp_path / "mixed.thebat"
+    result = CliRunner().invoke(cli, [
+        "compress", str(model_path), "-o", str(archive), "--mode", "codebook",
+        "--codebook-size", "8", "--layer-codebook", "0.weight=4",
+    ])
+    assert result.exit_code == 0, result.output
+    assert "per-layer codebook: 0.weight=4" in result.output
+    artifact = ModelCompressor.load(str(archive))
+    assert artifact["config"]["codebook_sizes"] == {"0.weight": 4}
+    assert artifact["version"] == 2

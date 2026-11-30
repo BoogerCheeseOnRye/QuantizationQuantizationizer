@@ -107,6 +107,7 @@ jobs
   sweep      the codebook sweep: accuracy and bytes at each K (§5.50)
   frontier   rebuild the scatter points from docs/data (§5.50 figures)
   layerchoice per-tensor codebook choice, three seeds and the means (§5.51)
+  mixed      write the per-tensor mixed archive in every container (§5.52)
   entropy    measure the prefix tax against rANS (paper §5.47)          (~1 min)
   all        test, then conv at seeds 0 1 2, then entropy
   shell      open a shell with the venv active
@@ -379,6 +380,17 @@ job_layerchoice() {
   run layerchoice-means "$REPO" "$PYTHON" scripts/layer_choice.py --means
 }
 
+job_mixed() {
+  need_venv
+  local seed tag
+  for seed in $SEEDS; do
+    if [ "$seed" = 0 ]; then tag=""; else tag="_s$seed"; fi
+    run "mixed-seed$seed" "$REPO" "$PYTHON" scripts/mixed_archive.py \
+      --epochs "$EPOCHS" --seed "$seed" --tag "$tag" || return 1
+  done
+  run mixed-means "$REPO" "$PYTHON" scripts/mixed_archive.py --means
+}
+
 job_layout() {
   need_venv
   run layout "$REPO" "$PYTHON" scripts/layout_cost.py
@@ -429,6 +441,7 @@ case "$JOB" in
   sweep) preflight; job_sweep ;;
   frontier) preflight; job_frontier ;;
   layerchoice) preflight; job_layerchoice ;;
+  mixed) preflight; job_mixed ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;
   shell)
