@@ -859,9 +859,11 @@ def test_the_codebook_sweep_matches_its_seeds():
 
 def test_the_readme_counts_the_tables_it_has():
     """The header said 52 while the paper had 54; the count has to come from the file."""
-    count = PAPER.read_text(encoding="utf-8").count("<table>")
+    count = len(re.findall(r"<table[\s>]", PAPER.read_text(encoding="utf-8")))
     readme = (PAPER.parents[1] / "README.md").read_text(encoding="utf-8")
     assert f"{count} measured tables" in readme
+    # Tables with a class attribute are still tables; the count must not depend on markup.
+    assert count >= PAPER.read_text(encoding="utf-8").count("<table>")
 
 
 def test_the_layout_cost_matches_what_a_header_change_would_buy():

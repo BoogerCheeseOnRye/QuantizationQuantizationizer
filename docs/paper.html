@@ -2385,7 +2385,7 @@
       around one on the machine that runs the tests, single-threaded, best of forty calls, on a
       256×1024 activation matrix against a 1024×768 weight matrix.
     </p>
-    <table>
+    <table class="tight prose">
       <caption><strong>Table 32.</strong> The same ternary weight matrix, four ways, on one CPU.
       Milliseconds per matmul, effective GFLOP/s, and bytes to store the weights.</caption>
       <thead>
@@ -3291,7 +3291,7 @@
       span. Sparse is still a post-training artefact — 14.02% kept at 27.70×, 86.64 points
       gone — and the trained mask still rescues it, at −5.20 and 9.01×.
     </p>
-    <table>
+    <table class="tight">
       <caption><strong>Table 49.</strong> The conv-dominant net at three seeds, 3 epochs each:
       held-out accuracy change in points, with the zip ratio in parentheses. Baselines differ by
       seed because the seed sets the weights and the data order.</caption>
@@ -4272,7 +4272,7 @@
       The band at which all three seeds of both wide models accept is 1.00, and Table 65
       prices it against the plain archive and the bare guard.
     </p>
-    <table>
+    <table class="tight">
       <caption><strong>Table 65.</strong> One loosened setting on three models, mean of three
       seeds. Cells are deflate bytes · Δ points (span); the last two columns compare
       <code>auto:0.10:1.00</code> with the plain archive of the same model.</caption>
@@ -5113,7 +5113,7 @@
       first measured with — the planes are now coded one stream each — so the table below is what
       the mode writes today and Table 84 shows what the change was worth.
     </p>
-    <table>
+    <table class="tight">
       <caption><strong>Table 82.</strong> True lossless archives of four trained models, one
       seed. <em>deflate</em> is the shipped archive, header included, and <em>ratio</em> is the
       float32 checkpoint over it. <em>planes</em> is what the byte split saves over the
