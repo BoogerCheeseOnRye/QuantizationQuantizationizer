@@ -16,6 +16,7 @@
 #   ./scripts/local.sh entropy            prefix tax vs rANS, §5.47          (~1 min)
 #   ./scripts/local.sh lossless           exact archives vs the lossy corner, §5.73–5.75 (~2 min)
 #   ./scripts/local.sh toolrx             a tool router stored in the weights, §5.76 (~10 s)
+#   ./scripts/local.sh calculator         arithmetic stored in the weights, §5.77 (~5 s)
 #   ./scripts/local.sh all                test, then conv at seeds 0 1 2, then entropy
 #   ./scripts/local.sh drives             which disks are mounted and writable (start here
 #                                         if --home is refused)
@@ -683,6 +684,11 @@ job_blockabsolute() {
   run blockabsolute "$REPO" "$PYTHON" scripts/block_absolute.py
 }
 
+job_calculator() {
+  need_venv
+  run calculator "$REPO" "$PYTHON" scripts/calculator_weights.py
+}
+
 job_toolrx() {
   need_venv
   run toolrx "$REPO" "$PYTHON" scripts/toolrx_weights.py
@@ -790,6 +796,7 @@ case "$JOB" in
   blockabsolute) preflight; job_blockabsolute ;;
   lossless) preflight; job_lossless ;;
   toolrx) preflight; job_toolrx ;;
+  calculator) preflight; job_calculator ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;
   shell)

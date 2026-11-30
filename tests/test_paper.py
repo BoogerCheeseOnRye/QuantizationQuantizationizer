@@ -2329,3 +2329,40 @@ def test_the_router_in_the_weights_is_measured_and_exact():
     section = section.split("<h2>")[0]
     for text in ("Table 85", "161,121", "2.75×", "31/35", "259.76×"):
         assert text in section, text
+
+
+def test_the_calculator_in_the_weights_is_measured_and_exact():
+    """Arithmetic as tensors: exact under lossless, and nobody else computes."""
+    payload = json.loads((PAPER.parent / "data" / "calculator_weights.json").read_text(encoding="utf-8"))
+    assert payload["domain"]["pairs_per_table"] == 65536
+    tables = {table["name"]: table for table in payload["tables"]}
+    assert tables["addition"]["shape"] == [1, 512]
+    assert tables["multiplication"]["shape"] == [256, 256]
+    for table in payload["tables"]:
+        lossless = next(row for row in table["encoders"] if row["mode"] == "lossless")
+        assert lossless["exact_weights"] is True
+        assert lossless["pairs_correct"] == lossless["pairs_total"] == 65536
+        assert 2.0 < lossless["ratio"] < 8.0
+        # An encoder can be exact by accident (a codebook big enough to hold the table).
+        accidents = [row for row in table["encoders"]
+                     if row is not lossless and row["pairs_correct"] == row["pairs_total"]]
+        for row in accidents:
+            assert row["exact_weights"] is True
+            assert row["bytes"] > lossless["bytes"]
+        for row in table["encoders"]:
+            if row is lossless or any(row is other for other in accidents):
+                continue
+            # No lossy archive computes the function, however small it is.
+            assert row["pairs_correct"] < row["pairs_total"] / 10, row
+            assert row["ratio"] > lossless["ratio"]
+    # The accident the section reports: the times table has none.
+    exact_rows = [row for row in tables["addition"]["encoders"]
+                  if row["pairs_correct"] == row["pairs_total"]]
+    assert len(exact_rows) == 2
+    assert all(row["pairs_correct"] < row["pairs_total"]
+               for row in tables["multiplication"]["encoders"] if row["mode"] != "lossless")
+
+    section = PAPER.read_text(encoding="utf-8").split("5.77 The calculator is the weights")[1]
+    section = section.split("<h2>")[0]
+    for text in ("Table 86", "2.98×", "6.81×", "65,536/65,536", "211.75×"):
+        assert text in section, text

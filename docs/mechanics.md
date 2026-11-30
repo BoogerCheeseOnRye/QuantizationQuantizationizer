@@ -124,6 +124,12 @@ queries identically, and the lossless mode keeps it bit for bit at 2.75× (§5.7
 mode rewrites the decisions, so router weights belong in an exact archive —
 `python bat.py compress tmp/toolrx_router.pt --mode lossless`, after
 `python scripts/toolrx_weights.py` writes the checkpoint.
+
+The arithmetic itself can live there too: `scripts/calculator_weights.py` writes an addition
+map (a 1 × 512 layer over one-hot operands) and a 256 × 256 times table, both exact on all
+65,536 operand pairs, and stores them at 2.98× and 6.81× — exactness is cheaper on code than on
+trained weights (§5.77). Archive them with
+`python bat.py compress tmp/calculator_weights.pt --mode lossless`.
 `recovery.py` trains after decompression through a plain `loss_fn(state)` callback:
 
 ```python

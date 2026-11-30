@@ -5351,6 +5351,69 @@
       reproduces the top row. Data: <code>docs/data/toolrx_weights.json</code>.
     </p>
 
+    <h2>5.77 The calculator is the weights</h2>
+    <p>
+      §5.76 stored a router in the weights: a layer that decides. This section stores the
+      arithmetic. Both representations are exact on their whole domain and neither is trained.
+      <em>Addition</em> is a 1 × 2N linear layer over the concatenated one-hot operands, so its
+      512 weights are the numbers that get added — the output is <span class="math"><i>a</i> +
+      <i>b</i></span> because addition is linear in its operands. <em>Multiplication</em> is an
+      N × N bilinear form whose entry (i, j) is <span class="math"><i>i</i> × <i>j</i></span>;
+      on one-hot operands it returns that entry, so its 65,536 weights are the times table.
+      Operands run 0–255, which makes every table 65,536 pairs, and each encoder is judged by
+      decoding the archive and re-running the arithmetic over all of them.
+    </p>
+    <table>
+      <caption><strong>Table 86.</strong> Arithmetic as weights, decode then recompute.
+      <em>pairs</em> counts operand pairs whose result still equals the reference; <em>exact</em>
+      says whether the weight tensor itself came back bit for bit. <em>K = 256</em> on the
+      addition table is exact because the table has exactly 256 distinct values.</caption>
+      <thead>
+        <tr><th>table</th><th>weights</th><th>FP32 bytes</th><th>encoder</th><th>bytes</th>
+        <th>ratio</th><th>pairs</th><th>exact</th></tr>
+      </thead>
+      <tbody>
+        <tr class="highlight"><td rowspan="5">a + b</td><td rowspan="5">512</td><td rowspan="5">2,048</td><td>lossless</td><td>687</td><td>2.98×</td><td>65,536/65,536</td><td>yes</td></tr>
+        <tr><td>codebook K = 256</td><td>1,097</td><td>1.87×</td><td>65,536/65,536</td><td>yes</td></tr>
+        <tr><td>codebook K = 16</td><td>476</td><td>4.30×</td><td>4,096/65,536</td><td>no</td></tr>
+        <tr><td>ternary τ = 0</td><td>380</td><td>5.39×</td><td>255/65,536</td><td>no</td></tr>
+        <tr><td>sparse 0.5</td><td>433</td><td>4.73×</td><td>6/65,536</td><td>no</td></tr>
+        <tr class="highlight"><td rowspan="5">a × b</td><td rowspan="5">65,536</td><td rowspan="5">262,144</td><td>lossless</td><td>38,507</td><td>6.81×</td><td>65,536/65,536</td><td>yes</td></tr>
+        <tr><td>codebook K = 256</td><td>25,800</td><td>10.16×</td><td>84/65,536</td><td>no</td></tr>
+        <tr><td>codebook K = 16</td><td>2,678</td><td>97.89×</td><td>4/65,536</td><td>no</td></tr>
+        <tr><td>ternary τ = 0</td><td>1,238</td><td>211.75×</td><td>511/65,536</td><td>no</td></tr>
+        <tr><td>sparse 0.5</td><td>1,386</td><td>189.14×</td><td>587/65,536</td><td>no</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The first result is that exactness is <em>cheap</em> on a program: 2.98× for addition and
+      6.81× for the times table, against 1.19–1.22× for trained weights (§5.75) and 2.75× for
+      the router (§5.76). Nothing here is redundant in the information-theoretic sense — the
+      times table has 65,536 numbers — but they are small integers in an arithmetic
+      progression, and the planes of an integer weight are almost entirely zero, so the
+      lossless mode finds them. The more a tensor looks like code, the better exact storage
+      pays, which is the opposite of the ordering a reader expects from a compressor.
+    </p>
+    <p>
+      The second is that no lossy encoder computes. Codebook K = 16 on the addition table keeps
+      4,096 of 65,536 sums, one in sixteen, and ternary keeps 255. On the times table the
+      collapse is total: the best lossy archive keeps 84 products out of 65,536, for a nominal
+      10.16×, and the 211.75× ternary archive keeps 511. These ratios are the largest in the
+      paper and they describe an archive that cannot add.
+    </p>
+    <p>
+      The third is the accident. Codebook K = 256 on the addition table is exact — the table has
+      exactly 256 distinct entries and the codebook is large enough to hold them — and it is
+      still the wrong archive, because it costs 1,097 B against the lossless mode's 687 B. An
+      encoder can reproduce a program by luck and by spending more than exactness costs; the
+      ratio is not the test, the function is. That is §7.3's lesson once more, in the shape this
+      part of the paper closes on: a router's decisions and a calculator's values both sit
+      closer together than a quantiser's step, so programs in the weights need an exact
+      archive — and getting one costs 2.75–6.81×, which is the cheapest exact storage in this
+      paper. <code>python bat.py compress tmp/calculator_weights.pt --mode lossless</code>
+      reproduces both top rows. Data: <code>docs/data/calculator_weights.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -5398,7 +5461,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 86.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 87.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -5486,11 +5549,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 87).
+      rule and the same coder (Table 88).
     </p>
     <table>
       <caption>
-        <strong>Table 87.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 88.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -5537,12 +5600,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 88 edits
+      an edit is representable only if it crosses a rounding boundary. Table 89 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 88.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 89.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

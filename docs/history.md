@@ -584,3 +584,11 @@ and keeps only the open items.
   codebook K = 4 keeps 31/35 routes at 27.98×, K = 256 only 33/35 at 11×, sparse at the
   matrix's own zero fraction 5/35, and ternary is non-monotonic (6/35 at τ = 0, 23 at 0.05,
   20 at 0.2 and 260×). Storing a program is exactness work, not ratio work.
+
+- **The calculator is the weights** — §5.77, Table 86. Addition as a 1 × 512 linear layer over
+  one-hot operands and multiplication as a 256 × 256 times table, both exact on all 65,536
+  pairs of a 0–255 domain. Exactness is *cheap* on code: **2.98× and 6.81×** in the lossless
+  mode, against 1.19–1.22× for trained weights and 2.75× for the router. No lossy encoder
+  computes — the best keeps 84 of 65,536 products (codebook K = 256, 10.16×), ternary keeps
+  511 at a nominal 211.75× — and codebook K = 256 on the addition table is exact only by
+  accident, at 1,097 B against the lossless 687 B. Data: `docs/data/calculator_weights.json`.
