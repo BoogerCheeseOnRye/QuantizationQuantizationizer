@@ -28,6 +28,7 @@
 #   ./scripts/local.sh jump                a jump and a store that writes an instruction, §5.87 (~40 s)
 #   ./scripts/local.sh loop                a countdown loop with a conditional exit, §5.88 (~30 s)
 #   ./scripts/local.sh price               all nine machines priced against connections, §5.89 (~15 s)
+#   ./scripts/local.sh check               four held-out circuits against that price, §5.90 (~10 s)
 #   ./scripts/local.sh memory             a machine with memory, §5.85 (~30 s)
 #   ./scripts/local.sh all                test, then conv at seeds 0 1 2, then entropy
 #   ./scripts/local.sh drives             which disks are mounted and writable (start here
@@ -756,6 +757,11 @@ job_price() {
   run price "$REPO" "$PYTHON" scripts/price_machines.py
 }
 
+job_check() {
+  need_venv
+  run check "$REPO" "$PYTHON" scripts/price_check.py
+}
+
 job_memory() {
   need_venv
   run memory "$REPO" "$PYTHON" scripts/gate_memory.py
@@ -880,6 +886,7 @@ case "$JOB" in
   jump) preflight; job_jump ;;
   loop) preflight; job_loop ;;
   price) preflight; job_price ;;
+  check) preflight; job_check ;;
   memory) preflight; job_memory ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;

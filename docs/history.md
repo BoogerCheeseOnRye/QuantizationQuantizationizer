@@ -724,3 +724,11 @@ and keeps only the open items.
   wrong estimator here, because one 15,131 B machine carries 84% of the variance: the eyeballed
   budget 350 + 2.0 × connections lands within **17.2%** on all nine, where the fitted line misses the
   adder by 125%. Data: `docs/data/price_machines.json`.
+- **§5.90** — A price that survives circuits it never saw. The §5.89 budget is *held out*: four new
+  families (16-bit adder, 16-bit incrementer, 6-bit multiplier, 8-bit barrel shifter) are priced from
+  connections before encoding, in the same run. The budget over-predicts all four — by 8.3%, 10.0%,
+  18.0% and 8.3%, mean 12.4% — and is closer than the fitted line on three of them, where the line
+  misses by 26.3%, 76.1% and 54.8%. All four errors are negative, so the rule is a **ceiling** about
+  12% high, not a centre; dividing the bias out would be a fit on the test set and is left undone.
+  Bytes per connection reproduces the width story: 1.84 (multiplier plateau), 2.62 (16-bit adder),
+  3.17 (mux-heavy shifter), 3.54 (incrementer). Data: `docs/data/price_check.json`.

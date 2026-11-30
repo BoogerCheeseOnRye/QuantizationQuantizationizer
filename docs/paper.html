@@ -6267,6 +6267,66 @@
       <code>docs/data/price_machines.json</code>.
     </p>
 
+    <h2>5.90 A price that survives four circuits it never saw</h2>
+    <p>
+      §5.89 ended with a rule chosen by eye and with the admission that it had never met a machine it
+      did not see. This is that meeting. The constants were fixed by the previous section and sit in
+      the probe as literals; the four circuits below were written afterwards, and their predictions
+      are computed from connection counts in the same run that encodes them, so no part of the
+      measurement can have informed the prediction. Four families, none of them in Table 99: the
+      ripple-carry adder at 16 bits, the schoolbook multiplier at 6, a carry chain with one operand
+      fixed at one, and a barrel shifter — a family the paper has not used, three mux stages at four
+      gates per bit per stage.
+    </p>
+    <table>
+      <caption><strong>Table 100.</strong> Four circuits held out from §5.89's rule.
+      <em>budget</em> is 350 + 2.0 × connections; <em>line</em> is the least-squares fit through the
+      nine machines of Table 99. <em>measured</em> is the ternary archive. The errors are measured
+      against each prediction, as a percentage of the prediction.</caption>
+      <thead>
+        <tr><th>circuit</th><th>connections</th><th>rows</th><th>budget</th><th>measured</th>
+        <th>budget error</th><th>line error</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>16-bit adder</td><td>342</td><td>109</td><td>1,034</td><td>897</td><td>−13.3%</td><td>+26.3%</td></tr>
+        <tr><td>16-bit incrementer</td><td>181</td><td>61</td><td>712</td><td>641</td><td>−10.0%</td><td>+76.1%</td></tr>
+        <tr><td>6-bit multiplier</td><td>1,414</td><td>477</td><td>3,178</td><td>2,605</td><td>−18.0%</td><td>−13.6%</td></tr>
+        <tr><td>8-bit barrel shifter</td><td>241</td><td>97</td><td>832</td><td>763</td><td>−8.3%</td><td>+54.8%</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The budget holds its side: it over-predicts all four, by 8.3% to 18.0%, with a mean of 12.4%,
+      and it is the closer of the two on three of them. The fitted line, which looked like a law at
+      R² = 0.9939, misses the incrementer by 76.1%, the shifter by 54.8% and the adder by 26.3%, and
+      the one circuit it wins is the multiplier, whose 1,414 connections land beside the dense cluster
+      at 1,478–1,820 in Table 99 where the line had most of its data.
+    </p>
+    <p>
+      Over-prediction is the right direction for a budget and the wrong one for a law, and that is
+      the difference the two columns measure. A builder who reserves 3,178 B for a 2,605 B machine
+      has slack; a builder who reserves 493 B for a 763 B machine has a broken build. All four errors
+      are negative, so the rule behaved as a ceiling on every circuit it had not seen, and the mean
+      says it is a ceiling about 12% high rather than a centre: dividing out that 12% would fit the
+      slope to this test set, which is the move §5.89 warned against, so the bias is reported and not
+      corrected. Whoever wants a centre rather than a ceiling needs a second set of machines.
+    </p>
+    <p>
+      The mechanism reproduces too, in circuits that were not in the fit. Bytes per connection is
+      1.84 for the 6-bit multiplier — the plateau the memory machines of Table 99 sit on — 2.62 for
+      the 16-bit adder, 3.17 for the mux-heavy shifter and 3.54 for the incrementer. Small circuits
+      and mux trees pay more per connection, exactly as the width story of §5.89 predicts, and the
+      barrel shifter is the case that tests it hardest: its 241 connections cost 3.17 B each, where
+      the 16-bit adder's 342 cost 2.62.
+    </p>
+    <p>
+      Limits. Four circuits, one codec, one generator: ripple-carry addition, schoolbook
+      multiplication, a carry chain and a mux tree, all with weights in {−1, 0, +1} by construction.
+      Nothing here says what happens to a netlist whose weights are real numbers, or to a different
+      coder, and four points cannot distinguish a bias from a coincidence — the mean of 12.4% rests
+      on a spread from 8.3% to 18.0%. <code>python scripts/price_check.py</code> reproduces the
+      table. Data: <code>docs/data/price_check.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -6314,7 +6374,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 100.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 101.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -6402,11 +6462,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 101).
+      rule and the same coder (Table 102).
     </p>
     <table>
       <caption>
-        <strong>Table 101.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 102.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -6453,12 +6513,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 102 edits
+      an edit is representable only if it crosses a rounding boundary. Table 103 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 102.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 103.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

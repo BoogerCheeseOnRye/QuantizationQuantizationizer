@@ -2921,3 +2921,30 @@ def test_connections_price_a_machine_only_to_a_factor():
     section = section.split("<h2>")[0]
     for text in ("Table 99", "0.9939", "2.15", "+125%", "3.76", "1.84", "2,423"):
         assert text in section, text
+
+
+def test_the_price_rule_survives_circuits_it_never_saw():
+    """§5.90: a ceiling on four held-out circuits, where the fitted line misses by 76%."""
+    payload = json.loads((PAPER.parent / "data" / "price_check.json").read_text(
+        encoding="utf-8"))
+    assert payload["rule"]["fixed"] == 350 and payload["rule"]["slope"] == 2.0
+    rows = {row["name"]: row for row in payload["circuits"]}
+    assert len(rows) == 4
+    for row in rows.values():
+        # The budget column is recomputed from the connection count, not trusted as stored.
+        assert row["budget"] == round(350 + 2.0 * row["connections"])
+        assert row["budget_error_percent"] < 0, "a budget must never under-predict"
+        assert abs(row["budget_error_percent"]) < 20
+    summary = payload["summary"]
+    assert summary["budget_wins"] == 3 and summary["circuits"] == 4
+    assert summary["line_worst_percent"] > 70
+    assert rows["6-bit multiplier"]["measured"] == 2605
+    assert rows["8-bit barrel shifter"]["measured"] == 763
+    # The width story reproduces in circuits that were not in the fit.
+    assert rows["6-bit multiplier"]["bytes_per_connection"] < 1.9
+    assert rows["16-bit incrementer"]["bytes_per_connection"] > 3.4
+
+    section = PAPER.read_text(encoding="utf-8").split("5.90 A price that survives")[1]
+    section = section.split("<h2>")[0]
+    for text in ("Table 100", "1,034", "−13.3%", "+76.1%", "12.4%", "18.0%"):
+        assert text in section, text

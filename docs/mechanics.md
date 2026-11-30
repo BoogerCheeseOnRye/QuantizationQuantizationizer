@@ -225,6 +225,13 @@ Bytes per connection falls from 3.76 at 183 connections to 1.84 at 1,820, then r
 clock, whose rows are 2,423 wide — the price tracks **layout width**, not the connection count alone.
 Least squares is the wrong estimator on nine points where one machine carries 84% of the variance:
 the eyeballed budget 350 + 2.0 × connections lands within 17.2% on all nine. `scripts/price_machines.py`.
+
+That budget is then held out against four circuits it never saw — a 16-bit adder, a 16-bit
+incrementer, a 6-bit multiplier and an 8-bit barrel shifter — priced from connections before encoding
+(§5.90). It over-predicts all four by 8.3–18.0% (mean 12.4%) while the fitted line misses by up to
+76.1%, so the rule is a ceiling about 12% high rather than a centre. Bytes per connection reproduces
+the width story: 1.84 for the multiplier at the plateau, 2.62 for the 16-bit adder, 3.17 for the
+mux-heavy shifter, 3.54 for the incrementer. `scripts/price_check.py`.
 `recovery.py` trains after decompression through a plain `loss_fn(state)` callback:
 
 ```python
