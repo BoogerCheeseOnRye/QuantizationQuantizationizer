@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import platform
 import sys
 import time
 from pathlib import Path
@@ -153,6 +154,19 @@ def train(model: nn.Module, data: Dict[str, torch.Tensor], epochs: int) -> None:
         print(f"  epoch {epoch + 1}/{epochs}: train loss {total / x.shape[0]:.4f}")
 
 
+def provenance() -> Dict[str, object]:
+    """Which machine produced a run: a second CPU is a different draw, not a bug."""
+    cpu = platform.machine()
+    try:
+        for line in Path("/proc/cpuinfo").read_text(encoding="utf-8").splitlines():
+            if line.startswith("model name"):
+                cpu = line.split(":", 1)[1].strip()
+                break
+    except OSError:
+        pass
+    return {"cpu": cpu, "threads": int(torch.get_num_threads()), "torch": torch.__version__}
+
+
 def cosine(reference: Dict[str, torch.Tensor], restored: Dict[str, torch.Tensor]) -> float:
     left = torch.cat([restored[name].float().reshape(-1) for name in reference])
     right = torch.cat([reference[name].float().reshape(-1) for name in reference])
@@ -281,6 +295,7 @@ def main() -> int:
         "fp32_bytes": int(fp32_bytes),
         "epochs": int(args.epochs),
         "seed": int(args.seed),
+        "machine": provenance(),
         "baseline_accuracy": round(baseline * 100, 2),
         "per_layer_codebook": per_layer,
         "rows": rows,

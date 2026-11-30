@@ -3224,6 +3224,22 @@
       −0.28 mean with a 0.33-point span, trained ternary −1.21 mean with 0.46, which keeps the conv
       net's ternary arm the best trained result in the paper against the MLP's −2.34 mean.
     </p>
+
+    <p>
+      <strong>Not a CPU artefact, but not bit-reproducible either.</strong> Seed 0 was re-run on a
+      second machine — an ASUS E200HA (Atom x5-Z8350, two threads, the same torch 2.15.0+cpu, the
+      venv and pip cache on an ext4 microSD) — and every arm landed within <strong>2.37
+      points</strong> of the reference draw: codebook 16 by 0.07, the trained ternary arm by 0.82,
+      the trained sparse arm by 2.37. The exception is post-training ternary at τ = 0.1, which
+      moved 5.41 points the better way, −20.75 to −15.34, and is the noisiest arm in the
+      table on both machines. Archive sizes moved by 64 bytes on four arms, 8 bytes on the full
+      stack and not at all on the other seven. The sparse negative reproduces where it matters:
+      post-training 0.95 keeps 9.19% there against 10.99% here, both chance, and the full stack
+      still buys 38.45× by deleting the model. What that means for a reader who re-runs the script
+      is that two threads reproduces a run on the CPU that made it, and a second CPU is a fourth
+      draw from the same distribution — the ranking, the means and the sparse ceiling travel, the
+      digits do not. Data: <code>docs/data/conv_hardware.json</code>.
+    </p>
     <p>
       <strong>Why kernels are expensive.</strong> Under K = 16 the codec charges conv1's 72 weights
       12.889 bits each (2.48×) and fc1's 50,176 weights 3.901 (8.20×); conv2's 1,152 sit at 4.549.

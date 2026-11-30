@@ -790,6 +790,51 @@ def test_the_entropy_section_quotes_its_probe():
     assert check["format_packed_bytes"] < check["huffman_packed_bytes"]
 
 
+def test_the_conv_section_reports_its_cross_machine_run():
+    """5.48: a second CPU reproduces the ranking and the sparse negative, not the digits."""
+    import json
+
+    data = PAPER.parent / "data"
+    reference = json.loads((data / "conv_task.json").read_text(encoding="utf-8"))
+    other = json.loads((data / "conv_hardware.json").read_text(encoding="utf-8"))
+    assert other["seed"] == reference["seed"] == 0
+    assert other["epochs"] == reference["epochs"]
+    assert "Atom" in other["device"], "the data file has to name the machine"
+
+    ref = {row["setting"]: row for row in reference["rows"]}
+    alt = {row["setting"]: row for row in other["rows"]}
+    assert ref.keys() == alt.keys()
+    moves = {name: abs(ref[name]["delta_points"] - alt[name]["delta_points"]) for name in ref}
+    assert max(v for k, v in moves.items() if k != "ternary 0.1") <= 2.5, moves
+    assert moves["ternary 0.1"] <= 6.0, "the noisy arm is allowed to move, and only it"
+    for name in ref:
+        assert abs(ref[name]["archive_bytes"] - alt[name]["archive_bytes"]) <= 64, name
+
+    for payload in (reference, other):
+        rows = {row["setting"]: row for row in payload["rows"]}
+        kept = payload["baseline_accuracy"] + rows["sparse 0.95, full stack"]["delta_points"]
+        assert kept < 15.0, "the sparse negative has to stay a negative on both machines"
+
+    section = PAPER.read_text(encoding="utf-8").split("5.48 A conv net")[1].split("<h2>")[0]
+    assert "Atom x5-Z8350" in section
+    assert "2.37" in section and "5.41" in section, "the paragraph quotes its own moves"
+    assert "9.19%" in section
+    assert "docs/data/conv_hardware.json" in section
+
+
+def test_the_conv_script_records_which_machine_ran_it():
+    """A hardware difference has to be attributable, so every run says where it came from."""
+    import sys
+
+    sys.path.insert(0, str(PAPER.parent.parent / "scripts"))
+    from conv_task import provenance
+
+    info = provenance()
+    assert set(info) == {"cpu", "threads", "torch"}
+    assert isinstance(info["threads"], int) and info["threads"] >= 1
+    assert info["cpu"]
+
+
 def test_the_conv_section_quotes_its_runs():
     """5.48 claims the frontier transfers to 4-D kernels and the sparse headline does not."""
     import json

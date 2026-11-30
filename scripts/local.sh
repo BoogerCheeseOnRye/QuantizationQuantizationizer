@@ -7,7 +7,7 @@
 # every byte it downloads on a disk you choose, and runs one job at a time, logging each.
 #
 #   ./scripts/local.sh setup              venv + CPU torch + pytest/flake8   (once, ~10 min)
-#   ./scripts/local.sh test               the 237-test suite and flake8      (~4 min)
+#   ./scripts/local.sh test               the 239-test suite and flake8      (~4 min)
 #   ./scripts/local.sh conv               the conv-net frontier, §5.48       (~2 min/seed)
 #   ./scripts/local.sh entropy            prefix tax vs rANS, §5.47          (~1 min)
 #   ./scripts/local.sh all                test, then conv at seeds 0 1 2, then entropy
@@ -91,7 +91,7 @@ usage() {
 jobs
   setup      create .venv, install CPU-only torch, pytest and flake8   (once, ~10 min)
   drives     list mounted disks, writable paths and free space (for --home)
-  test       run the 237-test suite and flake8                          (~4 min)
+  test       run the 239-test suite and flake8                          (~4 min)
   conv       train and charge the conv net (paper §5.48)                (~2 min/seed)
   entropy    measure the prefix tax against rANS (paper §5.47)          (~1 min)
   all        test, then conv at seeds 0 1 2, then entropy

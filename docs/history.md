@@ -292,6 +292,13 @@ and keeps only the open items.
   16-entry fp32 codebook is 7.1 bits/weight at 72 weights before the first index; pooling the four
   tables could save at most 176 B, 0.56% of the archive, so that stays a reference to §5.28.
 
+- **The same run on a slower CPU** — §5.48. Seed 0 repeated on an ASUS E200HA (Atom
+  x5-Z8350, two threads, the same torch): every arm within 2.37 points of the reference draw
+  except post-training ternary at τ = 0.1, which moved 5.41 points the better way, and
+  archive sizes moving by at most 64 bytes. Post-training 0.95 still keeps 9.19% — chance, as
+  here — so the sparse negative is a property of the method while the digits are a property of
+  the CPU. `docs/data/conv_hardware.json`.
+
 - **The prefix-code tax** — §5.47, Table 46. Section 6 charges every weight one bit because it is a
   Huffman symbol; reading the symbol streams back out of the archives prices how much of that is
   the code. At τ = 0.1 the payload is 1.5529 bits/weight for symbols whose entropy is 1.3866, and

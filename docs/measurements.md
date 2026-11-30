@@ -391,6 +391,20 @@ the archive: the mechanism is real, the quantity is not.
 Measured by `python scripts/conv_task.py` at `--seed 0`, `--seed 1` and `--seed 2`, which write
 [`docs/data/conv_task.json`](docs/data/conv_task.json) and its `_s1`/`_s2` twins.
 
+### The same seed on a second CPU
+
+Seed 0 was re-run on an ASUS E200HA: Intel Atom x5-Z8350, two threads, torch 2.15.0+cpu, venv and
+pip cache on an ext4 microSD, 212 s against roughly 120 s on the reference machine. Every arm
+landed within 2.37 points of the reference draw — codebook 16 by 0.07, trained ternary by 0.82,
+trained sparse by 2.37 — except post-training ternary at τ = 0.1, which moved 5.41 points the
+better way (−20.75 to −15.34). Archive sizes moved by 64 bytes on four arms, 8 bytes on the
+full stack, and were otherwise identical.
+
+The sparse negative reproduces: post-training 0.95 keeps 9.19% at 16.49× and the full stack 9.21%
+at 38.45×, against 10.99% and 11.00% on the reference machine, chance on both. Training is
+reproducible on the CPU that made a run, not across CPUs, so the ranking and the means are what a
+reader should expect to reproduce. Data: [`docs/data/conv_hardware.json`](docs/data/conv_hardware.json).
+
 ## Prefix vs arithmetic coding (§5.47)
 
 The 526k-parameter MLP's symbol streams, read back out of the archives and coded four ways.
