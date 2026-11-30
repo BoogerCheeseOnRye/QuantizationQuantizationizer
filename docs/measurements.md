@@ -649,6 +649,25 @@ Reproduce with `python scripts/mixed_archive.py --seed 0/1/2` then `--means`; da
 [`docs/data/mixed_archive.json`](docs/data/mixed_archive.json) and its seeds, means in
 [`docs/data/mixed_archive_means.json`](docs/data/mixed_archive_means.json).
 
+### Enumerating the assignment
+
+All 16 assignments of K = 4 or K = 16 to the four weight tensors, three seeds, each a real
+archive measured in zip and deflate and scored. Two rows answer the budget question: the best
+mean accuracy under the K = 8 archive's size is 16/16/4/16 (only conv3 small) at 14,216 B zip,
+9,063 B deflate and −0.13, but with a 0.75 span whose mean rests on one seed's +0.32; the row
+that saves bytes at equal mean accuracy is 16/4/4/16 — conv2 and conv3 at 4 — at 13,107 B zip,
+7,818 B deflate and −0.21 (span 0.43), against uniform K = 8's 14,579 B, 9,450 B and −0.21:
+1,632 B of deflate, 17.3%, for the same mean accuracy. The greedy walk's endpoint (4/4/4/16)
+is 95 B smaller at −0.42, a frontier point the walk could not trade upward because it ranked
+steps by payload and had no stopping rule. The grid also shows losses are not additive:
+4/16/4/4 is −2.51 with a 4.82 span, worse than all-K = 4 (−1.91) at 1,287 more bytes, though
+conv2 alone costs 0.17 at K = 4. Per-tensor argmins are not per-tensor optima.
+
+Reproduce with `python scripts/layer_search.py --seed 0/1/2` then `--means` (21 s per seed
+once the weights are trained); data in
+[`docs/data/layer_search.json`](docs/data/layer_search.json) and its seeds, means in
+[`docs/data/layer_search_means.json`](docs/data/layer_search_means.json).
+
 Reproduce with `python scripts/layout_cost.py`; data in
 [`docs/data/layout_cost.json`](docs/data/layout_cost.json).
 

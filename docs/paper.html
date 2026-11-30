@@ -3715,6 +3715,86 @@
       <code>docs/data/mixed_archive_means.json</code>.
     </p>
 
+    <h2>5.53 Enumerate the choice</h2>
+    <p>
+      §5.51 chose a mixture by downgrading one tensor at a time — whichever downgrade cost the
+      least accuracy from where the walk already was — and ranked its steps by payload bytes.
+      §5.52 wrote that walk's endpoint as a real archive. Neither answers the question a format
+      change has to answer: at this archive size, is this the best assignment? With the field in
+      place every assignment can be built, so this enumerates all sixteen combinations of
+      K = 4 and K = 16 over the four weight tensors, compresses each, measures it in zip and
+      deflate, decodes it and scores it. Table 55 is the grid, and it takes 21 s.
+    </p>
+    <table>
+      <caption><strong>Table 55.</strong> Every assignment of K = 4 or K = 16 to the four weight
+      tensors, mean of three seeds, sorted by deflate bytes. The name is conv1/conv2/conv3/fc;
+      Δ is the held-out change against each seed's baseline with its span. Only tensors that
+      differ from K = 16 are named in the header — naming all four at 8 costs 64 B zip and
+      20 B deflate more than <code>--codebook-size 8</code>, which is the last row.</caption>
+      <thead>
+        <tr><th>conv1/conv2/conv3/fc</th><th>zip</th><th>deflate</th><th>Δ points</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>4/4/4/4</td><td>11,891</td><td>6,520</td><td>−1.91 (3.15)</td></tr>
+        <tr><td>16/4/4/4</td><td>11,955</td><td>6,627</td><td>−1.27 (1.48)</td></tr>
+        <tr><td>4/4/4/16</td><td>13,043</td><td>7,723</td><td>−0.42 (0.54)</td></tr>
+        <tr><td>4/16/4/4</td><td>13,064</td><td>7,807</td><td>−2.51 (4.82)</td></tr>
+        <tr><td><strong>16/4/4/16</strong></td><td>13,107</td><td><strong>7,818</strong></td><td>−0.21 (0.43)</td></tr>
+        <tr><td>16/16/4/4</td><td>13,128</td><td>7,893</td><td>−1.45 (3.08)</td></tr>
+        <tr><td>4/16/4/16</td><td>14,216</td><td>8,972</td><td>−0.64 (0.90)</td></tr>
+        <tr><td>16/16/4/16</td><td>14,216</td><td>9,063</td><td>−0.13 (0.75)</td></tr>
+        <tr><td>4/4/16/4</td><td>15,390</td><td>10,181</td><td>−1.38 (1.73)</td></tr>
+        <tr><td>16/4/16/4</td><td>15,454</td><td>10,275</td><td>−0.80 (0.99)</td></tr>
+        <tr><td>4/4/16/16</td><td>16,542</td><td>11,329</td><td>−0.39 (0.57)</td></tr>
+        <tr><td>4/16/16/4</td><td>16,563</td><td>11,406</td><td>−1.77 (2.99)</td></tr>
+        <tr><td>16/4/16/16</td><td>16,542</td><td>11,421</td><td>−0.11 (0.33)</td></tr>
+        <tr><td>16/16/16/4</td><td>16,563</td><td>11,491</td><td>−0.78 (1.56)</td></tr>
+        <tr><td>4/16/16/16</td><td>17,651</td><td>12,550</td><td>−0.55 (0.90)</td></tr>
+        <tr><td>16/16/16/16</td><td>17,715</td><td>12,624</td><td>−0.04 (0.49)</td></tr>
+        <tr><td>uniform K = 8, <code>--codebook-size 8</code></td><td>14,579</td><td>9,450</td><td>−0.21 (0.35)</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Two rows answer the budget question and they answer it differently. The best mean accuracy
+      under the K = 8 archive's size is <strong>16/16/4/16</strong> — only the largest kernel at
+      the small codebook — at 14,216 B zip, <strong>9,063 B</strong> deflate and −0.13 (span
+      0.75): 387 B below K = 8's 9,450 B and 0.08 points better on the mean. Its span is more
+      than twice K = 8's and its mean rests on seed 2's +0.32, so the accuracy gain is not
+      measurable. The row that saves bytes at equal mean accuracy is <strong>16/4/4/16</strong>:
+      13,107 B zip, 7,818 B deflate, −0.21 (span 0.43) — the same −0.21 as uniform K = 8 for
+      1,632 B less deflate, 17.3%. Seed by seed it is 0.11 points better twice and 0.21 worse
+      once. What the grid supports is the bytes. Naming all four at 8 rather than setting
+      <code>--codebook-size 8</code> costs 20 B deflated, so the saving is not an artefact of
+      which convention is used.
+    </p>
+    <p>
+      The walk's endpoint is a frontier point rather than a mistake: 4/4/4/16 is 7,723 B, 95 B
+      smaller, at −0.42. But the walk never saw that 95 B buys 0.21 points, because its rule was
+      "downgrade the cheapest first" with no stopping rule and no container in the loop — the
+      steps were ranked in payload bits, not in archive bytes. §5.52 shipped the walk's answer;
+      the grid says the better use of the field is to name one tensor fewer and pay 95 B for it.
+    </p>
+    <p>
+      The grid also shows why no allocator should score tensors one at a time. 4/16/4/4 — conv2
+      at the small codebook and conv3 left at 16 — is the worst row in the table: −2.51 points
+      with a 4.82 span, worse on the mean than putting <em>everything</em> at K = 4 (−1.91) while
+      carrying 1,287 more bytes. Yet conv2 alone costs 0.17 points at K = 4 (§5.51). A per-tensor
+      loss is not a per-tensor addend: the classifier's own 4,320 weights and the second kernel's
+      error compound, and the compounding is what the enumeration sees and the argmin cannot.
+      The only allocator worth writing is the one that builds the archive, decodes it and scores
+      it — sixteen of those cost 21 s now.
+    </p>
+    <p>
+      So the option ships as it is and the recommendation changes. On this model the field is
+      best used as <code>--layer-codebook conv2.weight=4 --layer-codebook conv3.weight=4</code>,
+      with conv1 and the classifier left at the 16-entry default: 17.3% less archive for the same
+      mean accuracy, which is the claim the three seeds support. The grid stops at two levels;
+      K = 8 per tensor is the plane it does not cover, and §5.51's per-tensor table is where that
+      plane is priced. Data: <code>docs/data/layer_search.json</code> and its
+      <code>_s1</code>/<code>_s2</code> twins, means in
+      <code>docs/data/layer_search_means.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -3762,7 +3842,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 55.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 56.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -3850,11 +3930,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 56).
+      rule and the same coder (Table 57).
     </p>
     <table>
       <caption>
-        <strong>Table 56.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 57.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -3901,12 +3981,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 57 edits
+      an edit is representable only if it crosses a rounding boundary. Table 58 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 57.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 58.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

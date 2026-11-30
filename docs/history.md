@@ -373,6 +373,13 @@ and keeps only the open items.
   2: every layer already stores its codebook, so a mixture needs no new format version, which
   corrects §5.51's guess. The decode is asserted tensor-equal to the stitched mixture, so the
   two probes measure one object. §5.51's estimate was 182 B low. `docs/data/mixed_archive*`.
+- **Enumerate the choice** — §5.53, Table 55. All 16 assignments of K = 4 or K = 16 to the four
+  tensors, three seeds, each a real archive. Two rows answer the budget question: 16/16/4/16 has
+  the best mean under the K = 8 size (9,063 B, −0.13) but a 0.75 span, while 16/4/4/16 saves the
+  bytes at equal mean — 7,818 B deflate for −0.21 against uniform K = 8's 9,450 B for −0.21,
+  1,632 B or 17.3% less. The greedy endpoint is a frontier point 95 B smaller at −0.42, but the
+  walk ranked steps by payload and had no stopping rule. 4/16/4/4 is the worst row (−2.51, span 4.82), worse than all-K = 4 at more bytes, though
+  conv2 alone costs 0.17: per-tensor losses are not addends. `docs/data/layer_search*`.
 
 
 

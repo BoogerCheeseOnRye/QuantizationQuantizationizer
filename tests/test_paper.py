@@ -1356,3 +1356,62 @@ def test_the_per_tensor_field_is_a_real_archive():
     for text in ("13,043", "7,727", "1,723", "182", "82 times", "version 2",
                  "docs/data/mixed_archive_means.json"):
         assert text in section, text
+
+
+def test_the_per_layer_search_is_exhaustive_and_beats_the_walk():
+    """§5.53: the grid, the assignment it picks, and the non-additivity it exposes."""
+    import itertools
+    import json
+
+    data = PAPER.parent / "data"
+    means = json.loads((data / "layer_search_means.json").read_text(encoding="utf-8"))
+    seeds = [json.loads((data / f"layer_search{tag}.json").read_text(encoding="utf-8"))
+             for tag in ("", "_s1", "_s2")]
+    assert means["seeds"] == [row["seed"] for row in seeds] == [0, 1, 2]
+
+    rows = {row["assignment"]: row for row in means["rows"]}
+    expected = {"/".join(str(level) for level in combo)
+                for combo in itertools.product(means["levels"], repeat=4)}
+    assert set(rows) == expected and len(rows) == 16, "every assignment of two levels to four tensors"
+    for key, row in rows.items():
+        deltas = [next(r for r in payload["rows"] if r["assignment"] == key)["delta_points"]
+                  for payload in seeds]
+        assert row["delta_by_seed"] == deltas
+        assert abs(sum(deltas) / 3 - row["delta_points"]) < 0.02
+        assert row["delta_span"] == round(max(deltas) - min(deltas), 2)
+
+    # The all-16 row is the archive §5.50 measured, seed by seed.
+    sweep = {row["codebook_size"]: row
+             for row in json.loads((data / "codebook_sweep.json").read_text(encoding="utf-8"))["rows"]}
+    seed0 = {row["assignment"]: row for row in seeds[0]["rows"]}
+    assert seed0["16/16/16/16"]["zip_bytes"] == sweep[16]["archive_bytes"]
+    assert seed0["16/16/16/16"]["deflate_bytes"] == sweep[16]["deflate_bytes"]
+
+    best = means["best_under_k8_bytes"]
+    k8 = means["uniform_k8"]
+    assert best["assignment"] == "16/16/4/16", "best mean under the K = 8 size"
+    assert best["deflate_bytes"] < k8["deflate_bytes"]
+    assert best["delta_span"] > k8["delta_span"], "and its mean rests on a wider spread"
+    # The byte claim is a different row: same mean accuracy, 17% fewer bytes.
+    equal = rows["16/4/4/16"]
+    assert abs(equal["delta_points"] - k8["delta_points"]) < 0.01
+    assert equal["deflate_bytes"] < 0.9 * k8["deflate_bytes"]
+    assert abs(k8["deflate_bytes"] - 9450) <= 25, "naming all four at 8 costs about 20 B"
+
+    # The walk's endpoint is cheaper and worse: a frontier point, not a dominated one.
+    greedy = rows["4/4/4/16"]
+    assert greedy["deflate_bytes"] < equal["deflate_bytes"]
+    assert greedy["delta_points"] < equal["delta_points"]
+    assert means["greedy_dominated_by"] == [], "nothing dominates the walk's answer"
+
+    # Losses are not addends: the worst assignment costs more bytes than all-K = 4.
+    worst = min(rows.values(), key=lambda row: row["delta_points"])
+    assert worst["assignment"] == "4/16/4/4"
+    assert worst["deflate_bytes"] > rows["4/4/4/4"]["deflate_bytes"]
+    assert worst["delta_span"] > 4.0
+    assert abs(rows["4/4/4/4"]["delta_points"] - (-1.91)) < 0.02, "5.50 recorded -1.91"
+
+    section = PAPER.read_text(encoding="utf-8").split("5.53 Enumerate the choice")[1].split("<h2>")[0]
+    assert "Table 55" in section
+    for text in ("16/16/4/16", "9,063", "16/4/4/16", "7,818", "1,632", "17.3%", "95 B", "4.82"):
+        assert text in section, text
