@@ -3541,6 +3541,33 @@
       <code>docs/data/codebook_sweep.json</code> and its <code>_s1</code>/<code>_s2</code> twins,
       means in <code>docs/data/codebook_sweep_means.json</code>.
     </p>
+    <figure>
+      <div class="chart" id="figure-frontier" style="background:#fff; border:1px solid var(--line); border-radius:10px; padding:0.5rem;"></div>
+      <figcaption>
+        <strong>Figure 2.</strong> Rate against accuracy for every measured arm of the
+        conv-dominant model, three-seed means from <code>docs/data/frontier.json</code>. Large
+        markers are the shipped deflate container, small grey ones are zip, which is the
+        container every table in this paper was measured in; colour is the family (navy codebook,
+        orange ternary, green sparse, purple trained through the quantiser). The frontier is the
+        upper right: codebook 16 at 7.29× for -0.04 points, K = 8 at
+        9.74× for −0.21. Five arms sit below the axis at −6 points — sparse 0.95 at 8.84× and -86.64 points; sparse 0.95, full stack at 27.62× and -86.64 points; sparse 0.9 at 7.66× and -84.85 points; ternary 0.3 at 9.37× and -77.70 points; ternary 0.2 at 8.89× and -10.75 points — and are
+        listed here rather than drawn, because plotting them would flatten the region the
+        frontier lives in.
+      </figcaption>
+    </figure>
+
+    <figure>
+      <div class="chart" id="figure-time" style="background:#fff; border:1px solid var(--line); border-radius:10px; padding:0.5rem;"></div>
+      <figcaption>
+        <strong>Figure 3.</strong> Rate against decompress time, the efficiency the last three
+        rounds were about. Navy points are Huffman archives, orange points are the same archives
+        with <code>--flat</code>, which trades about 1% of the bytes for a fixed code width and
+        decodes roughly four to six times faster. Time is the whole decompress, from
+        <code>docs/data/decode_speed.json</code>; both models are plotted, and the tooltip names
+        the model and mode.
+      </figcaption>
+    </figure>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -4096,6 +4123,7 @@ python bat.py decompress model.thebat -o restored.pt</code></pre>
   </article>
 
   <script src="data/results.js"></script>
+  <script src="data/frontier.js"></script>
   <script src="charts.js"></script>
   <script>
     (function () {
@@ -4120,6 +4148,55 @@ python bat.py decompress model.thebat -o restored.pt</code></pre>
         xFormat: function (value) { return value.toFixed(0) + "×"; },
         yFormat: function (value) { return value.toFixed(2); }
       });
+
+      var frontier = window.BAT_FRONTIER;
+      var rateHost = document.getElementById("figure-frontier");
+      if (frontier && rateHost) {
+        var zipPoints = frontier.rate_accuracy.map(function (p) {
+          return {
+            x: p.zip_ratio, y: p.delta_points, label: p.label + " (zip)",
+            color: "#b9b9b9", radius: 3.5
+          };
+        });
+        var shipPoints = frontier.rate_accuracy.map(function (p) {
+          return {
+            x: p.deflate_ratio || p.zip_ratio, y: p.delta_points,
+            label: p.label + " (" + p.family + ", deflate)", color: p.color, radius: 6
+          };
+        });
+        window.BatCharts.scatter(rateHost, {
+          points: zipPoints.concat(shipPoints),
+          xLabel: "compression ratio (×)",
+          yLabel: "accuracy change (points)",
+          yDomain: [-6.4, 0.8],
+          xDomain: [0, 28],
+          xFormat: function (value) { return value.toFixed(0) + "×"; },
+          yFormat: function (value) { return (value > 0 ? "+" : "") + value.toFixed(1); }
+        });
+      }
+
+      var timeHost = document.getElementById("figure-time");
+      if (frontier && timeHost) {
+        var walkPoints = frontier.rate_time.map(function (p) {
+          return {
+            x: p.ratio, y: p.decompress_ms, label: p.label + " (Huffman)",
+            color: "#2f6f9f", radius: 5
+          };
+        });
+        var flatPoints = frontier.rate_time.map(function (p) {
+          return {
+            x: p.flat_ratio, y: p.flat_decompress_ms, label: p.label + " (--flat)",
+            color: "#d1832f", radius: 5
+          };
+        });
+        window.BatCharts.scatter(timeHost, {
+          points: walkPoints.concat(flatPoints),
+          xLabel: "compression ratio (×)",
+          yLabel: "decompress (ms)",
+          xFormat: function (value) { return value.toFixed(0) + "×"; },
+          yFormat: function (value) { return value.toFixed(2); }
+        });
+      }
     })();
   </script>
 </body>

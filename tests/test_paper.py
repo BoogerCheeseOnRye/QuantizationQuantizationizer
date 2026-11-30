@@ -790,6 +790,45 @@ def test_the_entropy_section_quotes_its_probe():
     assert check["format_packed_bytes"] < check["huffman_packed_bytes"]
 
 
+def test_the_scatter_points_come_from_the_measurements():
+    """§5.50 Figures 2 and 3: every plotted point traces back to a measured arm."""
+    import json
+
+    data = PAPER.parent / "data"
+    payload = json.loads((data / "frontier.json").read_text(encoding="utf-8"))
+    html = PAPER.read_text(encoding="utf-8")
+    assert "figure-frontier" in html and "figure-time" in html
+    assert "data/frontier.js" in html, "the figure script has to be loaded by the paper"
+
+    plotted = payload["rate_accuracy"]
+    assert len(plotted) >= 8
+    for point in plotted:
+        assert point["delta_points"] >= payload["off_chart_floor"], point["label"]
+        assert point["deflate_ratio"] is None or point["deflate_ratio"] >= point["zip_ratio"], (
+            "deflate cannot be larger than zip on the same arm by this much")
+        assert point["color"].startswith("#")
+    sizes = {p["label"]: p["zip_ratio"] for p in plotted}
+    means = json.loads((data / "codebook_sweep_means.json").read_text(encoding="utf-8"))
+    for row in means["rows"]:
+        assert abs(sizes[f"codebook {row['codebook_size']}"] - row["zip_ratio"]) < 0.01
+
+    off_chart = payload["off_chart"]
+    assert len(off_chart) >= 4
+    for point in off_chart:
+        assert point["delta_points"] < payload["off_chart_floor"]
+    caption = html.split("Figure 2.</strong>")[1].split("</figcaption>")[0]
+    for point in off_chart:
+        assert f"{point['zip_ratio']}×" in caption, "off-chart arms are named in the caption"
+
+    times = payload["rate_time"]
+    assert len(times) == 8
+    faster = [p for p in times if p["flat_decompress_ms"] < 0.9 * p["decompress_ms"]]
+    assert len(faster) >= 4, "the flat figure has to show a real decoding win"
+    for point in times:
+        # Sparse is untouched by --flat, so the invariant is "never much worse", not "faster".
+        assert point["flat_decompress_ms"] < 1.05 * point["decompress_ms"], point["mode"]
+
+
 def test_the_codebook_sweep_matches_its_seeds():
     """§5.50: the means are the means, the knee is where the section says, and 5.49 reproduces."""
     import json
