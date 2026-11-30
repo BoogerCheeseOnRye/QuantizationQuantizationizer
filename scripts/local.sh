@@ -115,6 +115,7 @@ jobs
   rowarchive the row layer measured as real archives (§5.57)
   rowsmall   the same sweep where rows are 432, 288 and 144 weights (§5.58)
   rowauto    the 'auto' policy on both nets (§5.59)
+  rowbare    bare 'auto' on three models, MLP rows (§5.60)
   entropy    measure the prefix tax against rANS (paper §5.47)          (~1 min)
   all        test, then conv at seeds 0 1 2, then entropy
   shell      open a shell with the venv active
@@ -470,6 +471,26 @@ job_rowauto() {
     --output row_auto_small
 }
 
+job_rowbare() {
+  need_venv
+  local seed tag out
+  for seed in $SEEDS; do
+    if [ "$seed" = 0 ]; then tag=""; else tag="_s$seed"; fi
+    run "rowbare-conv$seed" "$REPO" "$PYTHON" scripts/row_archive.py --bare-auto \
+      --output row_bare --seed "$seed" --tag "$tag" --reuse || return 1
+    run "rowbare-small$seed" "$REPO" "$PYTHON" scripts/row_archive.py --model conv-dominant \
+      --bare-auto --output row_bare_small --seed "$seed" --tag "$tag" --reuse || return 1
+    run "rowbare-mlp$seed" "$REPO" "$PYTHON" scripts/row_archive.py --model digit \
+      --bare-auto --train --output row_bare_mlp --seed "$seed" --tag "$tag" || return 1
+    run "rowmlp$seed" "$REPO" "$PYTHON" scripts/row_archive.py --model digit \
+      --train --output row_mlp --seed "$seed" --tag "$tag" || return 1
+  done
+  for out in row_bare row_bare_small row_bare_mlp row_mlp; do
+    run "rowbare-$out-means" "$REPO" "$PYTHON" scripts/row_archive.py --means \
+      --output "$out"
+  done
+}
+
 job_rows() {
   need_venv
   local seed tag
@@ -550,6 +571,7 @@ case "$JOB" in
   rowarchive) preflight; job_rowarchive ;;
   rowsmall) preflight; job_rowsmall ;;
   rowauto) preflight; job_rowauto ;;
+  rowbare) preflight; job_rowbare ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;
   shell)

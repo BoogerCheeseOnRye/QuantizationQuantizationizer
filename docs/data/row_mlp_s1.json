@@ -1,0 +1,186 @@
+{
+  "task": "the row-grained codebook layer as an archive, on the digit net",
+  "model": "digit",
+  "rows": {
+    "fc1.weight": {
+      "width": 784,
+      "ratio": 5.9,
+      "spread": 0.174
+    },
+    "fc2.weight": {
+      "width": 128,
+      "ratio": 1.19,
+      "spread": 0.057
+    }
+  },
+  "seed": 1,
+  "targets": [
+    "fc1.weight"
+  ],
+  "shares": [
+    1.0,
+    0.9,
+    0.8,
+    0.7,
+    0.6
+  ],
+  "levels": [
+    8,
+    16
+  ],
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) E-2388G CPU @ 3.20GHz",
+    "threads": 2,
+    "torch": "2.15.0+cpu"
+  },
+  "parameters": 101770,
+  "fp32_bytes": 407080,
+  "baseline_accuracy": 96.16,
+  "archives": [
+    {
+      "label": "one codebook, K = 8",
+      "target": "fc1.weight",
+      "kind": "codebook",
+      "kinds": {
+        "fc1.weight": "codebook",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "zip_bytes": 40781,
+      "deflate_bytes": 35335,
+      "layer_payload_bytes": 35946.0,
+      "rows_at": null,
+      "container_round_trip": true,
+      "accuracy": 95.84,
+      "delta_points": -0.32
+    },
+    {
+      "label": "one codebook, K = 16",
+      "target": "fc1.weight",
+      "kind": "codebook",
+      "kinds": {
+        "fc1.weight": "codebook",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "zip_bytes": 54477,
+      "deflate_bytes": 50300,
+      "layer_payload_bytes": 49590.0,
+      "rows_at": null,
+      "container_round_trip": true,
+      "accuracy": 95.97,
+      "delta_points": -0.19
+    },
+    {
+      "label": "rows fc1.weight at 100%",
+      "target": "fc1.weight",
+      "kind": "codebook-rows",
+      "kinds": {
+        "fc1.weight": "codebook-rows",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "zip_bytes": 66690,
+      "deflate_bytes": 59753,
+      "layer_payload_bytes": 61154.0,
+      "rows_at": {
+        "16": 128
+      },
+      "container_round_trip": true,
+      "accuracy": 96.15,
+      "delta_points": -0.01
+    },
+    {
+      "label": "rows fc1.weight at 90%",
+      "target": "fc1.weight",
+      "kind": "codebook-rows",
+      "kinds": {
+        "fc1.weight": "codebook-rows",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "zip_bytes": 60930,
+      "deflate_bytes": 54341,
+      "layer_payload_bytes": 55375.0,
+      "rows_at": {
+        "4": 2,
+        "8": 39,
+        "16": 87
+      },
+      "container_round_trip": true,
+      "accuracy": 96.14,
+      "delta_points": -0.02
+    },
+    {
+      "label": "rows fc1.weight at 80%",
+      "target": "fc1.weight",
+      "kind": "codebook-rows",
+      "kinds": {
+        "fc1.weight": "codebook-rows",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "zip_bytes": 55234,
+      "deflate_bytes": 48635,
+      "layer_payload_bytes": 49727.0,
+      "rows_at": {
+        "4": 2,
+        "8": 81,
+        "16": 45
+      },
+      "container_round_trip": true,
+      "accuracy": 96.16,
+      "delta_points": -0.0
+    },
+    {
+      "label": "rows fc1.weight at 70%",
+      "target": "fc1.weight",
+      "kind": "codebook-rows",
+      "kinds": {
+        "fc1.weight": "codebook-rows",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "zip_bytes": 49538,
+      "deflate_bytes": 42313,
+      "layer_payload_bytes": 44027.0,
+      "rows_at": {
+        "4": 2,
+        "8": 123,
+        "16": 3
+      },
+      "container_round_trip": true,
+      "accuracy": 96.16,
+      "delta_points": -0.0
+    },
+    {
+      "label": "rows fc1.weight at 60%",
+      "target": "fc1.weight",
+      "kind": "codebook-rows",
+      "kinds": {
+        "fc1.weight": "codebook-rows",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "zip_bytes": 43842,
+      "deflate_bytes": 36811,
+      "layer_payload_bytes": 38327.0,
+      "rows_at": {
+        "4": 50,
+        "8": 77,
+        "16": 1
+      },
+      "container_round_trip": true,
+      "accuracy": 96.13,
+      "delta_points": -0.03
+    }
+  ],
+  "note": "every archive is measured from the artifact in both containers and decoded; each decodes through packed+zlib again and is asserted to give the same weights, so the container in the table is the container that ships"
+}

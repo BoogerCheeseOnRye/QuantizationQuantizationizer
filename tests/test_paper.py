@@ -1679,3 +1679,43 @@ def test_the_auto_policy_declines_without_a_cost():
     assert "Table 61" in section
     for text in ("488 B", "1.8%", "two of the three", "byte-identical"):
         assert text in section, text
+
+
+def test_the_bare_auto_policy_costs_nothing_where_it_declines():
+    """§5.60: '--row-codebook auto' on three models, and the MLP win the guard declines."""
+    import json
+
+    data = PAPER.parent / "data"
+    means = {name: json.loads((data / f"{name}_means.json").read_text(encoding="utf-8"))
+             for name in ("row_bare", "row_bare_small", "row_bare_mlp", "row_mlp")}
+    assert all(row["container_round_trip"]
+               for name in means for row in means[name]["archives"])
+
+    conv = means["row_bare"]["archives"]
+    plain_conv = next(row for row in conv if row["label"] == "one codebook, K = 16")
+    auto_conv = next(row for row in conv if row["label"] == "rows auto, every tensor")
+    assert plain_conv["deflate_bytes"] - auto_conv["deflate_bytes"] == 487
+    assert auto_conv["kinds"]["fc1.weight"] == "codebook-rows"
+    assert auto_conv["delta_points"] >= plain_conv["delta_points"] - 0.01
+
+    # A decline is the plain archive to the byte, on both models the policy says no to.
+    for name in ("row_bare_small", "row_bare_mlp"):
+        plain = next(row for row in means[name]["archives"]
+                     if row["label"] == "one codebook, K = 16")
+        auto = next(row for row in means[name]["archives"]
+                    if row["label"] == "rows auto, every tensor")
+        assert auto["deflate_bytes"] == plain["deflate_bytes"], name
+        assert "codebook-rows" not in set((auto["kinds"] or {}).values()), name
+
+    # The MLP's rows are the biggest win in the run, and auto declines it: 15.7% for 0.09.
+    mlp = means["row_mlp"]["archives"]
+    plain_mlp = next(row for row in mlp if row["label"] == "one codebook, K = 16")
+    rows_70 = next(row for row in mlp if row["label"] == "rows fc1.weight at 70%")
+    assert plain_mlp["deflate_bytes"] - rows_70["deflate_bytes"] == 7878
+    assert rows_70["delta_points"] > plain_mlp["delta_points"]
+
+    # Width and row spread are recorded because neither predicts which tensor pays.
+    conv_rows = means["row_bare"]["rows"]["fc1.weight"]
+    mlp_rows = means["row_bare_mlp"]["rows"]["fc1.weight"]
+    assert conv_rows["width"] == mlp_rows["width"] == 784
+    assert mlp_rows["ratio"] > conv_rows["ratio"]

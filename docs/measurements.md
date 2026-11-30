@@ -763,6 +763,31 @@ for the 23k net), then `--means`; data in
 [`docs/data/row_auto_means.json`](docs/data/row_auto_means.json) and
 [`docs/data/row_auto_small_means.json`](docs/data/row_auto_small_means.json).
 
+### A third model, and what a guard cannot see (§5.60)
+
+`--row-codebook auto` without a tensor name offers every encoded weight to §5.59's policy. On
+the 52k net it takes fc1 — 26,037 B of deflate against 26,524 B, 487 B or 1.8%, one byte inside
+§5.59's 488 because the header records `"*"` instead of the tensor name. On the 23k conv-dominant
+net and on §5.31's MNIST classifier (784 → 128 → 10, 101,770 weights, FP32 96.10/96.16/96.31%) it
+declines every tensor on every seed and both archives are byte-identical to the plain ones
+(12,624 B and 50,334 B).
+
+The MLP is where the guard costs something. Its fc1 (128×784) at a 70% row budget is 42,456 B
+of deflate against 50,334 B for `--codebook-size 16`: 7,878 B or 15.7% smaller, more than the
+13.1% §5.57 measured on the conv net, for 0.09 points. The row curve is flat in accuracy all the
+way down to 60% (36,749 B, −0.12), and `auto` still declines it because at matched payload the
+row plan's squared error is higher. Two candidate explanations fail: width is the same 784 on
+both tensors that pay and don't, and the MLP's rows are the more extreme of the two (row-norm
+max/min 4.85 and spread 0.197 against the conv net's 3.50 and 0.403), so "the rows differ more"
+does not predict the win either.
+
+Reproduce with `python scripts/local.sh rowbare` (it trains the MLP and caches it in
+`tmp/digit_state*.pt`); data in [`docs/data/row_bare_means.json`](docs/data/row_bare_means.json),
+[`docs/data/row_bare_small_means.json`](docs/data/row_bare_small_means.json),
+[`docs/data/row_bare_mlp_means.json`](docs/data/row_bare_mlp_means.json) and
+[`docs/data/row_mlp_means.json`](docs/data/row_mlp_means.json), each seed file carrying its
+tensors' row widths, norm ratios and spreads under `rows`.
+
 Reproduce with `python scripts/layout_cost.py`; data in
 [`docs/data/layout_cost.json`](docs/data/layout_cost.json).
 

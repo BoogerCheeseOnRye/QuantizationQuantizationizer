@@ -1084,6 +1084,8 @@ class ModelCompressor:
             return base
         else:
             share = self.row_codebook_shares.get(name)
+            if share is None:
+                share = self.row_codebook_shares.get("*")
             if share is not None:
                 entry, row_bits = self._encode_row_arm(weight, share)
                 if entry is not None:
@@ -1468,20 +1470,25 @@ class ModelCompressor:
     def _record_row_codebooks(self, artifact: Dict[str, object],
                               layers: Dict[str, Dict[str, object]]) -> None:
         """Record which tensor took a row budget, and reject names that cannot take one."""
-        missing = [name for name in self.row_codebook_shares if name not in layers]
+        named = [name for name in self.row_codebook_shares if name != "*"]
+        missing = [name for name in named if name not in layers]
         if missing:
             raise ValueError(f"row_codebook_shares names tensors not in the model: {missing}")
-        raw = [name for name in self.row_codebook_shares
-               if layers[name].get("kind") == "raw"]
+        raw = [name for name in named if layers[name].get("kind") == "raw"]
         if raw:
             raise ValueError(
                 "row_codebook_shares names tensors stored raw (below the encoding "
                 f"floor): {raw}"
             )
-        effective = {name: share for name, share in self.row_codebook_shares.items()
-                     if layers[name].get("kind") == "codebook-rows"}
+        accepted = {name for name, layer in layers.items()
+                    if layer.get("kind") == "codebook-rows"}
         # 'auto' may decline every tensor: record nothing then, so asking for the policy is
         # never more expensive than not asking for it.
+        if "*" in self.row_codebook_shares:
+            effective = {"*": self.row_codebook_shares["*"]} if accepted else {}
+        else:
+            effective = {name: share for name, share in self.row_codebook_shares.items()
+                         if name in accepted}
         if effective:
             artifact["config"]["row_codebook_shares"] = effective
 

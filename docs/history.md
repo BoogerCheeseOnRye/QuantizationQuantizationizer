@@ -427,6 +427,13 @@ and keeps only the open items.
   on the 23k net it declines all three tensors on all three seeds and the archives are
   byte-identical to the plain ones. A decline records nothing, so asking for the policy costs
   nothing. `docs/data/row_auto*`.
+- **A third model, and what a guard cannot see** — §5.60, Tables 62–63. The bare form
+  `--row-codebook auto` on three models: 487 B (1.8%) on the 52k net, byte-identical archives on
+  the 23k net and on §5.31's MNIST classifier (101,770 weights, a real task) where all are
+  declined. The MLP is where the guard costs: its fc1 at a 70% row budget is 7,878 B or 15.7%
+  smaller than K = 16 for 0.09 points, more than §5.57's 13.1%, and `auto` declines it because
+  it prices squared error at matched payload, not accuracy. Width and row spread both fail to
+  predict which tensor pays. `docs/data/row_bare*`, `row_mlp*`.
 
 
 

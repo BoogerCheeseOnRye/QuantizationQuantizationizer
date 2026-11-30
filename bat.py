@@ -73,6 +73,12 @@ def parse_row_codebook(pairs) -> dict:
     """Turn repeated ``--row-codebook LAYER=SHARE`` options into a mapping."""
     shares = {}
     for pair in pairs:
+        if "=" not in str(pair):
+            if str(pair).lower() != "auto":
+                raise click.BadParameter(
+                    f"--row-codebook takes LAYER=SHARE or 'auto', got {pair!r}")
+            shares["*"] = "auto"
+            continue
         name, _, raw = str(pair).rpartition("=")
         if not name or not raw:
             raise click.BadParameter(f"--row-codebook takes LAYER=SHARE, got {pair!r}")
@@ -154,7 +160,8 @@ def compressor_options(function):
             metavar="LAYER=SHARE",
             help=(
                 "Give every row of one tensor its own codebook, spending SHARE of what "
-                "all its rows at --codebook-size would cost: --row-codebook fc1.weight=0.8. "
+                "all its rows at --codebook-size would cost: --row-codebook fc1.weight=0.8, "
+                "or --row-codebook auto to let every tensor decide (paper §5.59). "
                 "Rows are downgraded to K/2 and K/4 where that adds least error per byte "
                 "saved; each row's size is stored, so decoding needs no policy (paper §5.57)."
             ),
