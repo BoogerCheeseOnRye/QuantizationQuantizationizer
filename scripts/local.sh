@@ -126,6 +126,7 @@ jobs
   blockauto  the per-tensor block policy on four models (§5.67)
   blockbands the auto guard's error band swept on four models (§5.68)
   blockrows784 the block policy at 784 weights and four row counts (§5.69)
+  blockwidthrows the block policy on 384/96-wide tensors at four row counts (§5.70)
   entropy    measure the prefix tax against rANS (paper §5.47)          (~1 min)
   all        test, then conv at seeds 0 1 2, then entropy
   shell      open a shell with the venv active
@@ -645,6 +646,20 @@ job_blockrows784() {
   run blockrows784-means "$REPO" "$PYTHON" scripts/block_rows784.py --means
 }
 
+job_blockwidthrows() {
+  need_venv
+  local width seed tag
+  for width in 384 96; do
+    for seed in $SEEDS; do
+      if [ "$seed" = 0 ]; then tag=""; else tag="_s$seed"; fi
+      run "blockwidthrows-$width-$seed" "$REPO" "$PYTHON" scripts/block_widths_rows.py \
+        --width "$width" --seed "$seed" --tag "$tag" --train || return 1
+    done
+    run "blockwidthrows-$width-means" "$REPO" "$PYTHON" scripts/block_widths_rows.py \
+      --width "$width" --means || return 1
+  done
+}
+
 job_rows() {
   need_venv
   local seed tag
@@ -736,6 +751,7 @@ case "$JOB" in
   blockauto) preflight; job_blockauto ;;
   blockbands) preflight; job_blockbands ;;
   blockrows784) preflight; job_blockrows784 ;;
+  blockwidthrows) preflight; job_blockwidthrows ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;
   shell)

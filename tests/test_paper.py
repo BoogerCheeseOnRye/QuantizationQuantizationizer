@@ -2099,3 +2099,52 @@ def test_the_block_layer_saves_more_as_the_784_tensor_grows():
     section = PAPER.read_text(encoding="utf-8").split("5.69 The 784 rule")[1].split("<h2>")[0]
     for text in ("Table 78", "80,303", "19.9%", "96.67%"):
         assert text in section, text
+
+
+def test_the_block_layer_needs_width_and_rows_together():
+    """§5.70: the 784 row trend does not carry to 384 or 96 wide."""
+    import json
+
+    def means(width):
+        return json.loads((PAPER.parent / "data" / f"block_widths_rows_{width}_means.json")
+                          .read_text(encoding="utf-8"))
+
+    wide, narrow = means(384), means(96)
+    assert [row["width"] for row in wide["archives"]] == [384] * 12
+    assert narrow["target"] == "fc2.weight" and wide["target"] == "fc2.weight"
+
+    def payloads(data):
+        plain, rows = {}, set()
+        for row in data["archives"]:
+            rows.add(row["hidden"])
+            if row["label"] == "plain, K = 16":
+                plain[row["hidden"]] = row["layer_payload_bytes"]
+        return plain, sorted(rows)
+
+    wide_plain, rows = payloads(wide)
+    assert rows == [32, 64, 96, 256]
+    wide_saved = [1 - next(r["layer_payload_bytes"] for r in wide["archives"]
+                           if r["hidden"] == h and r["label"] == "block auto:2")
+                  / wide_plain[h] for h in rows]
+    assert not all(wide_saved[i] < wide_saved[i + 1] for i in range(3)), wide_saved
+    assert round(wide_saved[0] * 100, 1) == 13.7 and round(wide_saved[-1] * 100, 1) == 18.7
+    plain_256 = next(r for r in wide["archives"]
+                     if r["hidden"] == 256 and r["label"] == "plain, K = 16")
+    auto_256 = next(r for r in wide["archives"]
+                    if r["hidden"] == 256 and r["label"] == "block auto")
+    assert auto_256["layer_payload_bytes"] == plain_256["layer_payload_bytes"], "declined"
+    assert auto_256["deflate_bytes"] == plain_256["deflate_bytes"]
+
+    narrow_plain, _ = payloads(narrow)
+    accepted = [r["hidden"] for r in narrow["archives"]
+                if r["label"] == "block auto:2"
+                and r["layer_payload_bytes"] < narrow_plain[r["hidden"]]]
+    assert accepted == [256], accepted
+    saved = 1 - next(r["layer_payload_bytes"] for r in narrow["archives"]
+                     if r["hidden"] == 256 and r["label"] == "block auto:2") / narrow_plain[256]
+    assert round(saved * 100, 1) == 11.4
+
+    section = PAPER.read_text(encoding="utf-8").split("5.70 Width and rows together")[1]
+    section = section.split("<h2>")[0]
+    for text in ("Table 79", "13.7%", "11.4%", "25,088", "12,288"):
+        assert text in section, text

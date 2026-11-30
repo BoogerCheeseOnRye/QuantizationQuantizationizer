@@ -502,6 +502,11 @@ and keeps only the open items.
   declines the 25k-weight tensor and accepts the rest at ≤ 0.03 points. The best archive is
   R = 256 at band 2: 80,303 B against 100,242, 19.9% smaller, accuracy identical at 96.67%.
   `docs/data/block_rows784*`.
+- **Width and rows together** — §5.70, Table 79. The 784 row trend does not carry: at 384 wide
+  the payload saving is 13.7/11.0/13.8/18.7% as rows quadruple, and at 96 wide only the
+  256-row tensor is accepted (11.4% for 0.01 points). 25,088 weights at 784 is declined while
+  12,288 at 384 is accepted, so shape and band decide together and neither dimension alone
+  predicts the guard. The §5.69 title is corrected in place. `docs/data/block_widths_rows_*`.
 
 
 
