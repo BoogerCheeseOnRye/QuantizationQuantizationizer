@@ -833,6 +833,28 @@ Reproduce with `python scripts/local.sh transformerrows`; data in
 [`docs/data/transformer_rows_means.json`](docs/data/transformer_rows_means.json), each seed
 file recording both tensors' row widths, norm ratios and spreads under `rows`.
 
+### The shape §5.57 predicted, at 1,024 rows of 64 (§5.63)
+
+§5.57 predicted that 1,024 rows of 64 weights would stop paying; every row measured since was
+96 to 784 wide. This probe builds the shape: MNIST at 8×8 through a 64 → 1,024 → 10 MLP
+(76,810 parameters, three seeds, FP32 94.98/94.78/94.90%), whose `fc1` is 1,024 rows of 64 and
+85.3% of the parameters.
+
+Every row budget loses. The K = 16 archive is 41,980 B of deflate; rows at 100% are 107,978 B
+(2.57×), and even the most aggressive 60% budget is 71,496 B (1.70×). Accuracy does not
+change — the mean stays between −0.17 and −0.20 against −0.25 for plain, inside a 0.2–0.3
+span — so the rows pay 70% more bytes for nothing. At 60% the walk leaves 29 rows at K = 4,
+910 at K = 8 and 85 at K = 16, so 995 of 1,024 rows still pay at least 0.5 B/weight for their
+codebook.
+
+Bare `auto` declines every tensor on all three seeds, byte-identically. The 10%/1.00 band
+declines on two seeds and accepts on the third, where it takes `fc2` — 10 rows of 1,024, the
+model's only wide matrix — for 735 B of that seed's archive and 0.18 points.
+
+Reproduce with `python scripts/local.sh narrowrows`; data in
+[`docs/data/narrow_rows_means.json`](docs/data/narrow_rows_means.json), each seed file
+carrying the tensor's row width, norm ratio and spread under `rows`.
+
 Reproduce with `python scripts/layout_cost.py`; data in
 [`docs/data/layout_cost.json`](docs/data/layout_cost.json).
 

@@ -118,6 +118,7 @@ jobs
   rowbare    bare 'auto' on three models, MLP rows (§5.60)
   rowguard   the loosened 'auto:SAVE:BAND' guard swept (§5.61)
   transformerrows the row layer on a transformer, both row directions (§5.62)
+  narrowrows the row layer at 1,024 rows of 64 (§5.63)
   entropy    measure the prefix tax against rANS (paper §5.47)          (~1 min)
   all        test, then conv at seeds 0 1 2, then entropy
   shell      open a shell with the venv active
@@ -525,6 +526,17 @@ job_transformerrows() {
   run transformerrows-means "$REPO" "$PYTHON" scripts/transformer_rows.py --means
 }
 
+job_narrowrows() {
+  need_venv
+  local seed tag
+  for seed in $SEEDS; do
+    if [ "$seed" = 0 ]; then tag=""; else tag="_s$seed"; fi
+    run "narrowrows$seed" "$REPO" "$PYTHON" scripts/narrow_rows.py \
+      --seed "$seed" --tag "$tag" --train || return 1
+  done
+  run narrowrows-means "$REPO" "$PYTHON" scripts/narrow_rows.py --means
+}
+
 job_rows() {
   need_venv
   local seed tag
@@ -608,6 +620,7 @@ case "$JOB" in
   rowbare) preflight; job_rowbare ;;
   rowguard) preflight; job_rowguard ;;
   transformerrows) preflight; job_transformerrows ;;
+  narrowrows) preflight; job_narrowrows ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;
   shell)

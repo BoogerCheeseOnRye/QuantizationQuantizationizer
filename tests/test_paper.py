@@ -1829,3 +1829,46 @@ def test_the_row_layer_pays_by_direction_not_family():
     assert "Table 66" in section
     for text in ("19.2%", "6.8%", "2.2%", "0.0008", "36,864", "1.51"):
         assert text in section, text
+
+
+def test_the_row_layer_stops_paying_at_64_weights_a_row():
+    """§5.63: a 1,024×64 tensor makes every row archive 1.7–2.6× the plain one."""
+    import json
+
+    data = PAPER.parent / "data"
+    means = json.loads((data / "narrow_rows_means.json").read_text(encoding="utf-8"))
+    seeds = [json.loads((data / f"narrow_rows{tag}.json").read_text(encoding="utf-8"))
+             for tag in ("", "_s1", "_s2")]
+    assert means["seeds"] == [0, 1, 2] == [payload["seed"] for payload in seeds]
+    assert means["baselines"] == [94.98, 94.78, 94.9]
+    assert means["rows"]["fc1.weight"]["width"] == 64
+    assert all(row["container_round_trip"] for row in means["archives"])
+
+    by = {row["label"]: row for row in means["archives"]}
+    plain = by["one codebook, K = 16"]
+    assert (plain["deflate_bytes"], plain["delta_points"]) == (41980, -0.25)
+    declined = by["rows auto, every tensor"]
+    assert declined["accepted"] == 0 and declined["row_policy"] is None
+    assert declined["deflate_bytes"] == plain["deflate_bytes"]
+
+    # Every budget is a loss, and by a widening margin as the row budget grows.
+    for share, size in ((100, 107978), (90, 99867), (80, 90787), (70, 81456), (60, 71496)):
+        entry = by[f"rows fc1.weight at {share}%"]
+        assert entry["deflate_bytes"] == size, share
+        assert entry["deflate_bytes"] > plain["deflate_bytes"], share
+        assert entry["kind"] == "codebook-rows", share
+    assert by["rows fc1.weight at 60%"]["rows_at"] == {"4": 29, "8": 910, "16": 85}
+
+    # The guard's own decision: two seeds say no, and the one that says yes takes fc2.
+    assert [payload["archives"][3]["row_policy"] for payload in seeds] == [
+        None, None, {"*": "auto:0.1:1"}]
+    accepted = seeds[2]["archives"][3]
+    assert accepted["kinds"]["fc1.weight"] == "codebook"
+    assert accepted["kinds"]["fc2.weight"] == "codebook-rows"
+    assert seeds[2]["archives"][1]["deflate_bytes"] - accepted["deflate_bytes"] == 735
+
+    section = PAPER.read_text(encoding="utf-8").split("5.63 The shape §5.57 predicted")[1]
+    section = section.split("<h2>")[0]
+    assert "Table 67" in section
+    for text in ("2.57×", "1.70×", "995", "735 B", "0.18 points", "85.3%"):
+        assert text in section, text

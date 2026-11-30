@@ -4370,6 +4370,69 @@
       <code>docs/data/transformer_rows_means.json</code>.
     </p>
 
+    <h2>5.63 The shape §5.57 predicted, at 1,024 rows of 64</h2>
+    <p>
+      §5.57 ended with a prediction instead of a measurement: a matrix with 1,024 rows of 64
+      weights would pay 1,024 codebooks and 1,024 tables, and at that width the row would stop
+      being the cheap unit. Every row measured since has been 96 to 784 weights wide. This
+      section builds the shape the prediction is about — MNIST at 8×8, 64 features, through a
+      64 → 1,024 → 10 MLP — so <code>fc1</code> is 1,024 rows of 64 and 85.3% of the model's
+      76,810 parameters. Three training runs give FP32 test accuracies of 94.98/94.78/94.90%.
+      Table 67 codes that one tensor with rows and leaves <code>fc2</code> alone.
+    </p>
+    <table>
+      <caption><strong>Table 67.</strong> The row layer on a 1,024×64 tensor, mean of three
+      seeds, every archive decoded and scored. Δ is the held-out change against each seed's
+      baseline with its span; × plain is the deflate size relative to the K = 16 archive of
+      the same seed.</caption>
+      <thead>
+        <tr><th>Archive</th><th>zip</th><th>deflate</th><th>× plain</th><th>Δ points</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>one codebook, K = 8</td><td>35,362</td><td>31,852</td><td>0.76×</td><td>−0.72 (0.34)</td></tr>
+        <tr><td>one codebook, K = 16</td><td>45,346</td><td>41,980</td><td>1.00×</td><td>−0.25 (0.27)</td></tr>
+        <tr><td>bare <code>auto</code> (declined)</td><td>45,346</td><td>41,980</td><td>1.00×</td><td>−0.25 (0.27)</td></tr>
+        <tr><td>rows, every row at 16</td><td>137,367</td><td>107,978</td><td>2.57×</td><td>−0.17 (0.22)</td></tr>
+        <tr><td>rows at 90%</td><td>127,831</td><td>99,867</td><td>2.38×</td><td>−0.17 (0.26)</td></tr>
+        <tr><td>rows at 80%</td><td>118,274</td><td>90,787</td><td>2.16×</td><td>−0.18 (0.29)</td></tr>
+        <tr><td>rows at 70%</td><td>108,695</td><td>81,456</td><td>1.94×</td><td>−0.19 (0.33)</td></tr>
+        <tr><td>rows at 60%</td><td>99,138</td><td>71,496</td><td>1.70×</td><td>−0.20 (0.29)</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Every budget loses. At 100% the archive is 107,978 B, 2.57 times the plain one; the walk
+      takes it down to 71,496 B at 60%, still 1.70 times. Accuracy is not what fails — the mean
+      sits between −0.17 and −0.20 against −0.25 for plain, inside a span of 0.2 to 0.3 — so the
+      rows buy 70% more bytes for nothing. The prediction is confirmed without a caveat: at 64
+      weights a row, the row is not the cheap unit.
+    </p>
+    <p>
+      The arithmetic is in the archive. A K = 16 row carries a 64-byte codebook, one byte per
+      weight at this width, and even K = 4 costs 0.25 B/weight, against 64 bytes once for the
+      whole tensor in the plain layer. The budget walk spends its budget on levels, not on
+      removing tables: at 60% it leaves 29 rows at K = 4, 910 at K = 8 and 85 still at K = 16,
+      so 995 of the 1,024 rows pay at least half a byte per weight for their book. No ordering
+      of these rows can undo that; the format would have to share a table between rows, which is
+      a different layer.
+    </p>
+    <p>
+      The guards are measured on the same runs. The bare one declines every tensor on all three
+      seeds and the archives are byte-identical to plain. The 10%/1.00 band declines on two
+      seeds and accepts on the third, where it takes <code>fc2</code> — the model's only wide
+      matrix, 10 rows of 1,024 — for 735 B off that seed's archive, 1.75%, and 0.18 points. The
+      promise is per tensor, so a 10% cut of a 10-row tensor is a fraction of a percent of the
+      model. The width rule holds inside one model: the 64-wide tensor never pays, and the one
+      that nearly does is the 1,024-wide one.
+    </p>
+    <p>
+      §5.58 put the boundary between 144 and 288 weights a row; the transformer's 96 cost 6.8%
+      and this 64 costs 70%, so below the boundary, narrowing the row makes it worse quickly.
+      The next step for this shape is not another budget — it is a layer that shares one table
+      across rows, which is a new format and has not been built. Data:
+      <code>docs/data/narrow_rows.json</code> with its <code>_s1</code>/<code>_s2</code> twins,
+      means in <code>docs/data/narrow_rows_means.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -4417,7 +4480,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 67.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 68.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -4505,11 +4568,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 68).
+      rule and the same coder (Table 69).
     </p>
     <table>
       <caption>
-        <strong>Table 68.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 69.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -4556,12 +4619,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 69 edits
+      an edit is representable only if it crosses a rounding boundary. Table 70 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 69.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 70.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

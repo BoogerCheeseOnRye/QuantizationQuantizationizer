@@ -450,6 +450,13 @@ and keeps only the open items.
   0.0183 seed span. On the 96-wide `linear1`, same weights and transposed shape, they make
   the archive 19.2% larger at 100% and 6.8% at 60%. `auto` and `auto:0.10:1.00` decline every
   tensor, byte-identically. `docs/data/transformer_rows*`.
+- **The shape §5.57 predicted, at 1,024 rows of 64** — §5.63, Table 67. An 8×8-MNIST
+  64 → 1,024 → 10 MLP (76,810 parameters) puts the row layer on the 1,024×64 `fc1`. Every
+  budget loses: 107,978 B at 100% (2.57× the plain 41,980 B) and still 71,496 B at 60%
+  (1.70×), with accuracy unchanged. At 60% the walk still leaves 995 of the 1,024 rows paying
+  at least 0.5 B/weight for their table. Bare `auto` declines every tensor on all three
+  seeds; the 10%/1.00 band takes `fc2`, the 10×1,024 matrix, on one seed for 735 B and 0.18
+  points. `docs/data/narrow_rows*`.
 
 
 
