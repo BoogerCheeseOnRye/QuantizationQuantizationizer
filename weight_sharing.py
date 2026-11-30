@@ -40,6 +40,8 @@ MAX_CODEBOOK_SIZE = 256
 AUTO_REFERENCE = 0.2
 AUTO_GRID = (0.0, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9)
 AUTO_OBJECTIVES = ("sse", "cosine")
+# The budgets the loosened 'auto:SAVE:BAND' guard is allowed to walk down to.
+ROW_AUTO_SHARES = (1.0, 0.95, 0.9, 0.85, 0.8, 0.75, 0.7, 0.65, 0.6, 0.55, 0.5)
 
 
 def _check_layer_codebook_sizes(sizes: Dict[str, int]) -> None:
@@ -52,10 +54,42 @@ def _check_layer_codebook_sizes(sizes: Dict[str, int]) -> None:
             )
 
 
+def _row_auto_knobs(share) -> Optional[Tuple[float, float]]:
+    """Parse 'auto' or 'auto:SAVE:BAND', or return ``None`` for a plain budget fraction."""
+    if share == "auto":
+        return (0.0, 0.0)
+    if not (isinstance(share, str) and share.startswith("auto:")):
+        return None
+    parts = share.split(":")
+    try:
+        saving, band = float(parts[1]), float(parts[2])
+    except (IndexError, ValueError) as exc:
+        raise ValueError(
+            f"row_codebook_shares value {share!r} must be 'auto:SAVE:BAND'"
+        ) from exc
+    if len(parts) != 3 or not 0.0 <= saving < 1.0 or band < 0.0:
+        raise ValueError(
+            f"row_codebook_shares value {share!r} must be 'auto:SAVE:BAND' with "
+            "0 <= SAVE < 1 and BAND >= 0"
+        )
+    return (saving, band)
+
+
+def _canonical_row_share(share) -> object:
+    """One spelling per policy, so an artifact records what the CLI would write."""
+    knobs = _row_auto_knobs(share)
+    if knobs is None:
+        return float(share)
+    saving, band = knobs
+    if not saving and not band:
+        return "auto"
+    return f"auto:{saving:g}:{band:g}"
+
+
 def _check_row_codebook_shares(shares: Dict[str, object]) -> None:
     """Reject a row budget that is not a fraction of the all-rows-at-K cost, or 'auto'."""
     for name, share in shares.items():
-        if share == "auto":
+        if _row_auto_knobs(share) is not None:
             continue
         if not 0.0 < float(share) <= 1.0:
             raise ValueError(
@@ -977,7 +1011,7 @@ class ModelCompressor:
         }
         _check_layer_codebook_sizes(self.layer_codebook_sizes)
         self.row_codebook_shares = {
-            str(name): ("auto" if str(share) == "auto" else float(share))
+            str(name): _canonical_row_share(share)
             for name, share in (row_codebook_shares or {}).items()
         }
         _check_row_codebook_shares(self.row_codebook_shares)
@@ -1159,8 +1193,9 @@ class ModelCompressor:
 
     def _encode_row_arm(self, weight: torch.Tensor, share):
         """The layer the row arm writes, or ``(None, 0)`` when 'auto' declines it."""
-        if share == "auto":
-            return self._row_auto(weight)
+        knobs = _row_auto_knobs(share)
+        if knobs is not None:
+            return self._row_auto(weight, *knobs)
         return self._encode_rows(weight, share)
 
     def _encode_rows(self, weight: torch.Tensor, share: float):
@@ -1176,14 +1211,17 @@ class ModelCompressor:
         chosen = self._row_plan(options, float(share))
         return self._assemble_rows(options, chosen, levels)
 
-    def _row_auto(self, weight: torch.Tensor):
-        """Rows only where they fit one codebook's payload and reconstruct better.
+    def _row_auto(self, weight: torch.Tensor, saving: float = 0.0, band: float = 0.0):
+        """Rows only where they keep a promise that can be checked at encode time.
 
-        The decision uses no data outside the tensor: fit the single codebook this archive
-        would have written, give the row walk exactly its payload, and keep the rows only if
-        the reconstruction error is lower. A tensor of short rows pays one codebook per row
-        and loses this test; a wide one wins it. The kind is stored in the layer, so a
-        decoder never re-runs the comparison.
+        Bare 'auto' -- both knobs zero -- is §5.59's guard: fit the single codebook this
+        archive would have written, give the row walk exactly its payload, and keep the rows
+        only if the reconstruction error is lower. The two-number form, 'auto:SAVE:BAND',
+        is the looser trade §5.60 left open: walk the row budgets down and take the smallest
+        archive that gives up at least ``saving`` of the single codebook's payload while its
+        reconstruction error stays within ``band`` of that codebook's. Either way the
+        decision uses no data outside the tensor, and the kind and per-row K are stored, so
+        a decoder never re-runs it.
         """
         levels = self._row_levels()
         comp = StructuredWeightSharing(self.codebook_size).compress_layer(weight)
@@ -1197,13 +1235,29 @@ class ModelCompressor:
                               ).pow(2).mean())
         options = self._row_options(weight, levels)
         rows = len(options)
-        top = sum(row[-1]["bits"] for row in options)
-        budget = max(int(single_bits) - rows * (8 + 32 + 32), 1)
-        chosen = self._row_plan(options, min(1.0, budget / max(top, 1)))
-        row_error = sum(row[index]["error"] for row, index in zip(options, chosen)) / rows
-        if row_error >= single_error:
+        overhead = rows * (8 + 32 + 32)
+        if not saving and not band:
+            top = sum(row[-1]["bits"] for row in options)
+            budget = max(int(single_bits) - overhead, 1)
+            chosen = self._row_plan(options, min(1.0, budget / max(top, 1)))
+            row_error = sum(row[index]["error"] for row, index in zip(options, chosen)) / rows
+            if row_error >= single_error:
+                return None, 0
+            return self._assemble_rows(options, chosen, levels)
+        best = None
+        for share in ROW_AUTO_SHARES:
+            chosen = self._row_plan(options, share)
+            entry, bits = self._assemble_rows(options, chosen, levels)
+            if bits > single_bits * (1.0 - saving):
+                continue
+            row_error = sum(row[index]["error"] for row, index in zip(options, chosen)) / rows
+            if row_error > single_error * (1.0 + band):
+                continue
+            if best is None or bits < best[0]:
+                best = (bits, entry)
+        if best is None:
             return None, 0
-        return self._assemble_rows(options, chosen, levels)
+        return best[1], int(best[0])
 
     @staticmethod
     def _assemble_rows(options, chosen, levels):

@@ -788,6 +788,29 @@ Reproduce with `python scripts/local.sh rowbare` (it trains the MLP and caches i
 [`docs/data/row_mlp_means.json`](docs/data/row_mlp_means.json), each seed file carrying its
 tensors' row widths, norm ratios and spreads under `rows`.
 
+### A looser guard, and who sets it (§5.61)
+
+`--row-codebook auto:SAVE:BAND` walks the row budgets from 100% down to 50% in 5% steps and
+keeps the smallest payload that saves at least SAVE of the single codebook's and stays within
+BAND of its squared error; bare `auto` is the same guard with both numbers zero and reproduces
+§5.60 to the byte.
+
+At SAVE = 10% no model accepts at band 0.25 (the conv net on one seed of three), the conv net
+accepts on two seeds at 0.50 and all three at 0.75, and the MLP on two seeds at 0.75 and all
+three at 1.00. The 23k conv-dominant net declines every band up to 1.00 and writes the plain
+archive, 12,624 B.
+
+At band 1.00 the conv net's fc1 comes to 20,555 B of deflate against 26,524 B — 5,969 B or
+22.5% — for 0.21 points (on seed 0 its 64 rows end as 24 at K = 4 and 40 at K = 8, none at 16).
+The MLP's fc1 comes to 42,461 B against 50,334 B, 7,873 B or 15.6%, for +0.09 points: §5.60's
+declined win, now taken. Across every seed a decline is byte-identical to the plain archive.
+
+Reproduce with `python scripts/local.sh rowguard`; data in
+[`docs/data/row_guard_means.json`](docs/data/row_guard_means.json),
+[`docs/data/row_guard_small_means.json`](docs/data/row_guard_small_means.json) and
+[`docs/data/row_guard_mlp_means.json`](docs/data/row_guard_mlp_means.json), each seed file
+recording the policy each tensor took under `row_policy`.
+
 Reproduce with `python scripts/layout_cost.py`; data in
 [`docs/data/layout_cost.json`](docs/data/layout_cost.json).
 

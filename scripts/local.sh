@@ -116,6 +116,7 @@ jobs
   rowsmall   the same sweep where rows are 432, 288 and 144 weights (§5.58)
   rowauto    the 'auto' policy on both nets (§5.59)
   rowbare    bare 'auto' on three models, MLP rows (§5.60)
+  rowguard   the loosened 'auto:SAVE:BAND' guard swept (§5.61)
   entropy    measure the prefix tax against rANS (paper §5.47)          (~1 min)
   all        test, then conv at seeds 0 1 2, then entropy
   shell      open a shell with the venv active
@@ -491,6 +492,27 @@ job_rowbare() {
   done
 }
 
+job_rowguard() {
+  need_venv
+  local seed tag out
+  for seed in $SEEDS; do
+    if [ "$seed" = 0 ]; then tag=""; else tag="_s$seed"; fi
+    run "rowguard-conv$seed" "$REPO" "$PYTHON" scripts/row_archive.py --bare-auto \
+      --policy auto:0.10:0.25 --policy auto:0.10:0.50 --policy auto:0.10:0.75 \
+      --policy auto:0.10:1.00 --output row_guard --seed "$seed" --tag "$tag" --reuse || return 1
+    run "rowguard-small$seed" "$REPO" "$PYTHON" scripts/row_archive.py --model conv-dominant \
+      --bare-auto --policy auto:0.10:0.25 --policy auto:0.10:0.50 --policy auto:0.10:0.75 \
+      --policy auto:0.10:1.00 --output row_guard_small --seed "$seed" --tag "$tag" --reuse || return 1
+    run "rowguard-mlp$seed" "$REPO" "$PYTHON" scripts/row_archive.py --model digit \
+      --bare-auto --policy auto:0.10:0.25 --policy auto:0.10:0.50 --policy auto:0.10:0.75 \
+      --policy auto:0.10:1.00 --output row_guard_mlp --seed "$seed" --tag "$tag" --train || return 1
+  done
+  for out in row_guard row_guard_small row_guard_mlp; do
+    run "rowguard-$out-means" "$REPO" "$PYTHON" scripts/row_archive.py --means \
+      --output "$out"
+  done
+}
+
 job_rows() {
   need_venv
   local seed tag
@@ -572,6 +594,7 @@ case "$JOB" in
   rowsmall) preflight; job_rowsmall ;;
   rowauto) preflight; job_rowauto ;;
   rowbare) preflight; job_rowbare ;;
+  rowguard) preflight; job_rowguard ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;
   shell)

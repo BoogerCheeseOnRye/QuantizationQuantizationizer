@@ -1719,3 +1719,66 @@ def test_the_bare_auto_policy_costs_nothing_where_it_declines():
     mlp_rows = means["row_bare_mlp"]["rows"]["fc1.weight"]
     assert conv_rows["width"] == mlp_rows["width"] == 784
     assert mlp_rows["ratio"] > conv_rows["ratio"]
+
+
+def test_the_loosened_guard_buys_the_mlp_trade():
+    """§5.61: auto:0.10:1.00 takes the MLP win, a fifth of the conv net, and no narrow net."""
+    import json
+
+    data = PAPER.parent / "data"
+    names = ("row_guard", "row_guard_small", "row_guard_mlp")
+    means = {name: json.loads((data / f"{name}_means.json").read_text(encoding="utf-8"))
+             for name in names}
+    seeds = {name: [json.loads((data / f"{name}{tag}.json").read_text(encoding="utf-8"))
+                    for tag in ("", "_s1", "_s2")] for name in names}
+    bands = ("0.25", "0.5", "0.75", "1")
+    for name, payload in means.items():
+        assert payload["policies"] == ["auto"] + [f"auto:0.1:{band}" for band in bands]
+        assert all(row["container_round_trip"] for row in payload["archives"])
+        assert len(payload["archives"]) == 2 + 1 + len(bands) + 1
+
+    def row(payload, label):
+        return next(entry for entry in payload["archives"] if entry["label"] == label)
+
+    def accepted(payload, band):
+        return row(payload, f"rows auto, save 10%, band {band}")["accepted"]
+
+    conv, narrow, mlp = (means[name] for name in names)
+    plain = row(conv, "one codebook, K = 16")
+    guard = row(conv, "rows auto, save 10%, band 1")
+    assert (plain["deflate_bytes"], guard["deflate_bytes"]) == (26524, 20555)
+    assert guard["delta_points"] == -0.49 and guard["accepted"] == 3
+    assert guard["kinds"]["fc1.weight"] == "codebook-rows"
+    assert guard["layer_payload_bytes"] < plain["layer_payload_bytes"], "payload, not just zip"
+    # 24 rows at K = 4 and 40 at K = 8: the band is spent on the small books, not on 16.
+    assert guard["rows_at"] == {"4": 24, "8": 40}
+
+    mlp_plain = row(mlp, "one codebook, K = 16")
+    mlp_guard = row(mlp, "rows auto, save 10%, band 1")
+    assert (mlp_plain["deflate_bytes"], mlp_guard["deflate_bytes"]) == (50334, 42461)
+    assert mlp_guard["delta_points"] > mlp_plain["delta_points"]
+    assert mlp_guard["accepted"] == 3
+
+    narrow_plain = row(narrow, "one codebook, K = 16")
+    for band in bands:
+        entry = row(narrow, f"rows auto, save 10%, band {band}")
+        assert entry["row_policy"] is None, band
+        assert entry["deflate_bytes"] == narrow_plain["deflate_bytes"], band
+        assert entry["accepted"] == 0, band
+
+    # The seed split is the finding: the same net needs 0.25–0.75, the MLP needs 1.00.
+    assert [accepted(conv, band) for band in bands] == [1, 2, 3, 3]
+    assert [accepted(mlp, band) for band in bands] == [0, 0, 2, 3]
+
+    # A decline is the plain archive to the byte, on every seed of the model it refuses.
+    for payload in seeds["row_guard_mlp"] + seeds["row_guard_small"]:
+        plain_seed = payload["archives"][1]
+        for entry in payload["archives"][2:]:
+            if entry["row_policy"] is None:
+                assert entry["deflate_bytes"] == plain_seed["deflate_bytes"]
+
+    section = PAPER.read_text(encoding="utf-8").split("5.61 A looser guard, and who sets it")[1]
+    section = section.split("<h2>")[0]
+    assert "Table 64" in section and "Table 65" in section
+    for text in ("22.5%", "15.6%", "5,969 B", "7,873 B", "0.09 points", "auto:0.10:1.00"):
+        assert text in section, text

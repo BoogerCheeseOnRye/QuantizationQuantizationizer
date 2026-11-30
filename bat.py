@@ -69,21 +69,40 @@ def parse_layer_codebook(pairs) -> dict:
     return sizes
 
 
+def _row_auto_sentinel(raw, pair) -> str:
+    """Normalise 'auto' or 'auto:SAVE:BAND' so an artifact records one spelling."""
+    text = str(raw).lower()
+    if text == "auto":
+        return "auto"
+    if text.startswith("auto:"):
+        parts = text.split(":")
+        try:
+            saving, band = float(parts[1]), float(parts[2])
+        except (IndexError, ValueError) as exc:
+            raise click.BadParameter(
+                f"--row-codebook {pair!r}: 'auto' takes no numbers, or auto:SAVE:BAND, "
+                "e.g. auto:0.10:0.25") from exc
+        if len(parts) != 3 or not 0.0 <= saving < 1.0 or band < 0.0:
+            raise click.BadParameter(
+                f"--row-codebook {pair!r}: 'auto:SAVE:BAND' needs 0 <= SAVE < 1 "
+                "and BAND >= 0")
+        return f"auto:{saving:g}:{band:g}"
+    raise click.BadParameter(f"--row-codebook {pair!r}: SHARE must be a number or 'auto'")
+
+
 def parse_row_codebook(pairs) -> dict:
     """Turn repeated ``--row-codebook LAYER=SHARE`` options into a mapping."""
     shares = {}
     for pair in pairs:
-        if "=" not in str(pair):
-            if str(pair).lower() != "auto":
-                raise click.BadParameter(
-                    f"--row-codebook takes LAYER=SHARE or 'auto', got {pair!r}")
-            shares["*"] = "auto"
+        text = str(pair)
+        if "=" not in text:
+            shares["*"] = _row_auto_sentinel(text, pair)
             continue
-        name, _, raw = str(pair).rpartition("=")
+        name, _, raw = text.rpartition("=")
         if not name or not raw:
             raise click.BadParameter(f"--row-codebook takes LAYER=SHARE, got {pair!r}")
-        if raw.lower() == "auto":
-            shares[name] = "auto"
+        if raw.lower().startswith("auto"):
+            shares[name] = _row_auto_sentinel(raw, pair)
             continue
         try:
             shares[name] = float(raw)
@@ -161,7 +180,9 @@ def compressor_options(function):
             help=(
                 "Give every row of one tensor its own codebook, spending SHARE of what "
                 "all its rows at --codebook-size would cost: --row-codebook fc1.weight=0.8, "
-                "or --row-codebook auto to let every tensor decide (paper §5.59). "
+                "or --row-codebook auto to let every tensor decide (paper §5.59); "
+                "auto:SAVE:BAND accepts only rows that save SAVE of the plain payload "
+                "within BAND of its error (paper §5.61). "
                 "Rows are downgraded to K/2 and K/4 where that adds least error per byte "
                 "saved; each row's size is stored, so decoding needs no policy (paper §5.57)."
             ),

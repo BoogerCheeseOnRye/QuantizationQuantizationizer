@@ -1,0 +1,272 @@
+{
+  "task": "the row-grained codebook layer as an archive, on the conv net",
+  "model": "conv",
+  "rows": {
+    "conv1.weight": {
+      "width": 9,
+      "ratio": 1.63,
+      "spread": 0.146
+    },
+    "conv2.weight": {
+      "width": 72,
+      "ratio": 2.79,
+      "spread": 0.285
+    },
+    "fc1.weight": {
+      "width": 784,
+      "ratio": 3.5,
+      "spread": 0.403
+    },
+    "fc2.weight": {
+      "width": 64,
+      "ratio": 1.16,
+      "spread": 0.046
+    }
+  },
+  "seed": 0,
+  "targets": [
+    "fc1.weight"
+  ],
+  "shares": [
+    1.0,
+    0.9,
+    0.8,
+    0.7,
+    0.6
+  ],
+  "policies": [
+    "auto",
+    "auto:0.1:0.25",
+    "auto:0.1:0.5",
+    "auto:0.1:0.75",
+    "auto:0.1:1"
+  ],
+  "levels": [
+    8,
+    16
+  ],
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) E-2388G CPU @ 3.20GHz",
+    "threads": 2,
+    "torch": "2.15.0+cpu"
+  },
+  "parameters": 52138,
+  "fp32_bytes": 208552,
+  "baseline_accuracy": 98.12,
+  "archives": [
+    {
+      "label": "one codebook, K = 8",
+      "target": "fc1.weight",
+      "kind": "codebook",
+      "kinds": {
+        "conv1.weight": "codebook",
+        "conv1.bias": "raw",
+        "conv2.weight": "codebook",
+        "conv2.bias": "raw",
+        "fc1.weight": "codebook",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "zip_bytes": 24051,
+      "deflate_bytes": 18629,
+      "layer_payload_bytes": 17072.0,
+      "rows_at": null,
+      "container_round_trip": true,
+      "accuracy": 97.43,
+      "delta_points": -0.69
+    },
+    {
+      "label": "one codebook, K = 16",
+      "target": "fc1.weight",
+      "kind": "codebook",
+      "kinds": {
+        "conv1.weight": "codebook",
+        "conv1.bias": "raw",
+        "conv2.weight": "codebook",
+        "conv2.bias": "raw",
+        "fc1.weight": "codebook",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "zip_bytes": 31667,
+      "deflate_bytes": 26555,
+      "layer_payload_bytes": 24469.0,
+      "rows_at": null,
+      "container_round_trip": true,
+      "accuracy": 97.77,
+      "delta_points": -0.35
+    },
+    {
+      "label": "rows auto, every tensor",
+      "target": "fc1.weight",
+      "kind": "codebook-rows",
+      "kinds": {
+        "conv1.weight": "codebook",
+        "conv1.bias": "raw",
+        "conv2.weight": "codebook",
+        "conv2.bias": "raw",
+        "fc1.weight": "codebook-rows",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "row_policy": {
+        "*": "auto"
+      },
+      "zip_bytes": 32682,
+      "deflate_bytes": 25773,
+      "layer_payload_bytes": 24621.0,
+      "rows_at": {
+        "4": 22,
+        "8": 4,
+        "16": 38
+      },
+      "container_round_trip": true,
+      "accuracy": 97.73,
+      "delta_points": -0.39
+    },
+    {
+      "label": "rows auto, save 10%, band 0.25",
+      "target": "fc1.weight",
+      "kind": "codebook",
+      "kinds": {
+        "conv1.weight": "codebook",
+        "conv1.bias": "raw",
+        "conv2.weight": "codebook",
+        "conv2.bias": "raw",
+        "fc1.weight": "codebook",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "zip_bytes": 31667,
+      "deflate_bytes": 26555,
+      "layer_payload_bytes": 24469.0,
+      "rows_at": null,
+      "container_round_trip": true,
+      "accuracy": 97.77,
+      "delta_points": -0.35
+    },
+    {
+      "label": "rows auto, save 10%, band 0.5",
+      "target": "fc1.weight",
+      "kind": "codebook-rows",
+      "kinds": {
+        "conv1.weight": "codebook",
+        "conv1.bias": "raw",
+        "conv2.weight": "codebook",
+        "conv2.bias": "raw",
+        "fc1.weight": "codebook-rows",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "row_policy": {
+        "*": "auto:0.1:0.5"
+      },
+      "zip_bytes": 29994,
+      "deflate_bytes": 23129,
+      "layer_payload_bytes": 21953.0,
+      "rows_at": {
+        "4": 23,
+        "8": 21,
+        "16": 20
+      },
+      "container_round_trip": true,
+      "accuracy": 97.71,
+      "delta_points": -0.41
+    },
+    {
+      "label": "rows auto, save 10%, band 0.75",
+      "target": "fc1.weight",
+      "kind": "codebook-rows",
+      "kinds": {
+        "conv1.weight": "codebook",
+        "conv1.bias": "raw",
+        "conv2.weight": "codebook",
+        "conv2.bias": "raw",
+        "fc1.weight": "codebook-rows",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "row_policy": {
+        "*": "auto:0.1:0.75"
+      },
+      "zip_bytes": 28522,
+      "deflate_bytes": 21611,
+      "layer_payload_bytes": 20451.0,
+      "rows_at": {
+        "4": 24,
+        "8": 30,
+        "16": 10
+      },
+      "container_round_trip": true,
+      "accuracy": 97.56,
+      "delta_points": -0.56
+    },
+    {
+      "label": "rows auto, save 10%, band 1",
+      "target": "fc1.weight",
+      "kind": "codebook-rows",
+      "kinds": {
+        "conv1.weight": "codebook",
+        "conv1.bias": "raw",
+        "conv2.weight": "codebook",
+        "conv2.bias": "raw",
+        "fc1.weight": "codebook-rows",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "row_policy": {
+        "*": "auto:0.1:1"
+      },
+      "zip_bytes": 26602,
+      "deflate_bytes": 20080,
+      "layer_payload_bytes": 18519.0,
+      "rows_at": {
+        "4": 24,
+        "8": 40
+      },
+      "container_round_trip": true,
+      "accuracy": 97.4,
+      "delta_points": -0.72
+    },
+    {
+      "label": "rows fc1.weight auto",
+      "target": "fc1.weight",
+      "kind": "codebook-rows",
+      "kinds": {
+        "conv1.weight": "codebook",
+        "conv1.bias": "raw",
+        "conv2.weight": "codebook",
+        "conv2.bias": "raw",
+        "fc1.weight": "codebook-rows",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "row_policy": {
+        "fc1.weight": "auto"
+      },
+      "zip_bytes": 32682,
+      "deflate_bytes": 25772,
+      "layer_payload_bytes": 24621.0,
+      "rows_at": {
+        "4": 22,
+        "8": 4,
+        "16": 38
+      },
+      "container_round_trip": true,
+      "accuracy": 97.73,
+      "delta_points": -0.39
+    }
+  ],
+  "note": "every archive is measured from the artifact in both containers and decoded; each decodes through packed+zlib again and is asserted to give the same weights, so the container in the table is the container that ships"
+}

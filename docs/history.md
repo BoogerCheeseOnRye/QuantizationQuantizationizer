@@ -434,6 +434,15 @@ and keeps only the open items.
   smaller than K = 16 for 0.09 points, more than §5.57's 13.1%, and `auto` declines it because
   it prices squared error at matched payload, not accuracy. Width and row spread both fail to
   predict which tensor pays. `docs/data/row_bare*`, `row_mlp*`.
+- **A looser guard, and who sets it** — §5.61, Tables 64–65. `--row-codebook auto:SAVE:BAND`
+  ships the trade §5.60 named: walk the row budgets 100% → 50% and take the smallest payload
+  that saves SAVE of the single codebook's and stays within BAND of its squared error. At
+  SAVE = 10% the conv net accepts on all three seeds from band 0.75, the MLP from 1.00, and
+  the 23k net never. At 1.00 the conv net is 20,555 B against 26,524 B (5,969 B, 22.5%) for
+  0.21 points, the MLP 42,461 B against 50,334 B (7,873 B, 15.6%) for +0.09 points, and the
+  narrow net keeps the plain archive byte for byte. The band is still a measured choice: two
+  seeds of the same conv net split at 0.25–0.50, and the MLP reaches only 2/3 at 0.75.
+  `docs/data/row_guard*`.
 
 
 

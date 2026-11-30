@@ -305,3 +305,33 @@ def test_bare_auto_offers_every_tensor_to_the_policy():
                                row_codebook_shares={"*": "auto"}).compress(flat)["artifact"]
     assert declined["layers"]["u.weight"]["kind"] == "codebook"
     assert "row_codebook_shares" not in declined["config"]
+
+
+def test_the_loosened_guard_spells_out_its_numbers():
+    """§5.61: auto:SAVE:BAND buys bytes the bare guard declines, and still refuses a narrow row."""
+    from bat import parse_row_codebook
+
+    assert parse_row_codebook(("auto:0.10:0.75",)) == {"*": "auto:0.1:0.75"}
+    assert parse_row_codebook(("fc.weight=auto:0.5:0",)) == {"fc.weight": "auto:0.5:0"}
+    for bad in ("auto:1:0.5", "auto:0.2:-1", "auto:0.2", "auto:0.2:0.1:9"):
+        with pytest.raises(click.BadParameter):
+            parse_row_codebook((bad,))
+
+    torch.manual_seed(0)
+    scales = torch.arange(1, 33, dtype=torch.float32).reshape(-1, 1)
+    state = {"w.weight": torch.randn(32, 784) * scales * 0.02}
+    plain = ModelCompressor(mode="codebook", codebook_size=16)
+    loose = ModelCompressor(mode="codebook", codebook_size=16,
+                            row_codebook_shares={"*": "auto:0.10:1.00"})
+    plain_artifact = plain.compress(state)["artifact"]
+    artifact = loose.compress(state)["artifact"]
+    assert artifact["layers"]["w.weight"]["kind"] == "codebook-rows"
+    assert artifact["config"]["row_codebook_shares"] == {"*": "auto:0.1:1"}
+    assert (ModelCompressor.artifact_bytes(artifact, "deflate")
+            < ModelCompressor.artifact_bytes(plain_artifact, "deflate"))
+
+    flat = {"u.weight": torch.randn(16, 32) * 0.02}
+    declined = ModelCompressor(mode="codebook", codebook_size=16,
+                               row_codebook_shares={"*": "auto:0.10:1.00"}).compress(flat)["artifact"]
+    assert declined["layers"]["u.weight"]["kind"] == "codebook"
+    assert "row_codebook_shares" not in declined["config"]

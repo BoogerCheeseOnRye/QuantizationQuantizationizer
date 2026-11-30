@@ -43,6 +43,14 @@ SHARES = (1.0, 0.9, 0.8, 0.7, 0.6)
 LEVELS = (8, 16)
 
 
+def policy_label(sentinel: str) -> str:
+    """The archive label for one bare row policy, e.g. 'rows auto, save 10%, band 0.25'."""
+    if sentinel == "auto":
+        return "rows auto, every tensor"
+    _, saving, band = sentinel.split(":")
+    return f"rows auto, save {float(saving):.0%}, band {float(band):g}"
+
+
 def _conv_trained(data, epochs, seed, build):
     torch.manual_seed(seed)
     model = build()
@@ -106,6 +114,7 @@ def measure(state, build, x_test, y_test, compressor, label: str, target) -> dic
         "target": target,
         "kind": layer["kind"] if layer is not None else None,
         "kinds": {name: entry["kind"] for name, entry in artifact["layers"].items()},
+        "row_policy": artifact["config"].get("row_codebook_shares"),
         "zip_bytes": int(ModelCompressor.artifact_bytes(artifact, "zip")),
         "deflate_bytes": int(ModelCompressor.artifact_bytes(artifact, "deflate")),
         "layer_payload_bytes": (None if target is None else
@@ -134,6 +143,8 @@ def main() -> int:
     parser.add_argument("--reuse", action="store_true", help="load the cached weights")
     parser.add_argument("--bare-auto", action="store_true",
                         help="one 'auto' for every encoded tensor (no tensor names)")
+    parser.add_argument("--policy", action="append", default=[], metavar="AUTO:SAVE:BAND",
+                        help="also measure this bare row policy (repeatable)")
     parser.add_argument("--auto-only", action="store_true",
                         help="measure the 'auto' policy instead of the budget sweep")
     parser.add_argument("--means", action="store_true", help="average the three seed files")
@@ -174,11 +185,19 @@ def main() -> int:
         compressor = ModelCompressor(mode="codebook", codebook_size=level)
         rows.append(measure(state, build, x_test, y_test, compressor,
                             f"one codebook, K = {level}", targets[0]))
-    if args.bare_auto:
+    # One spelling per policy, the same one the artifact header carries.
+    policies = []
+    for sentinel in (["auto"] if args.bare_auto else []) + list(args.policy):
+        probe = ModelCompressor(mode="codebook", codebook_size=16,
+                                row_codebook_shares={"*": sentinel})
+        canonical = str(probe.row_codebook_shares["*"])
+        if canonical not in policies:
+            policies.append(canonical)
+    for sentinel in policies:
         compressor = ModelCompressor(mode="codebook", codebook_size=16,
-                                     row_codebook_shares={"*": "auto"})
+                                     row_codebook_shares={"*": sentinel})
         rows.append(measure(state, build, x_test, y_test, compressor,
-                            "rows auto, every tensor", None))
+                            policy_label(sentinel), targets[0]))
     for target in targets:
         plans = ("auto",) if (args.auto_only or args.bare_auto) else SHARES
         for share in plans:
@@ -198,6 +217,7 @@ def main() -> int:
         "seed": args.seed,
         "targets": list(targets),
         "shares": ["auto"] if args.auto_only else list(SHARES),
+        "policies": policies,
         "levels": list(LEVELS),
         "machine": provenance(),
         "parameters": int(parameters),
@@ -231,6 +251,7 @@ def means(output: str) -> int:
             "target": row["target"],
             "kind": row["kind"],
             "kinds": row.get("kinds"),
+            "row_policy": row.get("row_policy"),
             "rows_at": row["rows_at"],
             "zip_bytes": int(round(sum(pick["zip_bytes"] for pick in picks) / 3)),
             "deflate_bytes": int(round(sum(pick["deflate_bytes"] for pick in picks) / 3)),
@@ -240,6 +261,7 @@ def means(output: str) -> int:
             "delta_points": round(sum(deltas) / 3, 2),
             "delta_span": round(max(deltas) - min(deltas), 2),
             "container_round_trip": all(pick["container_round_trip"] for pick in picks),
+            "accepted": sum(1 for pick in picks if pick.get("row_policy")),
         })
 
     payload = {
@@ -247,6 +269,7 @@ def means(output: str) -> int:
         "model": seeds[0]["model"],
         "targets": seeds[0]["targets"],
         "shares": seeds[0]["shares"],
+        "policies": seeds[0].get("policies"),
         "rows": seeds[0]["rows"],
         "levels": seeds[0]["levels"],
         "seeds": [payload["seed"] for payload in seeds],

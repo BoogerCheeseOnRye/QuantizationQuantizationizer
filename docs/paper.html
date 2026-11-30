@@ -4227,6 +4227,87 @@
       norm ratios and spreads under <code>rows</code>.
     </p>
 
+    <h2>5.61 A looser guard, and who sets it</h2>
+    <p>
+      §5.60 closed by naming a knob: accept the rows when they save a stated fraction of the
+      archive for at most a stated error. This section ships it. <code>--row-codebook
+      auto:SAVE:BAND</code> walks the row budgets from 100% down to 50% in 5% steps and keeps
+      the smallest payload that is at most <code>1 − SAVE</code> of the single codebook's and
+      whose squared error is at most <code>1 + BAND</code> times that codebook's; with both
+      numbers absent the form is §5.59's guard, and it reproduces Table 62's archives to the
+      byte. Table 64 is SAVE = 10% on the same three models and three seeds, each seed on its
+      own.
+    </p>
+    <table>
+      <caption><strong>Table 64.</strong> <code>--row-codebook auto:0.10:BAND</code> on three
+      models and three seeds, each scored against its own FP32 baseline. An em dash is a
+      decline, and the archive then is the plain K = 16 one to the byte; otherwise deflate
+      bytes and Δ points against that seed's baseline.</caption>
+      <thead>
+        <tr><th>Model</th><th>seed</th><th>plain K = 16</th><th>band 0.25</th><th>band 0.50</th><th>band 0.75</th><th>band 1.00</th></tr>
+      </thead>
+      <tbody>
+        <tr><td rowspan="3">52k conv net</td><td>0</td><td>26,555 · −0.35</td><td>—</td><td>23,129 · −0.41</td><td>21,611 · −0.56</td><td>20,080 · −0.72</td></tr>
+        <tr><td>1</td><td>26,306 · −0.35</td><td>22,965 · −0.50</td><td>21,574 · −0.54</td><td>20,067 · −0.72</td><td>20,066 · −0.72</td></tr>
+        <tr><td>2</td><td>26,712 · −0.08</td><td>—</td><td>—</td><td>23,059 · −0.02</td><td>21,520 · −0.03</td></tr>
+        <tr><td rowspan="3">23k conv-dominant net</td><td>0</td><td>12,610 · −0.31</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+        <tr><td>1</td><td>12,607 · +0.02</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+        <tr><td>2</td><td>12,655 · +0.18</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+        <tr><td rowspan="3">MNIST MLP</td><td>0</td><td>50,418 · −0.21</td><td>—</td><td>—</td><td>—</td><td>42,495 · −0.27</td></tr>
+        <tr><td>1</td><td>50,300 · −0.19</td><td>—</td><td>—</td><td>42,325 · 0.00</td><td>42,319 · 0.00</td></tr>
+        <tr><td>2</td><td>50,283 · −0.13</td><td>—</td><td>—</td><td>42,571 · −0.01</td><td>42,570 · −0.01</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Only one of the nine runs accepts at band 0.25, the conv net's seed 1, and that model
+      splits 1/3 there and 2/3 at 0.50; the MLP first takes rows at 0.75, and then only on two
+      of its three seeds; the 23k net never does, at any band up to 1.00. The spread inside
+      one model is the point: on the conv net seed 2 declines budgets its siblings accept, and
+      it is also the seed whose plain codebook is best (−0.08 against −0.35 and −0.35). The
+      guard judges the rows against that codebook, so on the draw where the single book
+      already fits best it has the least to gain — and the same architecture, the same widths
+      and nearly the same spread produce a different answer.
+    </p>
+    <p>
+      The band at which all three seeds of both wide models accept is 1.00, and Table 65
+      prices it against the plain archive and the bare guard.
+    </p>
+    <table>
+      <caption><strong>Table 65.</strong> One loosened setting on three models, mean of three
+      seeds. Cells are deflate bytes · Δ points (span); the last two columns compare
+      <code>auto:0.10:1.00</code> with the plain archive of the same model.</caption>
+      <thead>
+        <tr><th>Model (weights)</th><th>plain K = 16</th><th>bare <code>auto</code></th><th><code>auto:0.10:1.00</code></th><th>archive saved</th><th>points vs plain</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>52k conv net (52,138)</td><td>26,524 · −0.28 (0.33)</td><td>26,037 · −0.27 (0.31)</td><td><strong>20,555 · −0.49 (0.69)</strong></td><td><strong>5,969 B (22.5%)</strong></td><td>−0.21</td></tr>
+        <tr><td>23k conv-dominant net (23,002)</td><td>12,624 · −0.04 (0.49)</td><td>12,624 · −0.04 (0.49)</td><td>12,624 · −0.04 (0.49)</td><td>0 B (0.0%)</td><td>0.00</td></tr>
+        <tr><td>MNIST MLP (101,770)</td><td>50,334 · −0.18 (0.08)</td><td>50,334 · −0.18 (0.08)</td><td><strong>42,461 · −0.09 (0.27)</strong></td><td><strong>7,873 B (15.6%)</strong></td><td>+0.09</td></tr>
+      </tbody>
+    </table>
+    <p>
+      On the conv net one setting takes 22.5% of the deflate archive for 0.21 points. On the
+      MLP it takes 15.6% and gains 0.09 points — the largest byte win the row layer has
+      produced, now inside a policy instead of outside one. On the narrow net it writes the
+      plain archive to the byte. The budget is spent on small books rather than on trimming
+      the top one: at band 1.00 the conv net's <code>fc1</code> ends with no row at K = 16 on
+      seed 0, 24 at K = 4 and 40 at K = 8, where the bare guard kept 38 rows at 16.
+    </p>
+    <p>
+      So §5.60's question gets a measured yes and a structural no. The knob exists, and one
+      setting does the thing no decision from the tensor did: it takes the MLP trade and the
+      conv trade and still refuses the 10×432 net, whose row layer never clears the 10%
+      promise inside any band that leaves the other two alone. But 1.00 is a number this sweep
+      produced, not one the tensor contains — width and spread did not separate the
+      models in §5.60, and here the seeds separate from each other. What does survive is
+      checkable on every seed: a decline is byte-identical to the plain archive, an
+      acceptance keeps the row payload at or below the single codebook's, and every accepted
+      row stores its K, so a decoder runs no policy. Data: <code>docs/data/row_guard.json</code>,
+      <code>row_guard_small.json</code> and <code>row_guard_mlp.json</code> with their
+      <code>_s1</code>/<code>_s2</code> twins, means in the matching <code>_means.json</code>
+      files.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -4274,7 +4355,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 64.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 66.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -4362,11 +4443,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 65).
+      rule and the same coder (Table 67).
     </p>
     <table>
       <caption>
-        <strong>Table 65.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 67.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -4413,12 +4494,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 66 edits
+      an edit is representable only if it crosses a rounding boundary. Table 68 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 66.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 68.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the
