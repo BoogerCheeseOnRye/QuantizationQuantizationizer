@@ -568,6 +568,28 @@ ternary are a wash. Declined: a new archive version for that is not a trade wort
 Reproduce with `python scripts/archive_overhead.py`; data in
 [`docs/data/archive_overhead.json`](docs/data/archive_overhead.json).
 
+### What the layout costs, and the redundant fields
+
+Layout is the compact JSON the archive writes, measured raw and under zlib -9; redundant
+removes `tensor_order`, per-layer `name`, `zeros` and `payload_bits`, and both sides are
+saved in the shipped deflate container.
+
+| Model | Mode | Layout raw | Layout deflated | Share | Redundant fields |
+|---|---|---|---|---|---|
+| §5.48 conv net | codebook 16 | 1,213 B | 399 B | 1.5% | 81 B (0.3%) |
+| §5.48 conv net | ternary 0.2 | 1,213 B | 422 B | 7.5% | 106 B (1.9%) |
+| §5.48 conv net | sparse 0.95 | 1,331 B | 461 B | 8.0% | 115 B (2.0%) |
+| conv-dominant | codebook 16 | 1,230 B | 404 B | 3.2% | 84 B (0.7%) |
+| conv-dominant | ternary 0.2 | 1,229 B | 425 B | 8.1% | 97 B (1.8%) |
+| conv-dominant | sparse 0.95 | 1,352 B | 466 B | 12.6% | 100 B (2.7%) |
+
+Neither is applied by default: both move every new archive's bytes, and the recorded
+tables were measured with the current header. They are the case for a version 4 with
+positional fields, not for a silent edit.
+
+Reproduce with `python scripts/layout_cost.py`; data in
+[`docs/data/layout_cost.json`](docs/data/layout_cost.json).
+
 ## Prefix vs arithmetic coding (§5.47)
 
 The 526k-parameter MLP's symbol streams, read back out of the archives and coded four ways.

@@ -3474,6 +3474,20 @@
       is the 1,331 B of layout, which no per-layer trick touches, and that is the next
       candidate. Data: <code>docs/data/archive_overhead.json</code>.
     </p>
+    <p>
+      <strong>What the next archive version would be worth.</strong> The layout itself is
+      1,230–1,352 B raw and <strong>399–466 B</strong> after deflate: 12.6% of the smallest
+      sparse archive and 1.5% of the largest codebook one. Of that, the fields that duplicate other
+      fields — <code>tensor_order</code> (the directory order already fixes it), per-layer
+      <code>name</code> (the key already is it), <code>zeros</code> (<code>numel − nnz</code>) and
+      <code>payload_bits</code> (arithmetic <code>analyze</code> recomputes) — are
+      <strong>100 B</strong>, 2.7% of that archive, and 0.7% of the codebook one. Both
+      numbers are small, and both move the bytes of every new archive, which is why neither is a
+      default change: they belong to a version 4 that also replaces the key/value JSON with
+      positional fields, and that is the point at which the fixed cost stops being a rounding
+      error. Until then it is measured and known, and what is left of a small model's archive is
+      payload. Data: <code>docs/data/layout_cost.json</code>.
+    </p>
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The

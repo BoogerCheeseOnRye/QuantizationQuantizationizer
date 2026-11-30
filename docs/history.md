@@ -340,6 +340,13 @@ and keeps only the open items.
   only 96 B after deflate (2.6%) on the conv-dominant sparse arm and is a wash elsewhere, so
   it is measured, priced and declined rather than shipped. The layout is the next candidate.
   `docs/data/archive_overhead.json`.
+- **What a v4 header would be worth** — §5.49. The layout is 1,213–1,352 B raw and
+  399–466 B after deflate: 12.6% of the smallest sparse archive, 1.5% of the largest
+  codebook one. The fields that duplicate other fields are 81–115 B (0.3–2.7%). Neither is
+  applied by default, because both move every new archive's bytes and the recorded tables
+  were measured with this header; they are the case for a version 4 with positional fields.
+  `docs/data/layout_cost.json`.
+
 
 
 

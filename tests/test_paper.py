@@ -790,6 +790,33 @@ def test_the_entropy_section_quotes_its_probe():
     assert check["format_packed_bytes"] < check["huffman_packed_bytes"]
 
 
+def test_the_layout_cost_matches_what_a_header_change_would_buy():
+    """§5.49: the layout is a real share of a small archive, and the redundant fields are not."""
+    import json
+
+    payload = json.loads((PAPER.parent / "data" / "layout_cost.json").read_text(encoding="utf-8"))
+
+    def row(model, mode):
+        entry = next(m for m in payload["models"] if m["model"] == model)
+        return next(m for m in entry["modes"] if m["mode"] == mode)
+
+    sparse = row("conv-dominant", "sparse 0.95")
+    codebook = row("conv-dominant", "codebook 16")
+    big_codebook = row("§5.48 conv net", "codebook 16")
+
+    assert sparse["layout_deflated"] < sparse["layout_raw"] / 2, "the layout has to compress"
+    assert 10.0 < sparse["layout_share_percent"] < 15.0
+    assert big_codebook["layout_share_percent"] < 2.0
+    for mode in (sparse, codebook):
+        assert mode["lean_archive_bytes"] < mode["archive_bytes"]
+        assert 0.0 < mode["lean_saving_percent"] < 3.0, (
+            "the section says the redundant fields are under 3%, not a redesign")
+
+    section = PAPER.read_text(encoding="utf-8").split("5.49 A conv-dominant model")[1].split("<h2>")[0]
+    assert "What the next archive version would be worth" in section
+    assert "layout_cost.json" in section
+
+
 def test_the_overhead_decomposition_and_declined_table():
     """§5.49: the field arithmetic, and the shared table that is not worth a version."""
     import json
