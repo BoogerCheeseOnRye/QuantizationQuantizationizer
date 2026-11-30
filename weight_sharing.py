@@ -42,6 +42,11 @@ AUTO_GRID = (0.0, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9)
 AUTO_OBJECTIVES = ("sse", "cosine")
 # The budgets the loosened 'auto:SAVE:BAND' guard is allowed to walk down to.
 ROW_AUTO_SHARES = (1.0, 0.95, 0.9, 0.85, 0.8, 0.75, 0.7, 0.65, 0.6, 0.55, 0.5)
+# The block layer's 'auto' policy: at most this many groups, at this budget, taken only when
+# the block payload is smaller than the single codebook's on the same tensor.
+BLOCK_AUTO_GROUPS = 16
+BLOCK_AUTO_BUDGET = 0.8
+BLOCK_AUTO_BAND = 1.0
 
 
 def _check_layer_codebook_sizes(sizes: Dict[str, int]) -> None:
@@ -99,6 +104,36 @@ def _check_codebook_blocks(blocks: int, share: float, mode: str,
         raise ValueError(f"block_share must be in (0, 1], got {share!r}")
     if share != 1.0 and not blocks:
         raise ValueError("block_share needs codebook_blocks")
+
+
+def _check_block_policies(policies: Dict[str, object], mode: str, blocks: int,
+                          row_shares: Dict[str, object]) -> None:
+    """Validate the per-tensor block map and its clash rules before any encoding."""
+    if not policies:
+        return
+    if mode != "codebook":
+        raise ValueError("block policies are a codebook-mode feature")
+    if blocks or row_shares:
+        raise ValueError("block_policies is an alternative to the global block and row options")
+    for policy in policies.values():
+        _check_block_policy(policy)
+
+
+def _check_block_policy(policy: object) -> None:
+    """A block policy is 'auto' or 'N:SHARE'; reject anything else before it encodes."""
+    if policy == "auto":
+        return
+    if not isinstance(policy, str) or ":" not in policy:
+        raise ValueError(f"block policy must be 'auto' or 'N:SHARE', got {policy!r}")
+    blocks, _, share = policy.partition(":")
+    try:
+        count, fraction = int(blocks), float(share)
+    except ValueError as exc:
+        raise ValueError(f"block policy must be 'auto' or 'N:SHARE', got {policy!r}") from exc
+    if not 2 <= count <= 4096:
+        raise ValueError(f"block policy needs 2..4096 blocks, got {count}")
+    if not 0.0 < fraction <= 1.0:
+        raise ValueError(f"block policy share must be in (0, 1], got {fraction}")
 
 
 def _check_row_codebook_shares(shares: Dict[str, object]) -> None:
@@ -963,6 +998,7 @@ class ModelCompressor:
         row_codebook_shares: Optional[Dict[str, float]] = None,
         codebook_blocks: int = 0,
         block_share: float = 1.0,
+        block_policies: Optional[Dict[str, object]] = None,
     ):
         if mode not in self.MODES:
             raise ValueError(f"mode must be one of {self.MODES}, got {mode!r}")
@@ -1038,6 +1074,9 @@ class ModelCompressor:
         self.block_share = float(block_share)
         _check_codebook_blocks(self.codebook_blocks, self.block_share, mode,
                                self.row_codebook_shares)
+        self.block_policies = dict(block_policies or {})
+        _check_block_policies(self.block_policies, mode, self.codebook_blocks,
+                              self.row_codebook_shares)
         self.sparse_coder = SparseIndexCoder(self.sparsity)
 
     # -- helpers ---------------------------------------------------------
@@ -1164,6 +1203,15 @@ class ModelCompressor:
                 base.update(entry)
                 base["payload_bits"] = int(row_bits)
                 return base
+        policy = self.block_policies.get(name)
+        if policy is None:
+            policy = self.block_policies.get("*")
+        if policy is not None:
+            entry, bits = self._apply_block_policy(name, weight, policy)
+            if entry is not None:
+                base.update(entry)
+                base["payload_bits"] = int(bits)
+                return base
         if self.codebook_blocks:
             return self._blocked_layer(weight, base)
         sharer = self.sharer
@@ -1197,13 +1245,45 @@ class ModelCompressor:
         )
         return base
 
+    def _apply_block_policy(self, name: str, weight: torch.Tensor, policy):
+        """The block layer this tensor's policy writes, or ``(None, 0)`` when it declines."""
+        if policy != "auto":
+            blocks, _, share = str(policy).partition(":")
+            return self._encode_blocks(weight, int(blocks), float(share))
+        # 'auto' blocks only when the block payload is smaller than the one codebook's: the
+        # promise is bytes, checkable on the tensor, and the decoder only has to read the kind.
+        rows = int(weight.shape[0])
+        blocks = min(BLOCK_AUTO_GROUPS, max(2, rows // 4))
+        entry, bits = self._encode_blocks(weight, blocks, BLOCK_AUTO_BUDGET)
+        sharer = self.sharer
+        size = self.layer_codebook_sizes.get(name)
+        if size is not None and size != self.codebook_size:
+            sharer = StructuredWeightSharing(size)
+        plain = sharer.compress_layer(weight)
+        plain_bits = (int(np.asarray(plain["data"]).size) * 8
+                      + int(np.asarray(plain["code_lengths"]).size) * 8
+                      + int(np.asarray(plain["codebook"]).size) * BITS_PER_FP32)
+        if bits >= plain_bits:
+            return None, 0
+        # The byte promise alone let the output layers through, where the loss of K hurts the
+        # model. The second promise is the row guard's: squared error within the band.
+        flat = weight.reshape(-1).to(torch.float64)
+        codebook = torch.as_tensor(plain["codebook"]).to(torch.float64).reshape(-1)
+        indices = torch.as_tensor(plain["indices"]).reshape(-1).to(torch.int64)
+        plain_error = float((flat - codebook[indices]).pow(2).mean())
+        decoded = self._decode_block_layer(entry, tuple(weight.shape), weight.numel())
+        block_error = float((flat - decoded.reshape(-1).to(torch.float64)).pow(2).mean())
+        if block_error > plain_error * (1.0 + BLOCK_AUTO_BAND):
+            return None, 0
+        return entry, bits
+
     def _blocked_layer(self, weight: torch.Tensor, base: Dict[str, object]):
         entry, block_bits = self._encode_blocks(weight)
         base.update(entry)
         base["payload_bits"] = int(block_bits)
         return base
 
-    def _encode_blocks(self, weight: torch.Tensor):
+    def _encode_blocks(self, weight: torch.Tensor, blocks=None, share=None):
         """Contiguous blocks of rows, each with its own codebook and Huffman table.
 
         The per-row layer pays one table per row, which at 64 weights a row is more than
@@ -1214,12 +1294,14 @@ class ModelCompressor:
         takes the full codebook and the layer is §5.64's, byte for byte.
         """
         rows = int(weight.shape[0])
-        blocks = min(int(self.codebook_blocks), rows)
+        blocks = int(self.codebook_blocks if blocks is None else blocks)
+        share = float(self.block_share if share is None else share)
+        blocks = min(blocks, rows)
         bounds = [(rows * index) // blocks for index in range(blocks + 1)]
         counts = [bounds[index + 1] - bounds[index] for index in range(blocks)]
         levels = self._row_levels()
         options = self._block_options(weight, bounds, levels)
-        chosen = self._row_plan(options, float(self.block_share))
+        chosen = self._row_plan(options, share)
         return self._assemble_blocks(options, chosen, levels, counts)
 
     def _block_options(self, weight: torch.Tensor, bounds, levels) -> list:
@@ -1660,6 +1742,12 @@ class ModelCompressor:
             artifact["config"]["codebook_blocks"] = self.codebook_blocks
         if self.block_share != 1.0:
             artifact["config"]["block_share"] = self.block_share
+        if self.block_policies and any(
+            layer["kind"] == "codebook-blocks" for layer in artifact["layers"].values()
+        ):
+            # A policy that declined every tensor must leave the archive byte-identical to the
+            # plain one, so the map is written only when some layer actually took it.
+            artifact["config"]["block_policies"] = self.block_policies
 
     def _record_codebook_map(self, artifact: Dict[str, object],
                              layers: Dict[str, Dict[str, object]]) -> None:

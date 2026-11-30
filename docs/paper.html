@@ -4753,6 +4753,86 @@
       with its <code>_s1</code>/<code>_s2</code> twins and a <code>_means.json</code>.
     </p>
 
+    <h2>5.67 The per-tensor policy: a promise the encoder can keep</h2>
+    <p>
+      §5.66 ended with the missing unit: blocks chosen per tensor. This section adds it.
+      <code>--block-codebook LAYER=auto|N:SHARE</code> takes a name, or <code>*</code> for
+      every encoded tensor. <code>auto</code> fits at most 16 groups at budget 0.8 and keeps the
+      block layer only when two things hold on that tensor alone: its payload bits are fewer
+      than the single codebook's, and its squared error is within twice the codebook's. Both
+      promises are checked at encode time and the kind is stored, so the decoder never re-runs
+      the policy, and a policy that declines every tensor leaves the archive byte-identical to
+      the plain one — the map is written only when some layer takes it.
+    </p>
+    <table>
+      <caption><strong>Table 75.</strong> The per-tensor <code>auto</code> policy on four models,
+      mean of three seeds, every archive decoded and scored. The two digit nets report accuracy
+      points, the transformer bits per character; each Δ carries its span. × plain is the
+      deflate ratio to the same model's K = 16 archive.</caption>
+      <thead>
+        <tr><th>Model</th><th>Archive</th><th>zip</th><th>deflate</th><th>× plain</th><th>Δ</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>conv (784)</td><td>one codebook, K = 16</td><td>31,624</td><td>26,524</td><td>1.00×</td><td>−0.28 pt (0.33)</td></tr>
+        <tr><td>conv (784)</td><td>block <code>auto</code></td><td>28,924</td><td>22,426</td><td>0.85×</td><td>−0.50 pt (0.82)</td></tr>
+        <tr><td>digit MLP (784)</td><td>one codebook, K = 16</td><td>54,477</td><td>50,334</td><td>1.00×</td><td>−0.18 pt (0.08)</td></tr>
+        <tr class="highlight"><td>digit MLP (784)</td><td>block <code>auto</code></td><td>46,228</td><td>41,015</td><td>0.81×</td><td>−0.20 pt (0.33)</td></tr>
+        <tr><td>narrow (64)</td><td>one codebook, K = 16</td><td>45,346</td><td>41,980</td><td>1.00×</td><td>−0.25 pt (0.27)</td></tr>
+        <tr><td>narrow (64)</td><td>block <code>auto</code> (declined)</td><td>45,346</td><td>41,980</td><td>1.00×</td><td>−0.25 pt (0.27)</td></tr>
+        <tr><td>transformer (384/96)</td><td>one codebook, K = 16</td><td>147,039</td><td>131,472</td><td>1.00×</td><td>+0.0475 bpc (0.0183)</td></tr>
+        <tr><td>transformer (384/96)</td><td>block <code>auto</code></td><td>146,882</td><td>130,334</td><td>0.99×</td><td>+0.0561 bpc (0.0321)</td></tr>
+      </tbody>
+    </table>
+    <p>
+      On the digit MLP the encoder chooses the §5.65 win by itself: 41,015 B against 50,334,
+      18.5% fewer bytes, with accuracy at −0.20 against −0.18 and spans that contain the
+      difference. That is the first archive in this thread that a single flag produced without
+      naming a tensor or choosing a block count. On the conv net it takes 15.4% and gives up
+      0.22 points, inside the 0.82 span; Table 76 says where those points went. On the narrow
+      net it declines every tensor and the archive is byte-identical to plain on all three
+      seeds, so §5.63's wall is now protected by construction rather than by the user reading
+      the paper. On the transformer it accepts one matrix and moves 0.9% of the bytes for
+      0.0086 bpc, inside the spans — against the global flag's 13 kB and 0.078 bpc, the guard
+      keeps most of the accuracy and gives up most of the saving.
+    </p>
+    <table>
+      <caption><strong>Table 76.</strong> The conv net's block win, decomposed. Same three seeds,
+      every archive decoded and scored. “Every tensor” is the per-tensor path forced on
+      <code>*</code>, which reproduces the global archive to 8 bytes of header; “<code>fc1</code>
+      only” and <code>auto</code> remove the three small matrices.</caption>
+      <thead>
+        <tr><th>Archive</th><th>zip</th><th>deflate</th><th>Δ points</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>one codebook, K = 16</td><td>31,624</td><td>26,524</td><td>−0.28 (0.33)</td></tr>
+        <tr><td>global blocks 16 @ 0.8</td><td>34,072</td><td>24,141</td><td>−0.27 (0.41)</td></tr>
+        <tr><td>policy every tensor @ 0.8</td><td>34,072</td><td>24,149</td><td>−0.27 (0.41)</td></tr>
+        <tr><td>policy <code>fc1</code> only @ 0.8</td><td>28,924</td><td>22,427</td><td>−0.50 (0.82)</td></tr>
+        <tr class="highlight"><td>policy <code>auto</code></td><td>28,924</td><td>22,426</td><td>−0.50 (0.82)</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The decomposition corrects §5.65's attribution. Blocking only the 784-wide tensor is
+      1,714 bytes smaller than blocking every tensor, and it is 0.23 points worse: the rest of
+      that archive's accuracy was bought by cutting <code>conv1</code> (8 rows),
+      <code>conv2</code> (16) and <code>fc2</code> (10) into one-row groups at budget 0.8, which
+      is a codebook per row at a reduced K, and that fit better than one book for the tensor.
+      The byte win is the wide tensor's; 0.23 points of the accuracy was the small ones'. The
+      earlier section called the mechanism per-block K, which is still what the wide tensor
+      gains from, but it did not separate the two contributions, and this does.
+    </p>
+    <p>
+      The guard is also visibly conservative. The transformer's 384-wide <code>linear2</code>
+      is 14.1% smaller for +0.0006 bpc when isolated (§5.66), but its block error is 2.38 times
+      the codebook's, above the 2.0 band, so <code>auto</code> declines it and 14% of that
+      tensor stays on the table. The band is a measured choice like the row guard's, and the
+      lesson is the paper's oldest one: per-tensor squared error is not a proxy for what a model
+      loses. A sweep of the band, or a selector that scores a few candidate tensors through the
+      task, is the next build and is not in this round. Data:
+      <code>docs/data/block_auto_*.json</code> and <code>docs/data/block_parts.json</code>, each
+      with its <code>_s1</code>/<code>_s2</code> twins and a <code>_means.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -4800,7 +4880,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 75.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 77.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -4888,11 +4968,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 76).
+      rule and the same coder (Table 78).
     </p>
     <table>
       <caption>
-        <strong>Table 76.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 78.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -4939,12 +5019,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 77 edits
+      an edit is representable only if it crosses a rounding boundary. Table 79 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 77.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 79.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

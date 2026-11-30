@@ -483,6 +483,14 @@ and keeps only the open items.
   for +0.0152, because 16 books of 64 B are a third of its payload. The deciding quantity is
   weights behind each book, not width; a per-tensor policy is the next build. `docs/data/
   block_digit*`, `block_widths*`, `block_single*`.
+- **The per-tensor block policy** — §5.67, Tables 75–76. `--block-codebook LAYER=auto|N:SHARE`
+  blocks a tensor only when its payload is smaller than one codebook's and its squared error
+  within twice the codebook's, both on the tensor alone. It picks the digit MLP's 18.5% for
+  −0.20 against −0.18 points without naming a tensor, takes 15.4% off the conv net for 0.22
+  points, declines the 1,024×64 net byte-identically, and moves 0.9% on the transformer for
+  0.0086 bpc. The decomposition correction: the conv net's 0.23 points came from one-row
+  blocks on `conv1`/`conv2`/`fc2`, not the 784-wide tensor, whose byte win stands at 1,714 B
+  for those points. `docs/data/block_auto_*`, `block_parts*`.
 
 
 

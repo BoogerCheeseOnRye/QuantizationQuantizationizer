@@ -1984,3 +1984,54 @@ def test_the_budgeted_block_layer_is_a_wide_tensor_win():
     section = PAPER.read_text(encoding="utf-8").split("5.66 Where it pays")[1].split("<h2>")[0]
     for text in ("Table 72", "Table 73", "Table 74", "6,240", "1,024", "3,166"):
         assert text in section, text
+
+
+def test_the_per_tensor_block_policy_keeps_only_what_pays():
+    """§5.67: auto picks the digit win, declines the narrow net, and its conv split."""
+    import json
+
+    data = PAPER.parent / "data"
+
+    def means(name):
+        return json.loads((data / name).read_text(encoding="utf-8"))
+
+    conv = means("block_auto_conv_means.json")
+    digit = means("block_auto_digit_means.json")
+    narrow = means("block_auto_narrow_means.json")
+    transformer = means("block_auto_transformer_means.json")
+
+    def blocked(row):
+        return [name for name, kind in (row.get("kinds") or {}).items()
+                if kind == "codebook-blocks"]
+
+    assert blocked(conv["archives"][0]) == []
+    assert blocked(conv["archives"][1]) == ["fc1.weight"]
+    assert all(row["container_round_trip"] for row in conv["archives"] + digit["archives"]
+               + transformer["archives"])
+
+    digit_by = {row["label"]: row for row in digit["archives"]}
+    assert digit_by["block auto"]["deflate_bytes"] == 41015
+    assert digit_by["block auto"]["deflate_bytes"] < digit_by["plain, K = 16"]["deflate_bytes"]
+
+    narrow_by = {row["label"]: row for row in narrow["archives"]}
+    assert (narrow_by["block auto"]["deflate_bytes"]
+            == narrow_by["plain, K = 16"]["deflate_bytes"])
+    assert blocked(narrow_by["block auto"]) == []
+
+    transformer_by = {row["label"]: row for row in transformer["archives"]}
+    assert transformer_by["block auto"]["deflate_bytes"] == 130334
+    assert len(blocked(transformer_by["block auto"])) == 1
+
+    parts = means("block_parts_means.json")
+    by = {row["label"]: row for row in parts["archives"]}
+    global_bytes = by["global blocks 16 @ 0.8"]["deflate_bytes"]
+    every_bytes = by["policy every tensor @ 0.8"]["deflate_bytes"]
+    assert abs(global_bytes - every_bytes) <= 16, "the per-tensor path reproduces the global one"
+    assert by["policy fc1 only @ 0.8"]["deflate_bytes"] == 22427
+    assert by["policy auto"]["deflate_bytes"] == 22426
+    assert by["policy fc1 only @ 0.8"]["delta_points"] < by["policy every tensor @ 0.8"]["delta_points"]
+
+    section = PAPER.read_text(encoding="utf-8").split("5.67 The per-tensor policy")[1]
+    section = section.split("<h2>")[0]
+    for text in ("Table 75", "Table 76", "41,015", "22,426", "1,714"):
+        assert text in section, text

@@ -123,6 +123,7 @@ jobs
   blockbudget grouped codebooks with a per-block K budget (§5.65)
   blockwidths the budgeted blocks at 384 and 96 weights a row (§5.66)
   blockdigit the budgeted blocks on a second 784-wide tensor (§5.66)
+  blockauto  the per-tensor block policy on four models (§5.67)
   entropy    measure the prefix tax against rANS (paper §5.47)          (~1 min)
   all        test, then conv at seeds 0 1 2, then entropy
   shell      open a shell with the venv active
@@ -597,6 +598,26 @@ job_blockdigit() {
   run blockdigit-means "$REPO" "$PYTHON" scripts/block_digit.py --means
 }
 
+job_blockauto() {
+  need_venv
+  local seed tag model
+  for model in conv digit narrow transformer; do
+    for seed in $SEEDS; do
+      if [ "$seed" = 0 ]; then tag=""; else tag="_s$seed"; fi
+      run "blockauto-$model$seed" "$REPO" "$PYTHON" scripts/block_auto.py \
+        --model "$model" --seed "$seed" --tag "$tag" --reuse || return 1
+    done
+    run "blockauto-$model-means" "$REPO" "$PYTHON" scripts/block_auto.py \
+      --model "$model" --means || return 1
+  done
+  for seed in $SEEDS; do
+    if [ "$seed" = 0 ]; then tag=""; else tag="_s$seed"; fi
+    run "blockparts$seed" "$REPO" "$PYTHON" scripts/block_parts.py \
+      --seed "$seed" --tag "$tag" --reuse || return 1
+  done
+  run blockparts-means "$REPO" "$PYTHON" scripts/block_parts.py --means
+}
+
 job_rows() {
   need_venv
   local seed tag
@@ -685,6 +706,7 @@ case "$JOB" in
   blockbudget) preflight; job_blockbudget ;;
   blockwidths) preflight; job_blockwidths ;;
   blockdigit) preflight; job_blockdigit ;;
+  blockauto) preflight; job_blockauto ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;
   shell)

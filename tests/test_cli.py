@@ -313,6 +313,45 @@ def test_the_cli_budgets_the_block_layer(tmp_path):
     assert no_blocks.exit_code != 0 and "block_share" in no_blocks.output
 
 
+def test_the_cli_takes_a_per_tensor_block_policy(tmp_path):
+    """§5.67: --block-codebook forces or guards the block layer per tensor."""
+    from bat import parse_block_policy
+
+    assert parse_block_policy(("fc1.weight=auto", "fc2.weight=8:0.8")) == {
+        "fc1.weight": "auto", "fc2.weight": "8:0.8"}
+    with pytest.raises(click.BadParameter):
+        parse_block_policy(("fc1.weight",))
+    with pytest.raises(click.BadParameter):
+        parse_block_policy(("fc1.weight=1:0.8",))
+
+    model = make_model()
+    model_path = tmp_path / "model.pt"
+    torch.save({"state_dict": model.state_dict()}, model_path)
+    archive = tmp_path / "policy.thebat"
+    result = CliRunner().invoke(cli, [
+        "compress", str(model_path), "-o", str(archive), "--mode", "codebook",
+        "--codebook-size", "16", "--block-codebook", "2.weight=auto",
+    ])
+    assert result.exit_code == 0, result.output
+    artifact = ModelCompressor.load(str(archive))
+    layer = artifact["layers"]["2.weight"]
+    if layer["kind"] == "codebook-blocks":
+        assert artifact["config"]["block_policies"] == {"2.weight": "auto"}
+        assert max(layer["block_sizes"].tolist()) <= 16
+    else:
+        assert "block_policies" not in artifact["config"], "a decline leaves no trace"
+
+    forced = tmp_path / "forced.thebat"
+    result = CliRunner().invoke(cli, [
+        "compress", str(model_path), "-o", str(forced), "--mode", "codebook",
+        "--codebook-size", "16", "--block-codebook", "2.weight=4:0.8",
+    ])
+    assert result.exit_code == 0, result.output
+    artifact = ModelCompressor.load(str(forced))
+    assert artifact["layers"]["2.weight"]["kind"] == "codebook-blocks"
+    assert artifact["config"]["block_policies"] == {"2.weight": "4:0.8"}
+
+
 def test_the_auto_row_policy_decides_from_the_tensor_alone():
     """§5.59: 'auto' takes rows on a wide, heterogeneous tensor and declines a narrow one."""
     from bat import parse_row_codebook
