@@ -2522,3 +2522,50 @@ def test_the_machine_runs_from_the_archive_and_error_compounds():
     section = section.split("<h2>")[0]
     for text in ("Table 90", "1,027", "770", "760", "8/4/2/1", "81 rows", "33,696"):
         assert text in section, text
+
+
+def test_the_instruction_decode_survives_the_ternary_archive():
+    """Code in the weights: a program counter, a branch, and a halt clock to break."""
+    payload = json.loads((PAPER.parent / "data" / "gate_program.json").read_text(encoding="utf-8"))
+    machine = payload["machine"]
+    assert machine["registers"] == {"P": 4, "A": 8, "PC": 2}
+    assert machine["state_bits"] == 14
+    assert machine["gates"] == 69
+    assert machine["control_gates"] + machine["datapath_gates"] + machine["latch_gates"] == 69
+    reference = payload["reference"]
+    assert reference["counts_correct"] == reference["inputs"] == 256
+    assert reference["all_halted"] is True
+    assert (reference["halt_clock_min"], reference["halt_clock_max"]) == (1, 17)
+    assert reference["halt_clock_max"] <= machine["clocks_run"]
+
+    def find(mode, **options):
+        for row in payload["encoders"]:
+            if row["mode"] != mode:
+                continue
+            if all(row["options"].get(key) == value for key, value in options.items()):
+                return row
+        raise AssertionError(f"no {mode} row for {options}")
+
+    lossless = find("lossless")
+    assert lossless["bytes"] == 878 and lossless["trace_exact"] is True
+    assert find("codebook", layer_codebook_sizes={"gates": 3})["trace_exact"] is True
+    # The headline: a stored opcode decode is a sign test like any other gate.
+    ternary = find("ternary", threshold=0.0)
+    assert ternary["weights_exact"] is False
+    assert ternary["bytes"] == 688
+    assert ternary["trace_exact"] is True
+    assert (ternary["counts_correct"], ternary["halted"]) == (256, 256)
+    # A lossy archive can break control flow: the answer never arrives.
+    two = find("codebook", layer_codebook_sizes={"gates": 2})
+    assert two["trace_exact"] is False and two["halted"] == 0
+    assert two["counts_correct"] <= 1
+    assert find("sparse", sparsity=0.99)["halted"] == 0
+    for row in payload["encoders"]:
+        assert 0 <= row["halted"] <= row["inputs"]
+        if row["trace_exact"]:
+            assert row["counts_correct"] == row["halted"] == row["inputs"], row["mode"]
+
+    section = PAPER.read_text(encoding="utf-8").split("5.81 Code and datapath")[1]
+    section = section.split("<h2>")[0]
+    for text in ("Table 91", "688", "878", "69 rows", "23,736", "never halts"):
+        assert text in section, text

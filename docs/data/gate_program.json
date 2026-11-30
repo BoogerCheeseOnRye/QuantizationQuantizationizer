@@ -1,0 +1,163 @@
+{
+  "task": "code and datapath in one tensor: a program counter, an opcode decoded by gates, and a branch on data",
+  "machine": {
+    "name": "set-bit counter",
+    "instruction_set": [
+      "BZ (branch on A == 0)",
+      "BIT (P += A & 1; A >>= 1)",
+      "HLT"
+    ],
+    "registers": {
+      "P": 4,
+      "A": 8,
+      "PC": 2
+    },
+    "state_bits": 14,
+    "gates": 69,
+    "control_gates": 16,
+    "datapath_gates": 39,
+    "latch_gates": 14,
+    "entries": 5934,
+    "fp32_bytes": 23736,
+    "connections": 183,
+    "clocks_run": 20,
+    "latch_rule": "the last state_bits gate rows are the register file, in order"
+  },
+  "reference": {
+    "inputs": 256,
+    "basis": "every 8-bit input",
+    "counts_correct": 256,
+    "halt_clock_min": 1,
+    "halt_clock_max": 17,
+    "mean_halt_clock": 15.01,
+    "all_halted": true
+  },
+  "encoders": [
+    {
+      "mode": "lossless",
+      "options": {},
+      "bytes": 878,
+      "ratio": 27.03,
+      "weights_exact": true,
+      "counts_correct": 256,
+      "inputs": 256,
+      "halted": 256,
+      "same_halt_clock": 256,
+      "never_halted": 0,
+      "trace_exact": true,
+      "mean_halt_clock": 15.01
+    },
+    {
+      "mode": "codebook",
+      "options": {
+        "layer_codebook_sizes": {
+          "gates": 2
+        }
+      },
+      "bytes": 575,
+      "ratio": 41.28,
+      "weights_exact": false,
+      "counts_correct": 1,
+      "inputs": 256,
+      "halted": 0,
+      "same_halt_clock": 0,
+      "never_halted": 256,
+      "trace_exact": false,
+      "mean_halt_clock": 0.0
+    },
+    {
+      "mode": "codebook",
+      "options": {
+        "layer_codebook_sizes": {
+          "gates": 3
+        }
+      },
+      "bytes": 675,
+      "ratio": 35.16,
+      "weights_exact": true,
+      "counts_correct": 256,
+      "inputs": 256,
+      "halted": 256,
+      "same_halt_clock": 256,
+      "never_halted": 0,
+      "trace_exact": true,
+      "mean_halt_clock": 15.01
+    },
+    {
+      "mode": "ternary",
+      "options": {
+        "threshold": 0.0
+      },
+      "bytes": 688,
+      "ratio": 34.5,
+      "weights_exact": false,
+      "counts_correct": 256,
+      "inputs": 256,
+      "halted": 256,
+      "same_halt_clock": 256,
+      "never_halted": 0,
+      "trace_exact": true,
+      "mean_halt_clock": 15.01
+    },
+    {
+      "mode": "ternary",
+      "options": {
+        "threshold": 0.05
+      },
+      "bytes": 692,
+      "ratio": 34.3,
+      "weights_exact": false,
+      "counts_correct": 256,
+      "inputs": 256,
+      "halted": 256,
+      "same_halt_clock": 256,
+      "never_halted": 0,
+      "trace_exact": true,
+      "mean_halt_clock": 15.01
+    },
+    {
+      "mode": "sparse",
+      "options": {
+        "sparsity": 0.5
+      },
+      "bytes": 737,
+      "ratio": 32.21,
+      "weights_exact": true,
+      "counts_correct": 256,
+      "inputs": 256,
+      "halted": 256,
+      "same_halt_clock": 256,
+      "never_halted": 0,
+      "trace_exact": true,
+      "mean_halt_clock": 15.01
+    },
+    {
+      "mode": "sparse",
+      "options": {
+        "sparsity": 0.99
+      },
+      "bytes": 512,
+      "ratio": 46.36,
+      "weights_exact": false,
+      "counts_correct": 0,
+      "inputs": 256,
+      "halted": 0,
+      "same_halt_clock": 0,
+      "never_halted": 256,
+      "trace_exact": false,
+      "mean_halt_clock": 0.0
+    }
+  ],
+  "pipeline": {
+    "code": [
+      "the clock",
+      "the latch rule",
+      "the initial state"
+    ],
+    "weights": [
+      "the decode",
+      "the branch and the next instruction pointer",
+      "the datapath"
+    ]
+  }
+}

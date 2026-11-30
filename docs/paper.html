@@ -5655,6 +5655,79 @@
       connections. Data: <code>docs/data/gate_machine.json</code>.
     </p>
 
+    <h2>5.81 Code and datapath in one tensor: a program counter in the weights</h2>
+    <p>
+      §5.80's clock had nothing to decide. The loop body was the same arithmetic on every cycle,
+      so the machine could only ever run one instruction. Give the register file a program
+      counter, decode the instruction from it with gates in the same matrix, and the tensor holds
+      a program rather than a circuit with state — three instructions, a branch, and a loop whose
+      length is a property of the input:
+    </p>
+    <p>
+      <code>0 BZ: if A == 0 goto HLT else goto BIT</code><br>
+      <code>1 BIT: P += A &amp; 1; A &gt;&gt;= 1; goto BZ</code><br>
+      <code>2 HLT: hold</code>
+    </p>
+    <p>
+      The machine counts the set bits of an 8-bit input. It has fourteen state wires — a 4-bit
+      result P, the 8-bit working value A and a 2-bit PC — and 69 rows: 16 of them are control
+      (the zero test, the decode, the next instruction pointer), 39 are the datapath and 14 are
+      the latch lines. That is 183 connections in 5,934 entries, 23,736 B of float32. Every
+      input gets the right count with a halt clock between 1 and 17 (mean 15.01): the loop body
+      is eight rows, but how many times it runs is decided by the data, which no fixed-length
+      loop and no combinational circuit can do.
+    </p>
+    <table>
+      <caption><strong>Table 91.</strong> The set-bit machine, decoded and clocked for twenty
+      clocks. <em>counts</em> is the number of inputs whose result P equals the set-bit count;
+      <em>halted</em> is the number that are in HLT after the twentieth clock; <em>trace</em> says
+      whether all twenty intermediate states match the reference for all 256 inputs. <em>ratio</em>
+      is against the 23,736 B float32 tensor.</caption>
+      <thead>
+        <tr><th>encoder</th><th>settings</th><th>bytes</th><th>ratio</th><th>weights</th>
+        <th>counts</th><th>halted</th><th>trace</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>lossless</td><td>planes, per-plane streams</td><td>878</td><td>27.03×</td><td>exact</td><td>256/256</td><td>256/256</td><td>all 20 clocks</td></tr>
+        <tr><td>codebook</td><td>K = 3</td><td>675</td><td>35.16×</td><td>exact</td><td>256/256</td><td>256/256</td><td>all 20 clocks</td></tr>
+        <tr class="highlight"><td>ternary</td><td>τ = 0</td><td>688</td><td>34.50×</td><td>moved</td><td>256/256</td><td>256/256</td><td>all 20 clocks</td></tr>
+        <tr><td>ternary</td><td>τ = 0.05</td><td>692</td><td>34.30×</td><td>moved</td><td>256/256</td><td>256/256</td><td>all 20 clocks</td></tr>
+        <tr><td>sparse</td><td>50%</td><td>737</td><td>32.21×</td><td>exact</td><td>256/256</td><td>256/256</td><td>all 20 clocks</td></tr>
+        <tr><td>codebook</td><td>K = 2</td><td>575</td><td>41.28×</td><td>moved</td><td>1/256</td><td>0/256</td><td>never halts</td></tr>
+        <tr><td>sparse</td><td>99%</td><td>512</td><td>46.36×</td><td>moved</td><td>0/256</td><td>0/256</td><td>never halts</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Exact under the ternary codec again: 688 B, weights rescaled, and all twenty clocks of all
+      256 traces identical to the reference, halt times included. This is the third level the
+      same argument has reached — a gate (§5.79), a clock (§5.80), now a decoded instruction —
+      and at each level the reason is unchanged: the coder stores a positive per-row scale, a
+      gate is a sign test, and a sign test does not care what its input means. The branch is
+      eight gates of the sixteen control rows; if the sign of any of them were averaged away the
+      machine would stop being the same machine, and the ternary archive does not average.
+    </p>
+    <p>
+      The failure that is new is control flow. Codebook K = 2 — 575 B, the second-smallest
+      archive here — gets 1 count out of 256 and puts 0 of 256 inputs into HLT: it does not
+      miscount, it fails to stop, because the zero test that ends the loop is what moved. Sparse
+      at 99% (512 B) does not reach the first branch. That is a different failure from §5.80's:
+      there, a wrong bit corrupted a value that was then shifted; here, a wrong bit corrupts the
+      condition that decides when to stop, and the answer never arrives at all. The table can
+      separate the two only because the reference has a halt clock for every input — an error
+      metric that only compared final results would report the same zero for "wrong number" and
+      "no number".
+    </p>
+    <p>
+      Three limits. The initial state and the clock budget belong to the caller, so "never halts"
+      means "did not halt within twenty clocks" — the tensor cannot prove termination, and nothing
+      here does. The clock, the latch rule and the halt check are code; the decode, the branch and
+      the datapath are the weights. And the instruction set is three opcodes on a 2-bit counter,
+      one of whose four slots is unused: the section shows that an opcode decode survives the
+      codec, not that this is a general instruction set.
+      <code>python bat.py compress tmp/gate_program.pt --mode ternary --threshold 0</code>
+      reproduces the highlighted row. Data: <code>docs/data/gate_program.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -5702,7 +5775,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 91.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 92.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -5790,11 +5863,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 92).
+      rule and the same coder (Table 93).
     </p>
     <table>
       <caption>
-        <strong>Table 92.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 93.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -5841,12 +5914,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 93 edits
+      an edit is representable only if it crosses a rounding boundary. Table 94 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 93.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 94.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

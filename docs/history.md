@@ -628,3 +628,14 @@ and keeps only the open items.
   and one product out of 256 — a wrong bit enters the state and every later clock inherits it —
   while sparse at 99% (522 B) does not survive a single clock. Data:
   `docs/data/gate_machine.json`.
+
+- **Code and datapath in one tensor** — §5.81, Table 91. §5.80's clock had nothing to decide:
+  same arithmetic every cycle. A 2-bit program counter plus a decode in the same matrix give the
+  tensor a three-instruction program (`BZ` on `A == 0`, `BIT: P += A & 1; A >>= 1`, `HLT`) that
+  counts the set bits of an 8-bit input in 1–17 clocks (mean 15.01), so the loop bound is data.
+  69 rows — 16 control, 39 datapath, 14 latch — 183 connections, 5,934 entries. Lossless is 878 B
+  and exact on every clock; codebook K = 3 is 675 B; and **the ternary archive at 688 B rescaled
+  the weights and still reproduced all twenty clocks of all 256 traces including halt times**.
+  The new failure is control flow: codebook K = 2 (575 B) gets 1 count and puts 0 of 256 inputs
+  into `HLT` — the zero test moved, so the machine never stops — while sparse at 99% (512 B) never
+  reaches the first branch. Data: `docs/data/gate_program.json`.

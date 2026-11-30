@@ -151,6 +151,14 @@ twenty rows": a shift-and-add multiplier of 81 rows that does every 4-bit produc
 clocks, exact under lossless and under ternary (770 B), with weights that come back rescaled
 (§5.80). The clock and the latch rule are code; the arithmetic and every next-state line are
 the weights. `python bat.py compress tmp/gate_machine.pt --mode ternary --threshold 0`.
+
+A program counter is enough to make the tensor hold code. `scripts/gate_program.py` states a
+three-instruction machine — `BZ` on `A == 0`, `BIT: P += A & 1; A >>= 1`, `HLT` — whose decode
+and branch are gates in the same matrix, so the loop length is data: 69 rows (12 control, 39
+datapath, 14 latch) count the set bits of an 8-bit input in 1–17 clocks, exactly, from a
+ternary archive of 688 B (§5.81). A lossy archive that moves the zero test does not miscount,
+it never halts, which is the failure a final-answer metric cannot see.
+`python bat.py compress tmp/gate_program.pt --mode ternary --threshold 0`.
 `recovery.py` trains after decompression through a plain `loss_fn(state)` callback:
 
 ```python
