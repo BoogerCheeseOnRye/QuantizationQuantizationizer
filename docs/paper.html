@@ -5583,6 +5583,78 @@
       <code>docs/data/gate_netlist.json</code>.
     </p>
 
+    <h2>5.80 A machine with a clock: the loop body is the weights</h2>
+    <p>
+      §5.79's circuits are combinational: one pass over the rows, an answer, no state. A program
+      is a loop, and a loop needs somewhere to keep what the last iteration found. Give the
+      netlist twenty register wires and one rule — after the rows have been applied, latch the
+      last twenty gate rows into the register file in order — and the same tensor becomes a
+      machine:
+    </p>
+    <p>
+      <code>repeat: wires = threshold(W · wires); state = wires[last 20]</code>
+    </p>
+    <p>
+      The machine is a shift-and-add multiplier: an 8-bit accumulator P, an 8-bit multiplicand A
+      and a 4-bit multiplier B, with one instruction per clock — <code>P += A &amp; B0; A &lt;&lt;=
+      1; B &gt;&gt;= 1</code>. Eighty-one rows multiply every pair of 4-bit operands in four
+      clocks, where §5.79's combinational multiplier took 191 rows and no clocks for the same 256
+      pairs: 21.8% of the tensor entries, 53% of the lossless archive, four times the latency.
+      That is the first place in this paper where time buys space, and what buys it is a loop
+      body the archive carries.
+    </p>
+    <table>
+      <caption><strong>Table 90.</strong> The shift-and-add machine, decoded and clocked. Each
+      archive is loaded, given the same initial state, and stepped four times; <em>states</em>
+      counts the inputs whose whole 20-bit state still matches the reference after clocks 1, 2, 3
+      and 4, and <em>products</em> counts the final 8-bit answers that are right. <em>ratio</em>
+      is against the 33,696 B float32 tensor.</caption>
+      <thead>
+        <tr><th>encoder</th><th>settings</th><th>bytes</th><th>ratio</th><th>weights</th>
+        <th>states after clocks 1–4</th><th>products</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>lossless</td><td>planes, per-plane streams</td><td>1,027</td><td>32.81×</td><td>exact</td><td>256/256/256/256</td><td>256/256</td></tr>
+        <tr><td>codebook</td><td>K = 3</td><td>760</td><td>44.34×</td><td>exact</td><td>256/256/256/256</td><td>256/256</td></tr>
+        <tr class="highlight"><td>ternary</td><td>τ = 0</td><td>770</td><td>43.76×</td><td>moved</td><td>256/256/256/256</td><td>256/256</td></tr>
+        <tr><td>ternary</td><td>τ = 0.05</td><td>773</td><td>43.59×</td><td>moved</td><td>256/256/256/256</td><td>256/256</td></tr>
+        <tr><td>sparse</td><td>50%</td><td>806</td><td>41.81×</td><td>exact</td><td>256/256/256/256</td><td>256/256</td></tr>
+        <tr><td>codebook</td><td>K = 2</td><td>586</td><td>57.50×</td><td>moved</td><td>8/4/2/1</td><td>1/256</td></tr>
+        <tr><td>sparse</td><td>99%</td><td>522</td><td>64.55×</td><td>moved</td><td>0/0/0/0</td><td>0/256</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The exact archives are the ones §5.79 would predict. Lossless is 1,027 B with the weights
+      and every intermediate state identical; the codebook's three centroids are exactly −1, 0
+      and 1 again, for 760 B; and the ternary archive at 770 B has moved weights, every state bit
+      at every clock, and all 256 products. The argument is the same one — a positive per-row
+      scale cannot change a sign test — but it now holds across twenty latches and four clocks,
+      which is a stronger statement than §5.79 could make: the guarantee is not one pass over
+      the rows, it is any number of passes.
+    </p>
+    <p>
+      The new measurement is the decay. Codebook K = 2 keeps 8 of 256 states after one clock, 4
+      after two, 2 after three and 1 after four, and one product out of 256. A wrong bit does not
+      sit in an answer here; it enters the state, and the next clock shifts it and adds to it, so
+      each iteration halves the survivors. Sparse at 99% — 522 B, the smallest archive in the
+      table — does not survive one clock: 0 states at every step. In §5.79's combinational
+      multiplier the same K = 2 kept 3 of 256 products for 840 B, and this section's machine keeps
+      1 for 586 B. That is what a loop costs a lossy archive: it is not wrong once, it is wrong
+      from then on, and the states column is the part of the table that a ratio cannot see.
+    </p>
+    <p>
+      Three limits, and what the interpreter still is. The initial state and the clock count
+      belong to the caller: the tensor says which rows are latched, not how many clocks to run,
+      and a program that does not terminate would run forever. The clock, the latch rule and the
+      register file's width are code — the arithmetic and every next-state line are the weights.
+      And the machine is 4-bit because its register file is twenty wires, so a wider multiplier is
+      a wider state rather than a longer loop; that the loop body does not change with the width
+      is the point, and it is not measured here beyond 4 bits.
+      <code>python bat.py compress tmp/gate_machine.pt --mode ternary --threshold 0</code>
+      reproduces the ternary row; the checkpoint is 81 rows and 8,424 float32 weights, 228 of them
+      connections. Data: <code>docs/data/gate_machine.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -5630,7 +5702,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 90.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 91.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -5718,11 +5790,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 91).
+      rule and the same coder (Table 92).
     </p>
     <table>
       <caption>
-        <strong>Table 91.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 92.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -5769,12 +5841,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 92 edits
+      an edit is representable only if it crosses a rounding boundary. Table 93 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 92.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 93.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

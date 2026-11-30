@@ -144,6 +144,13 @@ decoding the archive and running the circuit. The ternary mode keeps every gate'
 620 B for the 8-bit adder even though its weights come back rescaled, because it stores a
 positive per-row scale and a gate is a sign test (§5.79). `python bat.py compress
 tmp/gate_netlist.pt --mode ternary --threshold 0` reproduces it.
+
+A netlist with a register file is a machine, and the loop body is still the weights.
+`scripts/gate_machine.py` states one as twenty register wires plus the rule "latch the last
+twenty rows": a shift-and-add multiplier of 81 rows that does every 4-bit product in four
+clocks, exact under lossless and under ternary (770 B), with weights that come back rescaled
+(§5.80). The clock and the latch rule are code; the arithmetic and every next-state line are
+the weights. `python bat.py compress tmp/gate_machine.pt --mode ternary --threshold 0`.
 `recovery.py` trains after decompression through a plain `loss_fn(state)` callback:
 
 ```python

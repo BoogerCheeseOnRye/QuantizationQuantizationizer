@@ -615,3 +615,16 @@ and keeps only the open items.
   at 50% prunes nothing (96% of the matrix is already zero, exact at 671 B); at 99% it keeps 6
   sums out of 65,536 for 470 B, the smallest archive in the table. Data:
   `docs/data/gate_netlist.json`.
+
+- **A machine with a clock** — §5.80, Table 90. §5.79's netlist is combinational: one pass, an
+  answer, no state. Twenty register wires plus the rule "latch the last twenty rows" turn the same
+  tensor into a machine, and the loop body is the weights: a shift-and-add multiplier (`P += A &
+  B0; A <<= 1; B >>= 1`) of 81 rows multiplies every 4-bit pair in four clocks, against 191 rows
+  and no clocks for §5.79's combinational version — 21.8% of the entries, 53% of the lossless
+  archive, four times the latency. Lossless is 1,027 B and exact; codebook K = 3 is 760 B and
+  exact; and **the ternary archive at 770 B has moved weights, every state bit at every clock and
+  all 256 products**, because a positive per-row scale cannot change a sign test. The new
+  measurement is the decay: codebook K = 2 keeps 8 states after one clock, then 4, then 2, then 1,
+  and one product out of 256 — a wrong bit enters the state and every later clock inherits it —
+  while sparse at 99% (522 B) does not survive a single clock. Data:
+  `docs/data/gate_machine.json`.

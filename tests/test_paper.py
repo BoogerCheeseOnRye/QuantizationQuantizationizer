@@ -2466,3 +2466,59 @@ def test_the_netlist_runs_from_a_ternary_archive():
     for text in ("Table 88", "Table 89", "3,816", "822 B", "620 B", "615 B", "470 B",
                  "321 of 65,536", "±1/24"):
         assert text in section, text
+
+
+def test_the_machine_runs_from_the_archive_and_error_compounds():
+    """A loop in the weights: exact under ternary, and a decay curve for what is not."""
+    payload = json.loads((PAPER.parent / "data" / "gate_machine.json").read_text(encoding="utf-8"))
+    machine = payload["machine"]
+    assert machine["registers"] == {"P": 8, "A": 8, "B": 4}
+    assert machine["state_bits"] == 20
+    assert machine["clocks"] == 4
+    assert machine["gates"] == 81
+    reference = payload["reference"]
+    assert reference["products_correct"] == reference["pairs"] == 256
+    assert reference["states_per_clock"] == [256, 256, 256, 256]
+
+    def find(mode, **options):
+        for row in payload["encoders"]:
+            if row["mode"] != mode:
+                continue
+            if all(row["options"].get(key) == value for key, value in options.items()):
+                return row
+        raise AssertionError(f"no {mode} row for {options}")
+
+    lossless = find("lossless")
+    assert lossless["weights_exact"] is True
+    assert lossless["bytes"] == 1027
+    assert lossless["states_correct"] == [256] * 4
+    assert lossless["products_correct"] == 256
+    three = find("codebook", layer_codebook_sizes={"gates": 3})
+    assert three["weights_exact"] is True and three["products_correct"] == 256
+    assert three["bytes"] < lossless["bytes"]
+    # The loop survives the ternary codec for the same reason the gate does.
+    ternary = find("ternary", threshold=0.0)
+    assert ternary["weights_exact"] is False
+    assert ternary["states_correct"] == [256] * 4
+    assert ternary["products_correct"] == 256
+    # Two centroids cannot hold three values, and in a loop the error compounds.
+    two = find("codebook", layer_codebook_sizes={"gates": 2})
+    assert two["states_correct"] == [8, 4, 2, 1]
+    assert two["products_correct"] == 1
+    assert find("sparse", sparsity=0.99)["states_correct"] == [0, 0, 0, 0]
+    # A broken state cannot recover: the curve never goes back up, for any encoder.
+    for row in payload["encoders"]:
+        steps = row["states_correct"]
+        assert len(steps) == machine["clocks"]
+        assert all(a >= b for a, b in zip(steps, steps[1:])), row["mode"]
+        assert row["products_correct"] <= steps[-1]
+    # Space for time: fewer rows than the combinational multiplier it replaces.
+    sibling = json.loads((PAPER.parent / "data" / "gate_netlist.json").read_text(encoding="utf-8"))
+    multiply = next(row for row in sibling["circuits"] if row["name"] == "multiplication")
+    assert machine["gates"] < multiply["gates"]
+    assert machine["entries"] < multiply["entries"]
+
+    section = PAPER.read_text(encoding="utf-8").split("5.80 A machine with a clock")[1]
+    section = section.split("<h2>")[0]
+    for text in ("Table 90", "1,027", "770", "760", "8/4/2/1", "81 rows", "33,696"):
+        assert text in section, text

@@ -1,0 +1,170 @@
+{
+  "task": "a program with a loop stored in one tensor: registers, a clock, and the loop body as gate weights",
+  "machine": {
+    "name": "shift-and-add multiplier",
+    "instruction": "P += A & B0; A <<= 1; B >>= 1",
+    "registers": {
+      "P": 8,
+      "A": 8,
+      "B": 4
+    },
+    "clocks": 4,
+    "gates": 81,
+    "state_bits": 20,
+    "entries": 8424,
+    "fp32_bytes": 33696,
+    "latch_rule": "the last state_bits gate rows are the register file, in order"
+  },
+  "reference": {
+    "pairs": 256,
+    "basis": "exhaustive over the 4-bit operand domain",
+    "products_correct": 256,
+    "states_per_clock": [
+      256,
+      256,
+      256,
+      256
+    ]
+  },
+  "encoders": [
+    {
+      "mode": "lossless",
+      "options": {},
+      "bytes": 1027,
+      "ratio": 32.81,
+      "bytes_per_row": 12.679,
+      "weights_exact": true,
+      "states_correct": [
+        256,
+        256,
+        256,
+        256
+      ],
+      "products_correct": 256,
+      "products": 256
+    },
+    {
+      "mode": "codebook",
+      "options": {
+        "layer_codebook_sizes": {
+          "gates": 2
+        }
+      },
+      "bytes": 586,
+      "ratio": 57.5,
+      "bytes_per_row": 7.235,
+      "weights_exact": false,
+      "states_correct": [
+        8,
+        4,
+        2,
+        1
+      ],
+      "products_correct": 1,
+      "products": 256
+    },
+    {
+      "mode": "codebook",
+      "options": {
+        "layer_codebook_sizes": {
+          "gates": 3
+        }
+      },
+      "bytes": 760,
+      "ratio": 44.34,
+      "bytes_per_row": 9.383,
+      "weights_exact": true,
+      "states_correct": [
+        256,
+        256,
+        256,
+        256
+      ],
+      "products_correct": 256,
+      "products": 256
+    },
+    {
+      "mode": "ternary",
+      "options": {
+        "threshold": 0.0
+      },
+      "bytes": 770,
+      "ratio": 43.76,
+      "bytes_per_row": 9.506,
+      "weights_exact": false,
+      "states_correct": [
+        256,
+        256,
+        256,
+        256
+      ],
+      "products_correct": 256,
+      "products": 256
+    },
+    {
+      "mode": "ternary",
+      "options": {
+        "threshold": 0.05
+      },
+      "bytes": 773,
+      "ratio": 43.59,
+      "bytes_per_row": 9.543,
+      "weights_exact": false,
+      "states_correct": [
+        256,
+        256,
+        256,
+        256
+      ],
+      "products_correct": 256,
+      "products": 256
+    },
+    {
+      "mode": "sparse",
+      "options": {
+        "sparsity": 0.5
+      },
+      "bytes": 806,
+      "ratio": 41.81,
+      "bytes_per_row": 9.951,
+      "weights_exact": true,
+      "states_correct": [
+        256,
+        256,
+        256,
+        256
+      ],
+      "products_correct": 256,
+      "products": 256
+    },
+    {
+      "mode": "sparse",
+      "options": {
+        "sparsity": 0.99
+      },
+      "bytes": 522,
+      "ratio": 64.55,
+      "bytes_per_row": 6.444,
+      "weights_exact": false,
+      "states_correct": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "products_correct": 0,
+      "products": 256
+    }
+  ],
+  "pipeline": {
+    "code": [
+      "the clock",
+      "the latch rule",
+      "the initial state"
+    ],
+    "weights": [
+      "the arithmetic",
+      "every next-state line"
+    ]
+  }
+}
