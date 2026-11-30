@@ -247,6 +247,13 @@ at the wide end — and far too cheap to explain the machine residuals; what tho
 **entry count** (23 per connection for the adder, 846 for the clock). Three terms then cover all
 seventeen circuits: 398 + 1.44 × connections + 0.816 × entries/1000 is within 11.5% in sample and
 13.0% held out, against 94% for the connection-only fit. `scripts/price_width.py`.
+
+The fixed term is measured separately: an archive holding one weight in a 1×4 tensor is **289 B**,
+four weights are the same 289 B, and 64 empty rows are 376 B, so the floor is a container cost plus
+per-row metadata. Holding the intercept at 289 improves the smallest circuit (−11.5% → +9.4%) and
+worsens the worst (18.9%), which is the signature of a compromise rather than an error; a fourth
+`rows` term fits in sample (10.68%) and collapses held out (31.4%), so the price keeps three terms.
+`scripts/price_floor.py`.
 `recovery.py` trains after decompression through a plain `loss_fn(state)` callback:
 
 ```python

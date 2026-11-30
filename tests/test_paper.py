@@ -3017,3 +3017,50 @@ def test_the_layout_term_is_measured_with_a_width_sweep():
     section = section.split("<h2>")[0]
     for text in ("Table 102", "2,008", "98 B", "0.816", "11.5%", "13.0%"):
         assert text in section, text
+
+
+def test_the_archive_floor_is_measured_and_the_rows_term_is_rejected():
+    """§5.93: the fixed term is a container plus per-row metadata, and rows do not hold out."""
+    payload = json.loads((PAPER.parent / "data" / "price_floor.json").read_text(
+        encoding="utf-8"))
+    archives = payload["archives"]
+    assert [archive["bytes"] for archive in archives] == [289, 289, 371, 373, 404, 385, 376, 492]
+    assert payload["floor_bytes"] == 289
+    # Ternary returns each row rescaled, so signs survive and values do not.
+    assert all(archive["signs_exact"] for archive in archives)
+    assert [archive["exact"] for archive in archives] == [True, True, False, False,
+                                                          False, False, True, False]
+    assert [archive["decoded_scale"] for archive in archives] == [
+        1.0, 1.0, 0.125, 0.125, 0.015625, 0.015625, 0.0, 0.00390625]
+    # One weight and four weights in a one-row tensor cost the same bytes: the floor is metadata.
+    assert archives[0]["bytes"] == archives[1]["bytes"]
+    # Empty rows are charged anyway.
+    assert archives[6]["bytes"] > archives[0]["bytes"]
+
+    floor = payload["floor_bytes"]
+    model = payload["floor_model"]
+    circuits = payload["circuits"]
+    assert len(circuits) == 17
+    errors = []
+    for circuit in circuits:
+        predicted = (floor + model["per_connection"] * circuit["connections"]
+                     + model["per_thousand_entries"] * circuit["entries"] / 1000)
+        errors.append(100 * (circuit["measured"] - predicted) / predicted)
+        assert abs(round(predicted) - circuit["floor_predicted"]) <= 1
+    assert abs(max(abs(error) for error in errors) - model["worst_percent"]) < 0.05
+    assert model["worst_percent"] > model["fitted_intercept_worst_percent"]
+    decoder = [circuit for circuit in circuits if circuit["name"] == "4-to-16 decoder"][0]
+    assert decoder["floor_predicted"] < decoder["layout_predicted"]
+    assert decoder["floor_error_percent"] > 0 > decoder["layout_error_percent"]
+
+    rows = payload["rows_model"]
+    assert (round(rows["fixed"]), round(rows["per_row"], 2), round(rows["per_connection"], 2),
+            round(rows["per_thousand_entries"], 3)) == (403, 0.9, 1.11, 0.827)
+    assert rows["worst_percent"] < model["fitted_intercept_worst_percent"]
+    assert rows["held_out_worst_percent"] > 2 * 13.0
+    assert rows["held_out_worst_circuit"] == "clock unrolled five times"
+
+    section = PAPER.read_text(encoding="utf-8").split("5.93 The fixed term")[1]
+    section = section.split("<h2>")[0]
+    for text in ("Table 103", "289 B", "18.9%", "31.4%", "10.68%", "171 B"):
+        assert text in section, text

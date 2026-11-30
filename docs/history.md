@@ -750,3 +750,12 @@ and keeps only the open items.
   all seventeen circuits, 398 + 1.44 × connections + 0.816 × entries/1000 is within 11.5% in sample
   and **13.0%** held out, with the unrolled clock at 0.01% in sample and 11.6% held out where the
   connection-only rules were 29% and 22% low. Data: `docs/data/price_width.json`.
+- **§5.93** — The fixed term, measured. The one number in the price that was fitted rather than
+  measured is the 398 B constant, and it decides the smallest circuits. An all-but-empty archive
+  costs **289 B** (one weight in a 1×4 tensor: 289 B; four weights: also 289 B), while 64 rows with
+  no weights cost 376 B — so the floor is real and rows are charged even when empty (11.7 B per row
+  at the small end, under half a byte once long). Holding the intercept at 289 and refitting the
+  slopes moves the decoder from −11.5% to +9.4% but makes the worst circuit 18.9%, so 398 was a
+  compromise, not a mis-measurement. The fourth term the floor suggests, rows, fits better in sample
+  (10.68%) and collapses held out (31.4% on the clock, against 13.0%), so it is rejected and the
+  three-term price stands. Data: `docs/data/price_floor.json`.

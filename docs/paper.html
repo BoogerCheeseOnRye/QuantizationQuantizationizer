@@ -6457,6 +6457,73 @@
       <code>docs/data/price_width.json</code>.
     </p>
 
+    <h2>5.93 The fixed term is 289 bytes, and it does not decompose</h2>
+    <p>
+      Three terms, three measurements — except the first one. The 398 B fixed cost in the price is
+      the only number in it that was fitted rather than measured, and it decides the smallest
+      circuits: the 4-to-16 decoder is 460 B, so 398 of its predicted 520 B is a constant nothing
+      had checked. An all-but-empty archive is cheap to build, so the term can be measured directly:
+      store a tensor with a single weight in it and read the size. If that already costs about 400 B,
+      the term is the container, paid once per archive and never per row or per entry.
+    </p>
+    <table>
+      <caption><strong>Table 103.</strong> The floor of the ternary archive, measured by storing
+      tensors with almost nothing in them. One weight per row on the diagonal until the count runs
+      out, so rows and weights move separately. Every archive is decoded and its signs compared to
+      its input's: ternary returns each row rescaled, so all eight decode to the same signs and none
+      to the same values — 1/8 of the input at eight rows, 1/64 at 64, 1/256 at 256.</caption>
+      <thead>
+        <tr><th>archive</th><th>rows</th><th>weights</th><th>entries</th><th>bytes</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>one row, one weight</td><td>1</td><td>1</td><td>4</td><td>289</td></tr>
+        <tr><td>one row, four weights</td><td>1</td><td>4</td><td>4</td><td>289</td></tr>
+        <tr><td>eight rows, eight weights</td><td>8</td><td>8</td><td>64</td><td>371</td></tr>
+        <tr><td>eight rows, one weight</td><td>8</td><td>1</td><td>64</td><td>373</td></tr>
+        <tr><td>64 rows, 64 weights</td><td>64</td><td>64</td><td>4,096</td><td>404</td></tr>
+        <tr><td>64 rows, one weight</td><td>64</td><td>1</td><td>4,096</td><td>385</td></tr>
+        <tr><td>64 rows, no weights</td><td>64</td><td>0</td><td>4,096</td><td>376</td></tr>
+        <tr><td>256 rows, 256 weights</td><td>256</td><td>256</td><td>65,536</td><td>492</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The floor is 289 B, and its shape is not the price's. One weight in a one-row tensor costs 289
+      B and four weights cost the same 289 B, so at that size a handful of weights is free; but 64
+      rows with no weights at all cost 376 B, 87 B more, and that is metadata the price had no term
+      for. Rows are charged whether or not they carry anything: the first seven add 82 B between
+      them, 11.7 B each, and rows 64 to 256 add 88 B including the 192 weights they carry, under half
+      a byte per row and weight — so the per-row cost is high at the small end and settles once the
+      tensor is long. The connection price of 1.44 B is not contradicted here — these rows hold a single
+      +1 and compress to almost nothing — but the fixed term is not the constant the price assumed.
+    </p>
+    <p>
+      Holding the intercept at the measured 289 B and refitting the two slopes settles which way the
+      error goes: the decoder's prediction falls from 520 B to 421 against 460 measured, an error of
+      +9.4% instead of −11.5%, and the worst circuit becomes 18.9%. The fitted 398 B was therefore
+      not a mis-measured container but a compromise: too high for the smallest circuit and too low
+      for the largest, absorbing per-row metadata that the arc's circuits pay in very different
+      amounts, since their row counts run from 53 to 2,415.
+    </p>
+    <p>
+      That suggests the fourth term the measurement just found — rows. Fitted on all seventeen
+      circuits, <span class="math">403 + 0.90 × rows + 1.11 × connections + 0.827 ×
+      entries/1000</span> is within 10.68% in sample, better than the three-term price's 11.54%, and
+      the rows coefficient sits near the half-byte-per-row the empty archives showed. Held out one
+      circuit at a time it collapses to 31.4%, on the unrolled clock, against 13.0% for the three-term
+      fit. One extra parameter buys nine-tenths of a point in sample and costs eighteen points held
+      out, which is the signature of a term fitted to the two circuits that needed it rather than of
+      one that is there.
+    </p>
+    <p>
+      So the price keeps three terms, and the honest statement of its fixed term is a fitted 398 B
+      that stands for a 289 B container plus per-row metadata the model does not carry separately.
+      The measurement also settles a smaller question the sweep left open: an archive with nothing in
+      it is 289 B, so no netlist in this paper is paying less than that, and the 460 B decoder is
+      within 171 B of the floor.
+      <code>python scripts/price_floor.py</code> reproduces the table and both refits. Data:
+      <code>docs/data/price_floor.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -6504,7 +6571,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 103.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 104.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -6592,11 +6659,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 104).
+      rule and the same coder (Table 105).
     </p>
     <table>
       <caption>
-        <strong>Table 104.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 105.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -6643,12 +6710,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 105 edits
+      an edit is representable only if it crosses a rounding boundary. Table 106 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 105.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 106.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

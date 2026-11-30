@@ -31,6 +31,7 @@
 #   ./scripts/local.sh check               four held-out circuits against that price, §5.90 (~10 s)
 #   ./scripts/local.sh centre              a second held-out set and the bias correction, §5.91 (~10 s)
 #   ./scripts/local.sh width               a width sweep at fixed weights, and the price, §5.92 (~10 s)
+#   ./scripts/local.sh floor               the archive floor, and whether it decomposes, §5.93 (~10 s)
 #   ./scripts/local.sh memory             a machine with memory, §5.85 (~30 s)
 #   ./scripts/local.sh all                test, then conv at seeds 0 1 2, then entropy
 #   ./scripts/local.sh drives             which disks are mounted and writable (start here
@@ -774,6 +775,11 @@ job_width() {
   run width "$REPO" "$PYTHON" scripts/price_width.py
 }
 
+job_floor() {
+  need_venv
+  run floor "$REPO" "$PYTHON" scripts/price_floor.py
+}
+
 job_memory() {
   need_venv
   run memory "$REPO" "$PYTHON" scripts/gate_memory.py
@@ -901,6 +907,7 @@ case "$JOB" in
   check) preflight; job_check ;;
   centre) preflight; job_centre ;;
   width) preflight; job_width ;;
+  floor) preflight; job_floor ;;
   memory) preflight; job_memory ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;
