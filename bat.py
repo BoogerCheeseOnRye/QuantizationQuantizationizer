@@ -182,7 +182,11 @@ def compressor_options(function):
             type=click.Choice(ModelCompressor.MODES),
             default=DEFAULT_CRITERIA,
             show_default=True,
-            help="ternary: 1-bit codes; codebook: k-means weight sharing.",
+            help=(
+                "ternary: 1-bit codes; codebook: k-means weight sharing; lossless: every "
+                "tensor stored whole and split into significance planes, so the archive "
+                "decodes to the original weights bit for bit."
+            ),
         ),
         click.option(
             "--threshold",

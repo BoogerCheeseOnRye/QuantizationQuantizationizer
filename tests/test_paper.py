@@ -5,6 +5,7 @@ these tests make that class of error visible immediately.
 """
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -2220,4 +2221,30 @@ def test_neither_block_error_statistic_predicts_the_accuracy_cost():
     section = PAPER.read_text(encoding="utf-8").split("5.72 Neither error statistic")[1]
     section = section.split("<h2>")[0]
     for text in ("Table 81", "0.18", "0.25", "56.2%", "0.29 points"):
+        assert text in section, text
+
+
+def test_the_lossless_mode_is_measured_and_exact():
+    """The one ratio in the paper that needs no fidelity qualifier is the exact one."""
+    payload = json.loads((PAPER.parent / "data" / "lossless.json").read_text(encoding="utf-8"))
+    rows = payload["models"]
+    assert len(rows) == 4
+    for row in rows:
+        lossless = row["lossless"]
+        assert lossless["exact"] is True
+        assert row["lossy"]["exact"] is False
+        # Deflate is the only container that saves anything.
+        assert lossless["deflate"] <= min(lossless["zip"], lossless["packed"])
+        assert lossless["planes_deflate"] < lossless["interleaved_deflate"]
+        assert lossless["planes_xz"] <= lossless["planes_deflate"]
+        assert abs(lossless["ratio"] - row["fp32_bytes"] / lossless["deflate"]) < 0.001
+        assert abs(row["lossy"]["ratio"] - row["fp32_bytes"] / row["lossy"]["deflate"]) < 0.001
+        assert row["lossy"]["max_abs_error"] > 0
+    assert 1.1 < min(row["lossless"]["ratio"] for row in rows)
+    assert max(row["lossless"]["ratio"] for row in rows) < 1.25
+    assert all(row["lossless"]["ratio"] < row["lossy"]["ratio"] for row in rows)
+
+    section = PAPER.read_text(encoding="utf-8").split("5.73 Lossless")[1]
+    section = section.split("<h2>")[0]
+    for text in ("Table 82", "1.193", "1.151", "7.85", "8.08", "0.0", "6.6"):
         assert text in section, text

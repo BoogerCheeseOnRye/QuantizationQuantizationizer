@@ -5099,6 +5099,71 @@
       evidence than this corpus can supply. Data: <code>docs/data/block_absolute.json</code>.
     </p>
 
+    <h2>5.73 Lossless: the one ratio that needs no fidelity qualifier</h2>
+    <p>
+      Every section so far has measured a trade. A smaller file is only worth reporting beside
+      what it cost in weights, drift or decisions, which is why §5.4–§5.72 read as pairs. This
+      section measures the other product: an archive that returns the model it was given, so
+      its ratio is a size claim with no accuracy term attached. <code>--mode lossless</code>
+      stores every tensor whole — no quantiser, no codebook, no mask — and splits each tensor's
+      bytes into significance planes, so a deflate pass sees all the exponent bytes together
+      instead of every fourth byte of an interleaved stream. Decoding is the inverse
+      permutation plus a reinterpret; the archive is required to pass <code>torch.equal</code>
+      against its input on every tensor.
+    </p>
+    <table>
+      <caption><strong>Table 82.</strong> True lossless archives of four trained models, one
+      seed. <em>deflate</em> is the shipped archive, header included, and <em>ratio</em> is the
+      float32 checkpoint over it. <em>planes</em> is what the byte split saves over the
+      interleaved stream coded with the same deflate, and <em>xz</em> is the same planes through
+      LZMA — both measured without a header, to price the back end alone. The last three
+      columns put codebook K = 16 in the deflate container beside the same weights.</caption>
+      <thead>
+        <tr><th>model</th><th>params</th><th>FP32 bytes</th><th>deflate</th><th>ratio</th>
+        <th>planes</th><th>xz</th><th>K = 16</th><th>K = 16 ratio</th><th>max |e|</th></tr>
+      </thead>
+      <tbody>
+        <tr class="highlight"><td>deep MLP</td><td>526,080</td><td>2,104,320</td><td>1,764,289</td><td>1.193</td><td>−9.03%</td><td>−0.46%</td><td>268,177</td><td>7.85</td><td>3.97e−3</td></tr>
+        <tr><td>MNIST MLP, 96 wide</td><td>76,330</td><td>305,320</td><td>258,815</td><td>1.180</td><td>−8.82%</td><td>−1.43%</td><td>38,136</td><td>8.01</td><td>1.36e−1</td></tr>
+        <tr><td>MNIST MLP, 1024 wide</td><td>814,090</td><td>3,256,360</td><td>2,752,552</td><td>1.183</td><td>−8.99%</td><td>−0.82%</td><td>403,043</td><td>8.08</td><td>1.58e−1</td></tr>
+        <tr><td>MNIST CNN</td><td>52,138</td><td>208,552</td><td>181,140</td><td>1.151</td><td>−6.90%</td><td>−1.58%</td><td>26,544</td><td>7.86</td><td>2.08e−1</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The mode is exact, and the checks are the measurement. Every model was written in all
+      three containers, read back and compared tensor by tensor: <code>zip</code>,
+      <code>packed</code> and <code>deflate</code> all return the input bit for bit, and
+      <code>verify</code> reports a maximum absolute error of 0.0. What the table shows is how
+      little a generic back end can do with that exactness. Deflate is the only container that
+      saves anything — 13.1% to 16.2% of the checkpoint — while <code>packed</code> and
+      <code>zip</code> come out slightly <em>larger</em> than the float32 file on all four
+      models (2,104,821 B and 2,108,017 B against 2,104,320 B on the deep MLP), because the
+      planes have no redundancy a container can frame away and the header has to be paid. The
+      plane split itself is worth 6.90–9.03% over the interleaved stream, and LZMA over those
+      same planes finds only another 0.46–1.58%, so the back end is exhausted: the limit is the
+      entropy of the weights, not the coder.
+    </p>
+    <p>
+      That limit is the number the rest of the paper is measured against. On the same four
+      models codebook K = 16 reaches 7.85–8.08× at 3.96–4.08 bits per weight and a maximum
+      absolute weight error of 3.97e−3 to 2.08e−1; the lossless archive reaches 1.151–1.193× at
+      26.8–27.8 bits per weight and no error at all. Exactness therefore costs a factor of 6.6
+      to 6.8 in bytes on this corpus, which is the honest price of the word: the paper's 6–52×
+      range is entirely a range of fidelity trades, and the lossy measurements scattered through
+      §5 are the data a reader needs to choose how much fidelity to spend, not evidence that
+      the weights themselves compress by 50×.
+    </p>
+    <p>
+      The caveats are the usual ones. Four models, one training seed, and three shapes of dense
+      float32 checkpoint (an MLP with normalisation, two MNIST MLPs and a CNN), so nothing here
+      bounds a sparse, fp16 or already-quantised checkpoint, where the byte stream is different.
+      The plane layout is little-endian by construction. And the mode's promise is narrow on
+      purpose: it is exact or it fails, with the lossy options refused at construction time
+      rather than quietly applied — pruning, <code>--side-dtype fp16</code> and every codebook
+      option raise instead of producing an archive that cannot keep the promise. Data:
+      <code>docs/data/lossless.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -5146,7 +5211,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 82.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 83.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -5234,11 +5299,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 83).
+      rule and the same coder (Table 84).
     </p>
     <table>
       <caption>
-        <strong>Table 83.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 84.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -5285,12 +5350,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 84 edits
+      an edit is representable only if it crosses a rounding boundary. Table 85 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 84.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 85.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

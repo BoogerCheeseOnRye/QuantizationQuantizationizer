@@ -15,7 +15,7 @@ A `.thebat` file is `torch.save` of a dict, readable with `weights_only=True`:
 {
   "format": "the-bat",
   "version": 2,
-  "mode": "ternary" | "codebook" | "sparse",
+  "mode": "ternary" | "codebook" | "sparse" | "lossless",
   "config": {...},
   "tensor_order": ["fc1.weight", ...],
   "layers": {
@@ -69,7 +69,7 @@ rANS coder, and a reader accepts anything up to the version it knows.
 | `verify MODEL` | Compress → decompress → cosine/error metrics |
 | `patch ARCHIVE EDITS.json [-o OUT]` | Apply recorded weight edits as a delta sidecar |
 
-Shared options: `--mode {ternary,codebook,sparse}`, `--threshold` (a number, or `auto`
+Shared options: `--mode {ternary,codebook,sparse,lossless}`, `--threshold` (a number, or `auto`
 for the per-layer search of paper §5.16), `--codebook-size`, `--block-size`,
 `--prune-ratio`, `--sparsity` (sparse mode), `--scale {mean,ls}` (ternary scale rule),
 `--container {zip,packed,deflate}` (archive serialisation; `load` sniffs the magic, so
@@ -112,6 +112,11 @@ is stored as FP32 and the indices are Huffman-coded.
 ### Recovery (optional)
 
 Compression is lossy, so the archive is a starting point rather than a finished model.
+`--mode lossless` is the exception: every tensor is stored whole, its bytes split into
+significance planes (layer kind `planes`), so save → load → decompress returns the input bit for
+bit — `verify` reports a maximum absolute error of 0.0. Pruning, `--side-dtype fp16` and the
+codebook options are refused in that mode, and the archive saves 13–16% of a float32 checkpoint
+(§5.73).
 `recovery.py` trains after decompression through a plain `loss_fn(state)` callback:
 
 ```python

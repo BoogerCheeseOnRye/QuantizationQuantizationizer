@@ -548,3 +548,13 @@ and keeps only the open items.
   order-0 bound of 16.54 (3.9×),
   values 57.4%, tables and scales
   12.0%.
+
+- **Lossless, measured against the trade** — §5.73, Table 82. Every section before this one
+  prices a smaller file in fidelity; this one measures the archive that prices nothing,
+  `--mode lossless`: each tensor stored whole with its bytes split into significance planes,
+  exact through `zip`, `packed` and `deflate` on four trained models (`torch.equal`, max |e|
+  0.0), at **1.151–1.193×** — 13.1–16.2% smaller than the float32 checkpoint. The plane split
+  is worth 6.90–9.03% over the interleaved stream and LZMA over the same planes adds only
+  0.46–1.58%, so the back end is exhausted. Exactness costs 6.6–6.8× beside codebook K = 16's
+  7.85–8.08× at 3.96–4.08 bits per weight; pruning, fp16 side channels and every codebook option
+  raise in this mode rather than quietly breaking the promise. Data: `docs/data/lossless.json`.

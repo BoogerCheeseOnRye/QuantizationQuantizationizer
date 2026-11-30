@@ -145,6 +145,23 @@ def _check_block_policy(policy: object) -> None:
         raise ValueError(f"block policy share must be in (0, 1], got {fraction}")
 
 
+def _check_lossless_options(mode, prune_ratio, side_dtype, layer_codebook_sizes,
+                            row_codebook_shares, block_policies, codebook_blocks) -> None:
+    """A lossless archive has to decode to its input, so every lossy option is refused."""
+    if mode != "lossless":
+        return
+    if float(prune_ratio) > 0.0:
+        raise ValueError("lossless mode cannot prune: pruning zeroes weights, which is a loss")
+    if side_dtype == "fp16":
+        raise ValueError(
+            "lossless mode stores tensors whole, so --side-dtype fp16 would round them"
+        )
+    if layer_codebook_sizes or row_codebook_shares or block_policies or codebook_blocks:
+        raise ValueError(
+            "lossless mode has no codebooks: drop the per-layer, per-row and block options"
+        )
+
+
 def _check_row_codebook_shares(shares: Dict[str, object]) -> None:
     """Reject a row budget that is not a fraction of the all-rows-at-K cost, or 'auto'."""
     for name, share in shares.items():
@@ -982,7 +999,7 @@ class ModelCompressor:
     # A reader accepts anything up to MAX_VERSION and refuses newer archives.
     VERSION = 2
     MAX_VERSION = 3
-    MODES = ("ternary", "codebook", "sparse")
+    MODES = ("ternary", "codebook", "sparse", "lossless")
     ENTROPY_CODERS = ("huffman", "rans")
 
     def __init__(
@@ -1023,6 +1040,8 @@ class ModelCompressor:
             raise ValueError(f"sparsity must be in (0, 1), got {sparsity}")
         if side_dtype not in ("fp32", "fp16"):
             raise ValueError(f"side_dtype must be 'fp32' or 'fp16', got {side_dtype!r}")
+        _check_lossless_options(mode, prune_ratio, side_dtype, layer_codebook_sizes,
+                                row_codebook_shares, block_policies, codebook_blocks)
         if flat and entropy != "huffman":
             raise ValueError("flat codes are Huffman-only; rANS stores a frequency table")
         if entropy not in self.ENTROPY_CODERS:
@@ -1125,6 +1144,49 @@ class ModelCompressor:
             raise ValueError(f"container must be one of {CONTAINERS}, got {container!r}")
         return len(_torch_save_bytes(artifact))
 
+    def _encode_lossless(self, name: str, tensor: torch.Tensor) -> Dict[str, object]:
+        """Store a tensor whole, with its bytes split into significance planes.
+
+        The bytes are exact: nothing is rounded and the profile is the dtype's own. What
+        changes is their order. A float32 weight interleaves four bytes per weight, so a
+        generic back end sees a fast-alternating stream; writing byte *j* of every weight
+        contiguously instead groups the exponent byte with the exponents, which is where
+        the redundancy is. Decoding is the inverse permutation plus a reinterpret, so
+        ``save -> load -> decompress`` returns the tensor bit for bit.
+        """
+        whole = tensor.detach().cpu().contiguous()
+        itemsize = int(whole.element_size())
+        count = int(whole.numel())
+        if count:
+            data = whole.reshape(-1).view(torch.uint8).numpy()
+            planes = data.reshape(count, itemsize).T.reshape(-1).copy()
+        else:
+            planes = np.zeros(0, dtype=np.uint8)
+        return {
+            "name": name,
+            "kind": "planes",
+            "shape": tuple(whole.shape),
+            "dtype": str(whole.dtype).replace("torch.", ""),
+            "numel": count,
+            "itemsize": itemsize,
+            "planes": torch.from_numpy(planes),
+            "payload_bits": int(planes.size) * 8,
+        }
+
+    @staticmethod
+    def _decode_lossless(layer: Dict[str, object]) -> torch.Tensor:
+        """Rebuild the exact tensor from its significance planes."""
+        shape = tuple(int(d) for d in layer["shape"])
+        dtype = getattr(torch, str(layer.get("dtype", "float32")), torch.float32)
+        itemsize = int(layer["itemsize"])
+        planes = _to_numpy(layer["planes"]).reshape(-1)
+        if planes.size == 0:
+            return torch.empty(shape, dtype=dtype)
+        raw = planes.reshape(itemsize, -1).T.reshape(-1).tobytes()
+        # The byte order is the machine's, little-endian on every platform this runs on.
+        array = np.frombuffer(bytearray(raw), dtype=_numpy_dtype(dtype)).copy()
+        return torch.from_numpy(array).reshape(shape)
+
     def _should_encode(self, tensor: torch.Tensor) -> bool:
         return (
             tensor.is_floating_point()
@@ -1133,6 +1195,8 @@ class ModelCompressor:
         )
 
     def _encode_weight(self, name: str, tensor: torch.Tensor) -> Dict[str, object]:
+        if self.mode == "lossless":
+            return self._encode_lossless(name, tensor)
         weight = tensor.detach().to(torch.float64 if tensor.dtype == torch.float64 else torch.float32)
         original_dtype = str(tensor.dtype).replace("torch.", "")
 
@@ -1615,7 +1679,18 @@ class ModelCompressor:
 
         for name, tensor in state.items():
             original_bytes += int(tensor.numel()) * int(tensor.element_size())
-            if self._should_encode(tensor):
+            if self.mode == "lossless":
+                layer = self._encode_lossless(name, tensor)
+                layers[name] = layer
+                layer_reports[name] = {
+                    "kind": "lossless",
+                    "shape": list(layer["shape"]),
+                    "numel": int(layer["numel"]),
+                    "payload_bits": int(layer["payload_bits"]),
+                    "bits_per_weight": float(tensor.element_size()) * 8,
+                    "ratio": 1.0,
+                }
+            elif self._should_encode(tensor):
                 if self.auto_threshold and self.mode == "ternary":
                     layer, chosen = self._allocate_threshold(name, tensor)
                     thresholds[name] = chosen
@@ -1711,8 +1786,10 @@ class ModelCompressor:
             "mode": self.mode,
             "config": artifact["config"],
             "tensors": len(state),
-            "encoded_layers": sum(1 for layer in layers.values() if layer["kind"] != "raw"),
-            "raw_layers": sum(1 for layer in layers.values() if layer["kind"] == "raw"),
+            "encoded_layers": sum(
+                1 for layer in layers.values() if layer["kind"] not in ("raw", "planes")),
+            "raw_layers": sum(
+                1 for layer in layers.values() if layer["kind"] in ("raw", "planes")),
             "encoded_params": encoded_weights,
             "total_params": int(sum(t.numel() for t in state.values())),
             "sparsity": total_zeros / encoded_weights if encoded_weights else 0.0,
@@ -1882,6 +1959,8 @@ class ModelCompressor:
         if kind == "raw":
             flat = torch.as_tensor(layer["tensor"]).reshape(-1)
             return flat[start:stop].clone()
+        if kind == "planes":
+            return self._decode_lossless(layer).reshape(-1)[start:stop].clone()
         if kind == "sparse":
             raise ValueError("sparse layers index positions, not a dense symbol stream")
         if kind in ("codebook-rows", "codebook-blocks"):
@@ -1955,6 +2034,8 @@ class ModelCompressor:
 
         if layer["kind"] == "raw":
             return torch.as_tensor(layer["tensor"]).clone()
+        if layer["kind"] == "planes":
+            return self._decode_lossless(layer)
         if layer["kind"] == "sparse":
             return self.sparse_coder.decode_layer(layer)
         if layer["kind"] == "codebook-rows":
@@ -2109,7 +2190,7 @@ class ModelCompressor:
         encoded = [
             name
             for name in reference
-            if layers.get(name, {}).get("kind") not in (None, "raw")
+            if layers.get(name, {}).get("kind") not in (None, "raw", "planes")
             and name not in shape_mismatch
         ]
         metrics["encoded_numel"] = 0

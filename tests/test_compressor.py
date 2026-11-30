@@ -172,3 +172,48 @@ def test_tiny_layers_are_stored_raw():
     assert artifact["layers"]["weight"]["kind"] == "raw"
     state = ModelCompressor().decompress(artifact)
     assert torch.equal(state["weight"], model.weight)
+
+
+def test_lossless_mode_returns_the_exact_tensors(model, tmp_path):
+    compressor = ModelCompressor(mode="lossless", container="deflate")
+    artifact = compressor.compress(model)["artifact"]
+    assert all(layer["kind"] == "planes" for layer in artifact["layers"].values())
+
+    for container in ("zip", "packed", "deflate"):
+        path = tmp_path / f"lossless-{container}.thebat"
+        ModelCompressor.save(artifact, path, container=container)
+        rebuilt = ModelCompressor().decompress(ModelCompressor.load(path))
+        for name, tensor in model.state_dict().items():
+            assert rebuilt[name].dtype == tensor.dtype, name
+            assert rebuilt[name].shape == tensor.shape, name
+            assert torch.equal(rebuilt[name], tensor), name
+
+    metrics = compressor.verify(artifact, model.state_dict())
+    assert metrics["max_abs_error"] == 0.0
+    assert metrics["rmse"] == 0.0
+
+
+def test_lossless_mode_keeps_buffers_odd_shapes_and_dtypes():
+    state = {
+        "steps": torch.tensor(7, dtype=torch.int64),
+        "double": torch.linspace(-1.0, 1.0, 15, dtype=torch.float64).reshape(5, 3),
+        "empty": torch.zeros(0, 4),
+        "flags": torch.tensor([True, False, True]),
+    }
+    compressor = ModelCompressor(mode="lossless")
+    artifact = compressor.compress(state)["artifact"]
+    rebuilt = compressor.decompress(artifact)
+
+    for name, tensor in state.items():
+        assert rebuilt[name].dtype == tensor.dtype, name
+        assert torch.equal(rebuilt[name], tensor), name
+    assert torch.equal(compressor.decompress_slice(artifact, "double", 1, 4),
+                       state["double"].reshape(-1)[1:4])
+
+
+def test_lossless_mode_refuses_every_lossy_option():
+    for options in ({"prune_ratio": 0.5}, {"side_dtype": "fp16"},
+                    {"layer_codebook_sizes": {"fc1": 8}}, {"row_codebook_shares": {"*": 0.5}},
+                    {"codebook_blocks": 4}, {"block_policies": {"*": "auto"}}):
+        with pytest.raises(ValueError):
+            ModelCompressor(mode="lossless", **options)
