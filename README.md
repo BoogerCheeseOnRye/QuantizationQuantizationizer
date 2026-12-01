@@ -226,6 +226,8 @@ recorded as such.** The paragraph form, with caveats and retractions, is in [doc
 
 1. **A fused kernel.** §5.34: 16× smaller weights, 1.17× slower. §5.46 runs it without floats
    but 27× slower than fp32 BLAS in numpy; the speed still needs an ISA.
+2. **A 1B checkpoint.** The local-run protocol for Llama-3.2-1B, TinyLlama and Qwen2.5-1.5B is
+   in [docs/local-models.md](docs/local-models.md); nothing has been run and no number is claimed.
 
 ## Documentation
 
@@ -261,7 +263,7 @@ from `file://`; to serve them locally, `python -m http.server -d docs 3000`.
 
 ## Testing
 
-`pytest tests/ -q` runs the 353 tests. The suite covers the codec, the CLI, all three
+`pytest tests/ -q` runs the 358 tests. The suite covers the codec, the CLI, all three
 containers, every roadmap feature and the docs themselves — pages, data and tables are
 cross-checked, so numbers cannot drift apart silently.
 

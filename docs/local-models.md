@@ -1,0 +1,85 @@
+# The 1B local checkpoints: a planned run, not a result
+
+**Status: planned, not measured.** Nothing in this file is a number the repository has
+observed. It is the protocol for the first run on checkpoints bigger than the 526k MLP, so
+that the measurement week starts with a fixed matrix instead of an argument. When it runs,
+the numbers go into `docs/data/` and the paper, and this page is rewritten to point at them.
+
+## Why 1B and not 7B
+
+Three things change at 1B that no smaller model in this repository can show:
+
+1. The archive is bigger than the RAM of a small machine. A 1B checkpoint is arithmetic —
+   1.24B parameters × 4 B ≈ 5 GB in fp32 — so the store-on-disk claim becomes a claim
+   about a file, not a tensor.
+2. The tensor count goes from 8 to roughly two hundred. Per-tensor Huffman tables, which
+   are noise on a 526k MLP, are the first overhead that can matter.
+3. The vocabulary embeddings become a large share of the bytes (a 128k × 2048 embedding is
+   a quarter of a 1B model), and trained LLM weights are dense — the case §5.31 warned
+   about, where sparse coding has nothing to find.
+
+7B is out on arithmetic alone: 28 GB in fp32, about twice the codec's working set, against
+32 GB of system memory. 3B is the practical ceiling and only as a stress case.
+
+## Checkpoints
+
+| Model | Format on disk | Embedding | Why it is in the set |
+|---|---|---|---|
+| Llama-3.2-1B | bf16 safetensors | tied | The tie is the dedupe test: one storage under two names, and a codec that counts both is wrong by a quarter of the model. Needs the HF licence accepted. |
+| TinyLlama-1.1B | fp16 safetensors | untied | Plain dense Llama geometry at a small vocabulary — the clean "does the 526k ratio hold" case. |
+| Qwen2.5-1.5B | bf16 safetensors | untied | GQA shapes and the largest vocabulary; the widest embedding share of the three. |
+
+SmolLM2-1.7B is the substitute if the Llama licence is inconvenient: ungated, tied, and the
+same test as the first row.
+
+## Before any measurement
+
+- `scripts/local_models.py` loads safetensors without the `safetensors` package, counts a
+  shared storage once, upcasts floats to fp32 and leaves integer buffers alone. Its tests
+  are in `tests/test_local_models.py`.
+- Still to write: the perplexity harness. Cosine is not a fidelity statement for a language
+  model, so every configuration that claims usable has to produce a held-out perplexity on a
+  fixed token slice, with the model's own tokenizer.
+- A control run on the 526k MLP has to reproduce the paper's known lossless and ternary
+  ratios on the new machine before any 1B number is trusted.
+
+## The matrix, per model
+
+One deterministic archive per configuration, the same shape as §5.73–§5.84:
+
+- lossless: zip, packed, deflate (the shipped default)
+- ternary: τ = 0.1, 0.2, 0.3; mean and least-squares scale
+- codebook: K = 8, 16, 64
+- sparse: 0.90, 0.95, 0.97
+- entropy: Huffman against rANS on the same streams; fp16 side channels on and off
+
+Recorded for each: archive bytes, ratio against fp32 and against the shipped bf16,
+bits per weight, encode and decode seconds, peak working set, and the split between
+payload, Huffman tables and header. The header is expected to vanish as a share of the
+file; whether the Huffman tables do is the open question.
+
+The PPL pass runs only on the configurations that claim usable fidelity: ternary 0.2,
+codebook 16, sparse 0.95, each on the same fixed slice.
+
+## Predictions to falsify
+
+- Lossless stays near the trained-model range. If it moves far, the loader's dedupe or
+  upcast is wrong, not the codec.
+- Codebook 16 and ternary 0.2 land near their MNIST-scale ratios. If materially lower, the
+  per-tensor table overhead is the cause and it gets reported as such.
+- Sparse 0.9 and 0.95 destroy the model. LLM weights are dense; this should reproduce
+  §5.31's caveat at scale, and is a negative result worth stating.
+- Ternary 0.2 is unusable without quantisation-aware training at 1B. If that holds, the
+  honest headline is "lossless and codebook only", which bounds where the paper's fidelity
+  claims extend.
+
+## Devices
+
+The target is a 32 GB DDR4 machine with a 12 GB RTX 3060 and NVMe storage. The GPU holds a
+1B fp32 checkpoint with room for activations; the RAM, not the VRAM, is what rules out 3B
+at full precision and 7B entirely. On WSL2 the default memory cap is half the system RAM
+and has to be raised in `.wslconfig`, otherwise the encode swaps. Peak memory is measured
+as the process working set, not with `/usr/bin/time -v`.
+
+Nothing here is a result. The day the machine returns, the first row written is the
+control, and the second is the lossless run on Llama-3.2-1B.
