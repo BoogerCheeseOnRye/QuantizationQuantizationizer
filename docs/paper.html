@@ -7315,6 +7315,107 @@
       reached. <code>python scripts/order_rows.py</code> reproduces both tables.
     </p>
 
+    <h2>5.104 The header is a fifth of the small archive, and it is a name and a version string</h2>
+    <p>
+      §5.101 measured the header at 101–108 B and stopped there, and §5.103 then put every other lever
+      in the format under one percent. What is left is the container. The question can be answered by
+      measurement rather than by reading JSON: lay a different header over the same deflated stream,
+      write the file out, and weigh it.
+    </p>
+    <p>
+      Five headers were measured that way on the sixteen distinct archives. As shipped: a JSON object
+      with the format string, a version, the tensor's name, its shape and its non-zero count. Without
+      the tensor's name. Without the name, the format string and the version, keeping the shape and the
+      count under one-letter keys. A compact binary header of the seven-byte magic, one varint for the
+      stream's length and the stream itself. And the same with the length removed, as a floor, since a
+      stream that is the rest of the file needs no length.
+    </p>
+    <table>
+      <caption><strong>Table 117.</strong> The sixteen distinct archives with five headers over the same
+      deflated stream, each written out and measured. <em>stream</em> is the zlib level 9 stream,
+      <em>shipped</em> the archive <code>netlist_edges.py</code> writes today, and the last three columns
+      replace that header with a shorter one. <em>shape + count</em> keeps the shape and the
+      non-zero count under short keys; <em>compact</em> is the magic, one varint stream length and the
+      stream, with the shape decoded from the stream itself.</caption>
+      <thead>
+        <tr><th>archive</th><th>stream</th><th>shipped</th><th>no name</th><th>shape + count</th>
+        <th>compact</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>8-bit adder</td><td>190</td><td>293</td><td>278</td><td>223</td><td>199</td></tr>
+        <tr><td>4-bit multiplier</td><td>523</td><td>628</td><td>613</td><td>558</td><td>532</td></tr>
+        <tr><td>shift-and-add machine</td><td>277</td><td>381</td><td>366</td><td>311</td><td>286</td></tr>
+        <tr><td>bit counter</td><td>241</td><td>344</td><td>329</td><td>274</td><td>250</td></tr>
+        <tr><td>program-as-data interpreter</td><td>780</td><td>885</td><td>870</td><td>815</td>
+        <td>789</td></tr>
+        <tr><td>machine with memory</td><td>1,470</td><td>1,576</td><td>1,561</td><td>1,506</td>
+        <td>1,479</td></tr>
+        <tr><td>clock unrolled five times</td><td>5,765</td><td>5,873</td><td>5,858</td><td>5,803</td>
+        <td>5,774</td></tr>
+        <tr><td>self-written instruction</td><td>1,740</td><td>1,846</td><td>1,831</td><td>1,776</td>
+        <td>1,749</td></tr>
+        <tr><td>countdown loop</td><td>1,823</td><td>1,929</td><td>1,914</td><td>1,859</td>
+        <td>1,832</td></tr>
+        <tr><td>16-bit adder</td><td>356</td><td>461</td><td>446</td><td>391</td><td>365</td></tr>
+        <tr><td>24-bit adder</td><td>505</td><td>610</td><td>595</td><td>540</td><td>514</td></tr>
+        <tr><td>6-bit multiplier</td><td>1,158</td><td>1,264</td><td>1,249</td><td>1,194</td>
+        <td>1,167</td></tr>
+        <tr><td>12-bit incrementer</td><td>157</td><td>260</td><td>245</td><td>190</td><td>166</td></tr>
+        <tr><td>16-bit incrementer</td><td>209</td><td>312</td><td>297</td><td>242</td><td>218</td></tr>
+        <tr><td>8-bit barrel shifter</td><td>225</td><td>329</td><td>314</td><td>259</td><td>234</td></tr>
+        <tr><td>4-to-16 decoder</td><td>80</td><td>181</td><td>166</td><td>111</td><td>88</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The sixteen archives come to 17,172 B as shipped, 1,673 B of which is header. Dropping the tensor
+      name takes 240 B off that (1.40%); dropping the format string and the version as well takes
+      1,120 B (6.52%); the compact header takes 1,530 B (8.91%) and leaves 15,642 B, and removing the
+      stream length too would take another 31 B (9.09%), which is what a seven-byte magic can carry.
+      Over the nine machines of §5.99 the same change is 13,755 B to 12,890 B, 865 B or 6.29% — eleven
+      times §5.103's ordering effect, and in the same direction the whole time.
+    </p>
+    <table>
+      <caption><strong>Table 118.</strong> What each header field costs, measured by removing it: the
+      shipped header minus the same header without that field, over the sixteen archives. The five rows
+      add to the 1,673 B the shipped headers total.</caption>
+      <thead>
+        <tr><th>field</th><th>per archive</th><th>over sixteen</th><th>share of the header</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>format string and version</td><td>55</td><td>880</td><td>52.6%</td></tr>
+        <tr><td>shape, non-zero count, JSON punctuation</td><td>23–29</td><td>410</td><td>24.5%</td></tr>
+        <tr><td>tensor name</td><td>15</td><td>240</td><td>14.3%</td></tr>
+        <tr><td>seven-byte magic</td><td>7</td><td>112</td><td>6.7%</td></tr>
+        <tr><td>stream length varint</td><td>1–2</td><td>31</td><td>1.9%</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The largest field is the one that describes nothing: the magic already says bat-edges, and a
+      version number that has never changed is 55 B in every file — half the header, and more than the
+      shape and the non-zero count together, which are the only two facts in it a reader cannot recover
+      from the stream. The number that matters, though, is the share, and it is smallest archives that
+      pay it: 101 B is 56% of the 4-to-16 decoder's 181 B, 35% of the 8-bit adder's 293 B, and 1.8% of
+      the unrolled clock's 5,873 B. That is the same shape §5.93 found in the codec, where a 289 B floor
+      decided the small circuits on its own, and it says this archive's fixed cost is per file rather
+      than per connection.
+    </p>
+    <p>
+      None of it is taken here. Changing the header changes every size §5.99–§5.103 published: the
+      13,755 B total, the archive column of Tables 112 and 115, and the fits of §5.100–§5.102, which
+      were computed on those sizes. That is the reason §5.99 kept the edge list out of the codec's mode
+      list rather than adding a fifth mode, and it applies to the header for the same reason — a format
+      change is a renumbering of the paper, not an edit to it. What the section delivers is the budget:
+      8.91% over the sixteen archives and 865 B over the nine machines, for a header of eight or nine
+      bytes and no change to the stream at all.
+    </p>
+    <p>
+      That closes the accounting the arc opened in §5.94. Against the format it beats, this one is 2.3×
+      larger (§5.98); its price holds to 25.38% (§5.102); ordering is worth 0.78% and sorting costs 18.28%
+      (§5.103); and the header is worth 8.91% and cannot be taken without moving every number in the five
+      sections before it. Whoever promotes the edge writer to a codec mode should take the header first,
+      and should expect to renumber. <code>python scripts/header_cost.py</code> reproduces both tables.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -7362,7 +7463,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 117.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 119.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -7450,11 +7551,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 117).
+      rule and the same coder (Table 119).
     </p>
     <table>
       <caption>
-        <strong>Table 118.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 120.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -7501,12 +7602,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 118 edits
+      an edit is representable only if it crosses a rounding boundary. Table 120 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 119.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 121.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

@@ -3506,3 +3506,46 @@ def test_the_row_order_and_the_row_rule():
     section = section.split("<h2>")[0]
     for text in ("Table 115", "Table 116", "18.28%", "2,833", "928", "475", "IndexError"):
         assert text in section, text
+
+
+def test_the_header_measured_field_by_field():
+    """§5.104: the header is a fifth of the small archive, and a compact one would save 8.91%."""
+    payload = json.loads((PAPER.parent / "data" / "header_cost.json").read_text(
+        encoding="utf-8"))
+    archives = payload["archives"]
+    assert len(archives) == 16
+    assert payload["magic_bytes"] == 7
+
+    # Every variant lays a different header over the same stream, and the shipped one is the file.
+    for point in archives:
+        assert point["stream"] + point["header"] == point["bytes"], point["name"]
+        assert point["shipped"] == point["bytes"], point["name"]
+        # A compact header is the magic plus one varint of length, so eight or nine bytes here.
+        assert point["compact"] - point["stream"] == 8 + (point["stream"] >= 128), point["name"]
+        assert point["bare"] - point["stream"] == 7, point["name"]
+        assert point["no_name"] < point["shipped"]
+        assert point["compact"] < point["shape_and_count"] < point["no_name"]
+
+    totals = {key: sum(point[key] for point in archives)
+              for key in ("shipped", "no_name", "shape_and_count", "compact", "bare")}
+    assert totals == payload["totals"]
+    assert totals["shipped"] == 17172 and totals["compact"] == 15642
+    assert totals["shipped"] - totals["compact"] == 1530
+    assert payload["change_percent"]["compact"] == -8.91
+
+    # Each field's cost is the shipped header minus the same header without it, and they add up.
+    costs = payload["field_costs"]
+    assert costs["tensor_name"] == [15, 15, 240]
+    assert costs["format_and_version"] == [55, 55, 880]
+    assert costs["shape_count_and_punctuation"][:2] == [23, 29]
+    assert sum(costs[key][2] for key in costs) + 7 * len(archives) == 1673
+
+    # The smallest archive is the one that pays the most for the container.
+    smallest = min(archives, key=lambda point: point["bytes"])
+    assert smallest["name"] == "4-to-16 decoder" and smallest["bytes"] == 181
+    assert smallest["header"] == 101
+
+    section = PAPER.read_text(encoding="utf-8").split("5.104 The header")[1]
+    section = section.split("<h2>")[0]
+    for text in ("Table 117", "Table 118", "8.91%", "1,673", "12,890", "55 B", "56%"):
+        assert text in section, text

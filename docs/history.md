@@ -841,3 +841,12 @@ and keeps only the open items.
   sixteen while reverse only works because every archive's occupied rows are its first k, and a gapped 12 × 6
   matrix in reverse decodes silently to the wrong three rows. Fixed in the same commit; no published size
   moves. Data: `docs/data/order_rows.json`.
+- **§5.104** — The header is a fifth of the small archive, and it is a name and a version string. The
+  sixteen archives total **17,172 B**, **1,673 B** of it header, and rewriting each archive with fields
+  removed measures them: format string and version **55 B a file** (880 over sixteen, half the header),
+  shape and non-zero count 23–29 B (410), tensor name 15 B (240), seven-byte magic 7 B (112), stream length
+  1–2 B (31). A compact header of magic, one varint length and the stream is **eight or nine bytes** and
+  takes the sixteen to **15,642 B (−8.91%)** and the nine machines from 13,755 to **12,890 B (−6.29%)**, on
+  a stream that does not change. The share is the story: 56% of the 4-to-16 decoder's 181 B, 35% of the
+  8-bit adder's 293 B, 1.8% of the unrolled clock's 5,873 B. Not taken, because it moves every size
+  §5.99–§5.103 report. Data: `docs/data/header_cost.json`.

@@ -42,6 +42,7 @@
 #   ./scripts/local.sh deflate             the width sweep and byte split, §5.101 (~10 s)
 #   ./scripts/local.sh entropyprice        the corrected price and the entropy term, §5.102 (~10 s)
 #   ./scripts/local.sh roworder            four row orders, and the row delta, §5.103 (~10 s)
+#   ./scripts/local.sh header              what the archive header spends, §5.104 (~10 s)
 #   ./scripts/local.sh memory             a machine with memory, §5.85 (~30 s)
 #   ./scripts/local.sh all                test, then conv at seeds 0 1 2, then entropy
 #   ./scripts/local.sh drives             which disks are mounted and writable (start here
@@ -840,6 +841,11 @@ job_roworder() {
   run roworder "$REPO" "$PYTHON" scripts/order_rows.py
 }
 
+job_header() {
+  need_venv
+  run header "$REPO" "$PYTHON" scripts/header_cost.py
+}
+
 job_memory() {
   need_venv
   run memory "$REPO" "$PYTHON" scripts/gate_memory.py
@@ -978,6 +984,7 @@ case "$JOB" in
   deflate) preflight; job_deflate ;;
   entropyprice) preflight; job_entropyprice ;;
   roworder) preflight; job_roworder ;;
+  header) preflight; job_header ;;
   memory) preflight; job_memory ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;

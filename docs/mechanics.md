@@ -333,6 +333,15 @@ on 10 of 16, which is one deflater's asymmetry rather than a lever, so the write
 experiment also exposed the row-delta rule: `decode_matrix` advanced by −1 for any odd delta instead of
 the zigzag magnitude, which is correct only for 0 and ±1, and no stream in the paper had exercised it.
 Fixed, with no published size moving. `scripts/order_rows.py`.
+
+What is left is the container. The sixteen archives total **17,172 B**, of which **1,673 B** is header,
+and removing fields one at a time says what the bytes are: the format string and a version that has never
+changed cost **55 B a file** (880 over sixteen, half the header), the shape and non-zero count 23–29 B, the
+tensor name 15 B, the magic 7 B, the stream length 1–2 B. A compact header — magic, one varint length, the
+stream — is **eight or nine bytes** and would take the sixteen archives to 15,642 B (**−8.91%**) and the
+nine machines from 13,755 to **12,890 B** (−6.29%). The share is what matters: 101 B is 56% of the smallest
+archive and 1.8% of the largest, the same per-file shape §5.93 measured in the codec. It is not taken,
+because it would move every size §5.99–§5.103 report. `scripts/header_cost.py`.
 `recovery.py` trains after decompression through a plain `loss_fn(state)` callback:
 
 ```python

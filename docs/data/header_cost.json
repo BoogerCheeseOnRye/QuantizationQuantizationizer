@@ -1,0 +1,250 @@
+{
+  "task": "what the edge archive's header spends, measured by removing fields",
+  "magic_bytes": 7,
+  "totals": {
+    "shipped": 17172,
+    "no_name": 16932,
+    "shape_and_count": 16052,
+    "compact": 15642,
+    "bare": 15611
+  },
+  "change_percent": {
+    "no_name": -1.4,
+    "shape_and_count": -6.52,
+    "compact": -8.91,
+    "bare": -9.09
+  },
+  "field_costs": {
+    "tensor_name": [
+      15,
+      15,
+      240
+    ],
+    "format_and_version": [
+      55,
+      55,
+      880
+    ],
+    "shape_count_and_punctuation": [
+      23,
+      29,
+      410
+    ],
+    "stream_length": [
+      1,
+      2,
+      31
+    ]
+  },
+  "archives": [
+    {
+      "name": "8-bit adder",
+      "family": "machine",
+      "bytes": 293,
+      "header": 103,
+      "stream": 190,
+      "nonzero": 166,
+      "shipped": 293,
+      "no_name": 278,
+      "shape_and_count": 223,
+      "compact": 199,
+      "bare": 197
+    },
+    {
+      "name": "4-bit multiplier",
+      "family": "machine",
+      "bytes": 628,
+      "header": 105,
+      "stream": 523,
+      "nonzero": 562,
+      "shipped": 628,
+      "no_name": 613,
+      "shape_and_count": 558,
+      "compact": 532,
+      "bare": 530
+    },
+    {
+      "name": "shift-and-add machine",
+      "family": "machine",
+      "bytes": 381,
+      "header": 104,
+      "stream": 277,
+      "nonzero": 228,
+      "shipped": 381,
+      "no_name": 366,
+      "shape_and_count": 311,
+      "compact": 286,
+      "bare": 284
+    },
+    {
+      "name": "bit counter",
+      "family": "machine",
+      "bytes": 344,
+      "header": 103,
+      "stream": 241,
+      "nonzero": 183,
+      "shipped": 344,
+      "no_name": 329,
+      "shape_and_count": 274,
+      "compact": 250,
+      "bare": 248
+    },
+    {
+      "name": "program-as-data interpreter",
+      "family": "machine",
+      "bytes": 885,
+      "header": 105,
+      "stream": 780,
+      "nonzero": 705,
+      "shipped": 885,
+      "no_name": 870,
+      "shape_and_count": 815,
+      "compact": 789,
+      "bare": 787
+    },
+    {
+      "name": "machine with memory",
+      "family": "machine",
+      "bytes": 1576,
+      "header": 106,
+      "stream": 1470,
+      "nonzero": 1478,
+      "shipped": 1576,
+      "no_name": 1561,
+      "shape_and_count": 1506,
+      "compact": 1479,
+      "bare": 1477
+    },
+    {
+      "name": "clock unrolled five times",
+      "family": "machine",
+      "bytes": 5873,
+      "header": 108,
+      "stream": 5765,
+      "nonzero": 6914,
+      "shipped": 5873,
+      "no_name": 5858,
+      "shape_and_count": 5803,
+      "compact": 5774,
+      "bare": 5772
+    },
+    {
+      "name": "self-written instruction",
+      "family": "machine",
+      "bytes": 1846,
+      "header": 106,
+      "stream": 1740,
+      "nonzero": 1748,
+      "shipped": 1846,
+      "no_name": 1831,
+      "shape_and_count": 1776,
+      "compact": 1749,
+      "bare": 1747
+    },
+    {
+      "name": "countdown loop",
+      "family": "machine",
+      "bytes": 1929,
+      "header": 106,
+      "stream": 1823,
+      "nonzero": 1820,
+      "shipped": 1929,
+      "no_name": 1914,
+      "shape_and_count": 1859,
+      "compact": 1832,
+      "bare": 1830
+    },
+    {
+      "name": "16-bit adder",
+      "family": "circuit",
+      "bytes": 461,
+      "header": 105,
+      "stream": 356,
+      "nonzero": 342,
+      "shipped": 461,
+      "no_name": 446,
+      "shape_and_count": 391,
+      "compact": 365,
+      "bare": 363
+    },
+    {
+      "name": "24-bit adder",
+      "family": "circuit",
+      "bytes": 610,
+      "header": 105,
+      "stream": 505,
+      "nonzero": 518,
+      "shipped": 610,
+      "no_name": 595,
+      "shape_and_count": 540,
+      "compact": 514,
+      "bare": 512
+    },
+    {
+      "name": "6-bit multiplier",
+      "family": "circuit",
+      "bytes": 1264,
+      "header": 106,
+      "stream": 1158,
+      "nonzero": 1414,
+      "shipped": 1264,
+      "no_name": 1249,
+      "shape_and_count": 1194,
+      "compact": 1167,
+      "bare": 1165
+    },
+    {
+      "name": "12-bit incrementer",
+      "family": "circuit",
+      "bytes": 260,
+      "header": 103,
+      "stream": 157,
+      "nonzero": 133,
+      "shipped": 260,
+      "no_name": 245,
+      "shape_and_count": 190,
+      "compact": 166,
+      "bare": 164
+    },
+    {
+      "name": "16-bit incrementer",
+      "family": "circuit",
+      "bytes": 312,
+      "header": 103,
+      "stream": 209,
+      "nonzero": 181,
+      "shipped": 312,
+      "no_name": 297,
+      "shape_and_count": 242,
+      "compact": 218,
+      "bare": 216
+    },
+    {
+      "name": "8-bit barrel shifter",
+      "family": "circuit",
+      "bytes": 329,
+      "header": 104,
+      "stream": 225,
+      "nonzero": 241,
+      "shipped": 329,
+      "no_name": 314,
+      "shape_and_count": 259,
+      "compact": 234,
+      "bare": 232
+    },
+    {
+      "name": "4-to-16 decoder",
+      "family": "circuit",
+      "bytes": 181,
+      "header": 101,
+      "stream": 80,
+      "nonzero": 84,
+      "shipped": 181,
+      "no_name": 166,
+      "shape_and_count": 111,
+      "compact": 88,
+      "bare": 87
+    }
+  ],
+  "note": "each variant is the same deflated stream under a different header, written out and measured; every shipped archive still round-trips through load(); C is a seven-byte magic, one varint stream length and the stream, and B is that with the length removed"
+}
