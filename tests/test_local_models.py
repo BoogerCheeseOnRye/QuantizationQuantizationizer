@@ -161,3 +161,20 @@ def test_the_loader_reproduces_the_526k_control(tmp_path):
         assert zip_figure in text, page
     index = (ROOT / "docs" / "index.html").read_text(encoding="utf-8")
     assert "deflate" in index and "zip" in index
+
+
+def test_the_dress_rehearsal_record_is_consistent():
+    """SmolLM2-135M went through the whole tape; the record and the page must agree."""
+    data = json.loads((ROOT / "docs" / "data" / "small_model_rehearsal.json").read_text())
+    archives = data["archives"]
+    base = data["checkpoint"]["ppl"]
+
+    assert archives["lossless"]["exact"] is True
+    assert archives["lossless"]["ppl_delta_percent"] == 0.0
+    assert archives["lossless"]["bytes"] < data["checkpoint_bytes"]
+    assert archives["ternary"]["ppl"] > 100 * base
+    assert archives["codebook"]["cosine"] > 0.98
+    assert archives["codebook"]["ppl"] > 100 * base
+    page = (ROOT / "docs" / "local-models.md").read_text(encoding="utf-8")
+    assert f"{archives['lossless']['ratio_checkpoint']:.2f}" in page
+    assert "2,418,847" in page

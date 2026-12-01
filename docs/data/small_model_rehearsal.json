@@ -1,0 +1,63 @@
+{
+  "task": "pre-flight rehearsal: archive a real checkpoint, decode it, score it",
+  "generated_by": "scripts/rehearsal.py",
+  "note": "A rehearsal on SmolLM2-135M, not a 1B result. The tape is the loader, the codec, the archive and the perplexity harness in one line. ratio_fp32 is the paper's accounting; ratio_checkpoint is what a bf16 release actually saves. The checkpoint is upcast to fp32 before coding, so 'exact' means exact with respect to that upcast, which represents every bf16 value.",
+  "state": "model.safetensors",
+  "checkpoint_bytes": 269060552,
+  "fp32_bytes": 538060032,
+  "tensors": 272,
+  "aliases": {},
+  "tokens": 2048,
+  "context": 1024,
+  "torch": "2.15.0+cpu",
+  "checkpoint": {
+    "ppl": 20.110476,
+    "predicted_tokens": 2046,
+    "seconds": 4.54
+  },
+  "archives": {
+    "ternary": {
+      "bytes": 4950756,
+      "ratio_fp32": 108.6824,
+      "ratio_checkpoint": 54.3474,
+      "bits_per_weight": 0.2944,
+      "encode_seconds": 14.39,
+      "decode_seconds": 21.25,
+      "cosine": 0.413018,
+      "exact": false,
+      "ppl": 35902.690381,
+      "ppl_delta_percent": 178427.3022,
+      "predicted_tokens": 2046,
+      "ppl_seconds": 4.51
+    },
+    "codebook": {
+      "bytes": 66644725,
+      "ratio_fp32": 8.0736,
+      "ratio_checkpoint": 4.0372,
+      "bits_per_weight": 3.9636,
+      "encode_seconds": 16.64,
+      "decode_seconds": 24.01,
+      "cosine": 0.985606,
+      "exact": false,
+      "ppl": 2418847.261926,
+      "ppl_delta_percent": 12027697.1237,
+      "predicted_tokens": 2046,
+      "ppl_seconds": 4.17
+    },
+    "lossless": {
+      "bytes": 180180288,
+      "ratio_fp32": 2.9862,
+      "ratio_checkpoint": 1.4933,
+      "bits_per_weight": 10.7158,
+      "encode_seconds": 96.81,
+      "decode_seconds": 81.59,
+      "cosine": 1.0,
+      "exact": true,
+      "ppl": 20.110476,
+      "ppl_delta_percent": 0.0,
+      "predicted_tokens": 2046,
+      "ppl_seconds": 4.88
+    }
+  },
+  "total_seconds": 193.1
+}
