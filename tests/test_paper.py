@@ -3297,3 +3297,50 @@ def test_the_edge_writer_is_shipped_and_halves_the_machines():
     section = section.split("<h2>")[0]
     for text in ("Table 109", "13,755", "29,444", "53.3%", "2,093.5", "968 B"):
         assert text in section, text
+
+
+def test_the_edge_price_does_not_transfer_to_another_family():
+    """§5.100: a high R² on machines is 23% out on circuits, and the header explains part of it."""
+    payload = json.loads((PAPER.parent / "data" / "price_edges.json").read_text(
+        encoding="utf-8"))
+    machines = payload["machines"]
+    circuits = payload["circuits"]
+    assert len(machines) == 9 and len(circuits) == 9
+    assert abs(payload["intercept"] - 265.0) < 1.0
+    assert abs(payload["slope"] - 0.824) < 0.005
+    assert payload["r2"] > 0.995
+    # The line is recomputed from its own coefficients for every circuit.
+    errors = []
+    for circuit in circuits:
+        predicted = payload["intercept"] + payload["slope"] * circuit["connections"]
+        # The published coefficients are rounded, so the recomputed line is within a byte.
+        assert abs(round(predicted, 1) - circuit["predicted"]) < 0.6
+        error = 100 * (circuit["bytes"] - predicted) / predicted
+        errors.append(error)
+        assert abs(round(error, 2) - circuit["error_percent"]) < 0.06
+        assert circuit["error_percent"] < 0        # every circuit falls below the line
+    assert abs(sum(errors) / len(errors) - payload["held_out_mean_percent"]) < 0.02
+    assert abs(payload["held_out_worst_percent"] - 45.78) < 0.01
+    # Leave-one-out and in-sample are both worse than the codec's held-out 13.0%.
+    assert payload["leave_one_out_worst_percent"] > 30
+    assert payload["in_sample_worst_percent"] > 27
+    assert abs(payload["held_out_mean_percent"]) > 13.0
+    # The header is measured, and anchoring the slope on it narrows the fit.
+    anchored = payload["anchored"]
+    assert payload["header_bytes"] == 109
+    assert anchored["fixed"] == payload["header_bytes"]
+    assert abs(anchored["per_connection"] - 0.9247) < 0.001
+    assert anchored["worst_percent"] < abs(payload["held_out_worst_percent"])
+    assert anchored["circuits"] == 18
+    # The extremes are the wide clock and the narrow decoder.
+    widest = max(circuits, key=lambda circuit: circuit["entries"] / circuit["rows"])
+    narrowest = min(circuits, key=lambda circuit: circuit["entries"] / circuit["rows"])
+    assert widest["bytes"] / widest["connections"] == min(
+        circuit["bytes"] / circuit["connections"] for circuit in circuits)
+    assert narrowest["bytes"] / narrowest["connections"] == max(
+        circuit["bytes"] / circuit["connections"] for circuit in circuits)
+
+    section = PAPER.read_text(encoding="utf-8").split("5.100 The cheaper format")[1]
+    section = section.split("<h2>")[0]
+    for text in ("Table 110", "265 + 0.824", "−23.29%", "−45.78%", "109 + 0.925", "13.0%"):
+        assert text in section, text

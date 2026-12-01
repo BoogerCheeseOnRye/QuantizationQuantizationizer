@@ -802,3 +802,11 @@ and keeps only the open items.
   streams. Writing the decoder exposed a latent bug — the first row's delta is zero, the same byte as
   §5.94's terminator — so the module carries the non-empty row count in its header. Not a codec mode:
   a fifth mode would move every published size. Data: `docs/data/netlist_writer.json`.
+- **§5.100** — The cheaper format is harder to price. A line fitted on the nine machines —
+  **265 + 0.824 × connections**, R² 0.9961, the best of the arc — is **−23.29% mean** (worst −45.78%,
+  the decoder) on nine circuits from another builder, and 27.01% off in sample on the 8-bit adder the
+  two families share. Anchoring the intercept at the measured 109 B empty-archive header gives
+  109 + 0.925c, within 23.64% of all eighteen and 13% on the circuits. Per-connection cost runs 0.85 B
+  (clock, width 2,423) to 2.15 B (decoder, width 27), so the two effects — header spread and column
+  width — pull opposite ways with no term for either. The codec's three-term price was the more
+  transferable one: 13.0% held out against 23.29%. Data: `docs/data/price_edges.json`.

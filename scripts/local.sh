@@ -38,6 +38,7 @@
 #   ./scripts/local.sh hybrid              LZ77 plus that coder, §5.97 (~10 s)
 #   ./scripts/local.sh machines            the nine machines read three ways, §5.98 (~10 s)
 #   ./scripts/local.sh edges               the edge writer against the archive, §5.99 (~10 s)
+#   ./scripts/local.sh priceedges          the edge format's price, held out, §5.100 (~10 s)
 #   ./scripts/local.sh memory             a machine with memory, §5.85 (~30 s)
 #   ./scripts/local.sh all                test, then conv at seeds 0 1 2, then entropy
 #   ./scripts/local.sh drives             which disks are mounted and writable (start here
@@ -816,6 +817,11 @@ job_edges() {
   run edges "$REPO" "$PYTHON" scripts/netlist_writer.py
 }
 
+job_priceedges() {
+  need_venv
+  run priceedges "$REPO" "$PYTHON" scripts/price_edges.py
+}
+
 job_memory() {
   need_venv
   run memory "$REPO" "$PYTHON" scripts/gate_memory.py
@@ -950,6 +956,7 @@ case "$JOB" in
   hybrid) preflight; job_hybrid ;;
   machines) preflight; job_machines ;;
   edges) preflight; job_edges ;;
+  priceedges) preflight; job_priceedges ;;
   memory) preflight; job_memory ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;

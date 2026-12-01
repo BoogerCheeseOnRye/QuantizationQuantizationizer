@@ -6933,6 +6933,68 @@
       Data: <code>docs/data/netlist_writer.json</code>.
     </p>
 
+    <h2>5.100 The cheaper format is harder to price</h2>
+    <p>
+      §5.92's codec needed three terms and was still 11.5% out in sample. The edge format stores only
+      what is set, so its price should be a header plus a slope, and if the format were the difficulty
+      it should now be easy. Fitting the nine machines of Table 109 gives
+      <span class="math">265 + 0.824 × connections</span> with an R² of 0.9961 — the best fit
+      anywhere in this arc. Then the line meets nine circuits from a different builder.
+    </p>
+    <table>
+      <caption><strong>Table 110.</strong> The machine-fitted price applied to nine circuits it never
+      saw. <em>bytes</em> is the edge archive from §5.99, <em>predicted</em> is the line through the
+      nine machines, and the last column is the error. Every archive was written and read back before
+      it was counted.</caption>
+      <thead>
+        <tr><th>circuit</th><th>connections</th><th>bytes</th><th>B per connection</th>
+        <th>predicted</th><th>error</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>8-bit adder</td><td>166</td><td>293</td><td>1.77</td><td>401</td><td>−27.01%</td></tr>
+        <tr><td>16-bit adder</td><td>342</td><td>461</td><td>1.35</td><td>546</td><td>−15.63%</td></tr>
+        <tr><td>24-bit adder</td><td>518</td><td>610</td><td>1.18</td><td>691</td><td>−11.78%</td></tr>
+        <tr><td>4-bit multiplier</td><td>562</td><td>628</td><td>1.12</td><td>728</td><td>−13.70%</td></tr>
+        <tr><td>6-bit multiplier</td><td>1,414</td><td>1,264</td><td>0.89</td><td>1,430</td><td>−11.59%</td></tr>
+        <tr><td>12-bit incrementer</td><td>133</td><td>260</td><td>1.95</td><td>374</td><td>−30.52%</td></tr>
+        <tr><td>16-bit incrementer</td><td>181</td><td>312</td><td>1.72</td><td>414</td><td>−24.59%</td></tr>
+        <tr><td>8-bit barrel shifter</td><td>241</td><td>329</td><td>1.37</td><td>463</td><td>−28.97%</td></tr>
+        <tr><td>4-to-16 decoder</td><td>84</td><td>181</td><td>2.15</td><td>334</td><td>−45.78%</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Every circuit comes in below the line: the mean error is −23.29% and the worst, on the decoder,
+      is −45.78%. The R² was high because one machine, the unrolled clock at 5,873 B, is four times the
+      size of the next largest and carries most of the variance; leave one machine out at a time and
+      the worst error inside the fitted family is already 30.65%, and the worst in sample 27.01% on the
+      8-bit adder — which is present in both families at the same 293 B, so the line misses it twice.
+    </p>
+    <p>
+      The intercept is where the error is. An archive holding a tensor with nothing in it is 109 B, so
+      the header can be measured rather than fitted: anchoring there and fitting only the slope gives
+      <span class="math">109 + 0.925 × connections</span>, within 23.64% of all eighteen circuits and
+      within 13% on the nine held out. The fitted 265 B was absorbing the difference between two
+      populations — machines, whose rows are up to 2,423 wide, and circuits, whose rows are 27 to 492 —
+      and a constant cannot do that.
+    </p>
+    <p>
+      What the two populations disagree about is visible in the fourth column. Per connection, the
+      edge format costs 0.85 B on the unrolled clock and 2.15 B on the decoder, a ratio of 2.5, and
+      the ordering is by width: a narrow circuit spends few bytes on each connection but spreads the
+      109 B header over few of them, and a wide machine spends more per column index — §5.92's sweep
+      measured 0.6 B per connection for 28 times the width — while its header disappears into the
+      total. Two opposing effects and no term for either.
+    </p>
+    <p>
+      So the format that is 2.14 times smaller is not the format that is easier to predict: the
+      codec's three-term price held to 13.0% on seventeen circuits, this two-term line to 23.29% on
+      nine. The reason is not mysterious once the terms are read — the codec's entry count, the very
+      charge that made it expensive, also tracked size smoothly enough to carry the prediction, and the
+      edge format has no such term because it does not pay per entry.
+      <code>python scripts/price_edges.py</code> reproduces the table and both fits. Data:
+      <code>docs/data/price_edges.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -6980,7 +7042,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 110.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 111.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -7068,11 +7130,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 111).
+      rule and the same coder (Table 112).
     </p>
     <table>
       <caption>
-        <strong>Table 111.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 112.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -7119,12 +7181,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 112 edits
+      an edit is representable only if it crosses a rounding boundary. Table 113 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 112.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 113.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

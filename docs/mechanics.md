@@ -297,6 +297,14 @@ to **13,755 B**, fp32 from 978× to **2,093.5×**, with the header costing 968 B
 first row's delta encodes as zero — the same byte §5.94's probe used as a terminator — so the module
 stores the count of non-empty rows in its header instead. `python netlist_edges.py --check` round-trips
 all nine; `scripts/netlist_writer.py` prints the table.
+
+That format is cheaper but not easier to predict. A line through the nine machines
+(265 + 0.824c, R² 0.9961) is **23.29% out on average** on nine circuits it never saw, worst 45.78% on
+the decoder; anchoring the intercept at the measured 109 B empty-archive header and fitting the slope
+(109 + 0.925c) is within 23.64% of all eighteen, 13% on the circuits. Per-connection cost spans 0.85 B
+on the 2,423-wide clock to 2.15 B on the 27-wide decoder: a narrow circuit spreads the header over few
+connections, a wide one pays more per column index. The codec's three-term price, which pays per entry,
+was the more transferable one at 13.0% held out. `scripts/price_edges.py`.
 `recovery.py` trains after decompression through a plain `loss_fn(state)` callback:
 
 ```python
