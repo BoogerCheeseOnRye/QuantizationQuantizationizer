@@ -37,9 +37,14 @@ same test as the first row.
 - `scripts/local_models.py` loads safetensors without the `safetensors` package, counts a
   shared storage once, upcasts floats to fp32 and leaves integer buffers alone. Its tests
   are in `tests/test_local_models.py`.
-- Still to write: the perplexity harness. Cosine is not a fidelity statement for a language
-  model, so every configuration that claims usable has to produce a held-out perplexity on a
-  fixed token slice, with the model's own tokenizer.
+- `scripts/perplexity.py` scores held-out perplexity from pre-tokenised ids (`.npy` or a
+  JSON list), with torch and numpy only, over non-overlapping context windows and with the
+  logits projected in blocks so peak memory stays bounded; `--archive` scores the decoded
+  archive against the checkpoint in the same pass. **Unrun** — no PPL is recorded until a
+  checkpoint is pointed at it, and the ids come from the model's own tokenizer outside the
+  harness. The forward is the Llama family as Hugging Face names it (RMSNorm, RoPE, GQA,
+  optional q/k/v biases, SwiGLU, tied or untied head), checked only against a tiny
+  synthetic state in `tests/test_perplexity.py`.
 - A control run on the 526k MLP has to reproduce the paper's known lossless and ternary
   ratios on the new machine before any 1B number is trusted.
 
