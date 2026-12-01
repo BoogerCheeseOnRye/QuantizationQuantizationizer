@@ -37,6 +37,7 @@
 #   ./scripts/local.sh coded               an order-1 coder that round-trips, §5.96 (~10 s)
 #   ./scripts/local.sh hybrid              LZ77 plus that coder, §5.97 (~10 s)
 #   ./scripts/local.sh machines            the nine machines read three ways, §5.98 (~10 s)
+#   ./scripts/local.sh edges               the edge writer against the archive, §5.99 (~10 s)
 #   ./scripts/local.sh memory             a machine with memory, §5.85 (~30 s)
 #   ./scripts/local.sh all                test, then conv at seeds 0 1 2, then entropy
 #   ./scripts/local.sh drives             which disks are mounted and writable (start here
@@ -810,6 +811,11 @@ job_machines() {
   run machines "$REPO" "$PYTHON" scripts/netlist_machines.py
 }
 
+job_edges() {
+  need_venv
+  run edges "$REPO" "$PYTHON" scripts/netlist_writer.py
+}
+
 job_memory() {
   need_venv
   run memory "$REPO" "$PYTHON" scripts/gate_memory.py
@@ -943,6 +949,7 @@ case "$JOB" in
   coded) preflight; job_coded ;;
   hybrid) preflight; job_hybrid ;;
   machines) preflight; job_machines ;;
+  edges) preflight; job_edges ;;
   memory) preflight; job_memory ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;

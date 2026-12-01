@@ -795,3 +795,10 @@ and keeps only the open items.
   289 B container. The quotable ratios become 1,000.74× (self-written instruction), 1,036.89× (loop)
   and 4,062.16× (unrolled clock) against the sparse format, where the sections reported 523.92×,
   564.00× and 1,546.90× against fp32. Data: `docs/data/netlist_machines.json`.
+- **§5.99** — The fix, implemented. `netlist_edges.py` is the edge format as a module: magic, JSON
+  header, one deflated stream per tensor, refuses anything outside −1/0/+1, and round-trips exactly.
+  The nine machines go from **29,444 B to 13,755 B** (53.3% less), 2.14× the archive in total and
+  1.73–2.58× per machine, fp32 rising from 978× to **2,093.5×**; the header costs 968 B over bare
+  streams. Writing the decoder exposed a latent bug — the first row's delta is zero, the same byte as
+  §5.94's terminator — so the module carries the non-empty row count in its header. Not a codec mode:
+  a fifth mode would move every published size. Data: `docs/data/netlist_writer.json`.

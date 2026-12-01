@@ -289,6 +289,14 @@ sparse format, fp32 is 978× the archive and **2,252×** the sparse one, and the
 1.84× (countdown loop) to 3.28× (8-bit adder) in order of size. So the self-written instruction is
 1,000.74× and the countdown loop 1,036.89× against the smallest encoding measured, not the 523.92×
 and 564.00× against fp32 that their sections reported. `scripts/netlist_machines.py`.
+
+The format the comparison points at is shipped as **`netlist_edges.py`**: magic, JSON header, then one
+deflated edge stream per tensor (row deltas, counts, column deltas with the sign in the low bit), and
+a decoder that refuses anything outside −1/0/+1 rather than rounding. Nine machines fall from 29,444 B
+to **13,755 B**, fp32 from 978× to **2,093.5×**, with the header costing 968 B over bare streams. The
+first row's delta encodes as zero — the same byte §5.94's probe used as a terminator — so the module
+stores the count of non-empty rows in its header instead. `python netlist_edges.py --check` round-trips
+all nine; `scripts/netlist_writer.py` prints the table.
 `recovery.py` trains after decompression through a plain `loss_fn(state)` callback:
 
 ```python

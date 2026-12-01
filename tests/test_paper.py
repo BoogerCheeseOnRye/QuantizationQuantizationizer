@@ -3260,3 +3260,40 @@ def test_the_machines_are_restated_against_the_sparse_format():
     section = section.split("<h2>")[0]
     for text in ("Table 108", "2,252", "978", "0.926", "4,062.16", "1,000.74"):
         assert text in section, text
+
+
+def test_the_edge_writer_is_shipped_and_halves_the_machines():
+    """§5.99: the module round-trips exactly and the nine machines fall by 53.3%."""
+    payload = json.loads((PAPER.parent / "data" / "netlist_writer.json").read_text(
+        encoding="utf-8"))
+    machines = payload["machines"]
+    assert len(machines) == 9
+    assert all(machine["exact"] for machine in machines)
+    assert [machine["module"] for machine in machines] == [
+        293, 628, 381, 344, 885, 1576, 5873, 1846, 1929]
+    assert [machine["archive"] for machine in machines] == [
+        620, 1264, 770, 688, 1572, 2739, 15131, 3314, 3346]
+    for machine in machines:
+        assert machine["module"] < machine["archive"]
+        assert abs(round(machine["archive"] / machine["module"], 2)
+                   - machine["archive_over_module"]) < 0.01
+        assert 1.7 < machine["archive_over_module"] < 2.6
+    totals = payload["totals"]
+    assert totals["module"] == 13755 and totals["archive"] == 29444
+    assert totals["module"] == sum(machine["module"] for machine in machines)
+    assert abs(payload["saved_percent"] - 53.3) < 0.05
+    assert abs(payload["archive_over_module"] - 2.14) < 0.01
+    assert abs(payload["fp32_over_module"] - 2093.5) < 0.1
+    # The header is what separates this from Table 108's bare streams.
+    assert payload["header_bytes"] == totals["module"] - payload["bare_streams"]
+    assert payload["bare_streams"] == 12787
+    # The widest ratio is the biggest machine, the narrowest the loop.
+    widest = max(machines, key=lambda machine: machine["archive_over_module"])
+    narrowest = min(machines, key=lambda machine: machine["archive_over_module"])
+    assert widest["name"] == "clock unrolled five times"
+    assert narrowest["name"] == "countdown loop"
+
+    section = PAPER.read_text(encoding="utf-8").split("5.99 The fix, implemented")[1]
+    section = section.split("<h2>")[0]
+    for text in ("Table 109", "13,755", "29,444", "53.3%", "2,093.5", "968 B"):
+        assert text in section, text
