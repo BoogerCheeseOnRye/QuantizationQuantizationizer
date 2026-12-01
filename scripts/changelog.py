@@ -25,6 +25,8 @@ HISTORY = ROOT / "docs" / "history.md"
 FIRST = 18  # §5.18 is the first section added after v2
 START = "<!-- changelog:start -->"
 END = "<!-- changelog:end -->"
+RANGE_START = '<span class="changelog-range">'
+RANGE_END = "</span>"
 
 
 def sections(paper: str):
@@ -61,17 +63,36 @@ def replace_block(paper: str, block: str) -> str:
     return paper[:start] + block + paper[end:]
 
 
+def changelog_range(paper: str) -> str:
+    """The endpoints the intro sentence quotes, from the sections the list covers."""
+    numbers = [number for number, _ in sections(paper) if number >= FIRST]
+    return f"§5.{numbers[0]} to §5.{numbers[-1]}"
+
+
+def replace_range(paper: str, text: str) -> str:
+    """Swap the quoted endpoints in place, so the sentence cannot outlive the list."""
+    start = paper.index(RANGE_START) + len(RANGE_START)
+    end = paper.index(RANGE_END, start)
+    return paper[:start] + text + paper[end:]
+
+
+def rewrite(paper: str, history: str) -> str:
+    """The page with both the list and the endpoints in its intro brought up to date."""
+    paper = replace_block(paper, changelog_block(paper, history))
+    return replace_range(paper, changelog_range(paper))
+
+
 def main(argv) -> int:
     paper = PAPER.read_text(encoding="utf-8")
     history = HISTORY.read_text(encoding="utf-8")
-    block = changelog_block(paper, history)
+    updated = rewrite(paper, history)
     if "--check" in argv:
-        if block not in paper:
+        if updated != paper:
             print("docs/paper.html's changelog is out of date; run scripts/changelog.py")
             return 1
         print("changelog up to date")
         return 0
-    PAPER.write_text(replace_block(paper, block), encoding="utf-8")
+    PAPER.write_text(updated, encoding="utf-8")
     print(f"wrote {len(entries(paper, history))} entries to {PAPER}")
     return 0
 

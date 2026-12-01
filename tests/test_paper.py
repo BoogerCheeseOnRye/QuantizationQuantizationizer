@@ -3828,7 +3828,7 @@ def test_the_floor_itemised_and_the_container_choice():
 def test_the_changelog_lists_every_section_since_v2():
     """It said "everything below is new in v3" and stopped at §5.32 while the paper ran to §5.106."""
     sys.path.insert(0, str(ROOT / "scripts"))
-    from changelog import changelog_block
+    from changelog import changelog_block, rewrite
 
     paper = PAPER.read_text(encoding="utf-8")
     history = (ROOT / "docs" / "history.md").read_text(encoding="utf-8")
@@ -3840,5 +3840,11 @@ def test_the_changelog_lists_every_section_since_v2():
     assert listed == [number for number in headings if number >= 18]
     assert len(listed) == len(set(listed))
     assert listed[-1] == max(headings)
+    # The intro quotes the endpoints too; the generator owns both and a stale quoted
+    # range would fail the same way a stale list does.
+    quoted = re.search(r'<span class="changelog-range">([^<]+)</span>', paper)
+    assert quoted, "the intro no longer marks the range the list covers"
+    assert quoted.group(1) == f"§5.18 to §5.{max(headings)}"
+    assert rewrite(paper, history) == paper
     # The stale sentence named v3 while the list stopped at §5.32.
     assert "new in <strong>v3</strong>" not in paper
