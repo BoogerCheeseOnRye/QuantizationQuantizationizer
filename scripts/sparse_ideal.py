@@ -8,11 +8,12 @@ The archive already contains one: ternary mode is a mask plus a sign, and the rA
 be turned into a measurement by sweeping the threshold and reading sparsity, payload and archive
 size back out of the files.
 
-The archive is a choice of two containers (packed, or packed then zlib -9) and two precisions
-for the uncoded side channels (fp32, or fp16 scales and fp16 verbatim tensors). The payload is
-the same in all four — the codes and their signs do not depend on either option — but the bytes
-around it do, so the same fourteen thresholds are written four ways here. That matters because
-"the ratio cannot pass X" is a statement about a file, and there are four files.
+The archive is a choice of three containers (zip/torch.save, packed, or packed then zlib -9)
+and two precisions for the uncoded side channels (fp32, or fp16 scales and fp16 verbatim
+tensors). The payload is the same in all six — the codes and their signs do not depend on either
+option — but the bytes around it do, so the same fourteen thresholds are written six ways here.
+That matters because "the ratio cannot pass X" is a statement about a file, and there are six
+files.
 
 This probe records per stop and per variant:
 
@@ -55,8 +56,10 @@ MODEL = ROOT / "test_model.pt"
 
 THRESHOLDS = [0.0, 0.1, 0.2, 0.3, 0.5, 0.7, 0.8, 0.85, 0.86, 0.88, 0.9, 0.91, 0.92, 0.95]
 ZERO_SYMBOL = 1
-# (container, side-dtype); the payload is identical across all four and the file is not.
-VARIANTS = (("packed", "fp32"), ("deflate", "fp32"), ("packed", "fp16"), ("deflate", "fp16"))
+# (container, side-dtype): the codec's three containers crossed with both side precisions.
+# The payload is identical across all six and the file is not.
+VARIANTS = (("packed", "fp32"), ("deflate", "fp32"), ("zip", "fp32"),
+            ("packed", "fp16"), ("deflate", "fp16"), ("zip", "fp16"))
 
 
 def mask_entropy(p0: float) -> float:
@@ -122,10 +125,15 @@ def main() -> int:
         for container, side in VARIANTS:
             artifact = artifacts[side]
             key = f"{container}_{side}"
-            size = ModelCompressor.artifact_bytes(artifact, container)
-            path = scratch / f"{key}.thebat"
-            ModelCompressor.save(artifact, path, container=container)
+            # Sizes are the files themselves: torch.save records the output name inside the
+            # zip, so a bare copy is written under the same name in a sibling folder.
+            (scratch / key / "file").mkdir(parents=True, exist_ok=True)
+            (scratch / key / "bare").mkdir(parents=True, exist_ok=True)
+            path = scratch / key / "file" / "archive.thebat"
+            size = ModelCompressor.save(artifact, path, container=container)
             restored = compressors[side].decompress(ModelCompressor.load(path))
+            empty = scratch / key / "bare" / "archive.thebat"
+            free = ModelCompressor.save(emptied(artifact), empty, container=container)
             cosine = float(torch.nn.functional.cosine_similarity(
                 torch.cat([restored[name].float().reshape(-1) for name in names]),
                 reference, dim=0))
@@ -145,10 +153,11 @@ def main() -> int:
                 "verbatim_bytes": int(verbatim),
                 # Packed is additive: payload plus everything else. Deflate is not — one
                 # zlib stream mixes the two — so its file floor is measured by emptying.
+                # Packed and zip are additive: the payload sits in the file uncompressed.
+                # Deflate is not, so its floor is the payload-free file measured above.
                 "non_payload_bytes": int(round(other + scales + verbatim))
-                if container == "packed" else None,
-                "payload_free_bytes": int(ModelCompressor.artifact_bytes(
-                    emptied(artifact), container)),
+                if container != "deflate" else None,
+                "payload_free_bytes": int(free),
                 "round_trip": True,
             }
 
@@ -190,9 +199,9 @@ def main() -> int:
         key = f"{container}_{side}"
         packed_additive = [row["archive"][key]["non_payload_bytes"] for row in rows]
         freed = [row["archive"][key]["payload_free_bytes"] for row in rows]
-        # Packed files subtract exactly, so their floor is the additive non-payload; a
-        # deflated file has one stream, so its floor is the smallest payload-free file.
-        floor = min(packed_additive) if container == "packed" else min(freed)
+        # Packed and zip files subtract exactly, so their floor is the additive non-payload;
+        # a deflated file has one stream, so its floor is the smallest payload-free file.
+        floor = min(packed_additive) if container != "deflate" else min(freed)
         ratios = [row["archive"][key]["ratio"] for row in rows]
         best = max(range(len(rows)), key=lambda index: ratios[index])
         crossings = [crossing(ratios, level) for level in (25, 50, 100)]
@@ -200,7 +209,7 @@ def main() -> int:
             "key": key,
             "container": container,
             "side_dtype": side,
-            "floor_kind": "non_payload" if container == "packed" else "payload_free_file",
+            "floor_kind": "non_payload" if container != "deflate" else "payload_free_file",
             "floor_bytes": int(floor),
             "non_payload_bytes": int(min(
                 row["archive"][f"packed_{side}"]["non_payload_bytes"] for row in rows)),
@@ -235,10 +244,10 @@ def main() -> int:
         "coder": {"name": "rans", "model": "static order-0",
                   "scale_bits": RansCoder.SCALE_BITS},
         "ideal": "h(p0) + (1 - p0) bits per weight, as §6's Table 121 prices it",
-        "containers": ["packed", "deflate"],
+        "containers": ["packed", "deflate", "zip"],
         "side_dtypes": ["fp32", "fp16"],
-        "floor_kind": "packed files subtract (file - payload - scales - verbatim); deflated "
-                      "files cannot, so their floor is the smallest payload-free file",
+        "floor_kind": "packed and zip files subtract (file - payload - scales - verbatim); "
+                      "deflated files cannot, so their floor is the smallest payload-free file",
         "variants": variants,
         "rows": rows,
     }

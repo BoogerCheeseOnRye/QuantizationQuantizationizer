@@ -3568,6 +3568,9 @@ def test_the_ideal_sparse_code_and_where_the_ratio_stops():
         assert abs(row["ideal_bits_per_weight"] - (entropy + 1 - p0)) < 1e-3
         for file in row["archive"].values():
             assert file["round_trip"] is True
+        for side in ("fp32", "fp16"):
+            zipped = row["archive"][f"zip_{side}"]
+            assert abs(zipped["bytes"] - (row["payload_bytes"] + zipped["non_payload_bytes"])) <= 1
         packed = row["archive"]["packed_fp32"]
         assert packed["scales_bytes"] == 5120 and packed["verbatim_bytes"] == 7168
         assert abs(packed["bytes"] - (row["payload_bytes"] + packed["non_payload_bytes"])) <= 1
@@ -3587,13 +3590,15 @@ def test_the_ideal_sparse_code_and_where_the_ratio_stops():
     spread = [row["archive"]["packed_fp32"]["non_payload_bytes"] for row in rows]
     assert min(spread) == 12872 and max(spread) - min(spread) == 30
     assert [entry["key"] for entry in payload["variants"]] == [
-        "packed_fp32", "deflate_fp32", "packed_fp16", "deflate_fp16"]
+        "packed_fp32", "deflate_fp32", "zip_fp32",
+        "packed_fp16", "deflate_fp16", "zip_fp16"]
     floors = {entry["key"]: (entry["floor_bytes"], entry["ratio_ceiling"])
               for entry in payload["variants"]}
     assert floors == {"packed_fp32": (12872, 163.5), "deflate_fp32": (9865, 213.3),
-                      "packed_fp16": (6755, 311.5), "deflate_fp16": (4933, 426.6)}
+                      "zip_fp32": (17589, 119.6), "packed_fp16": (6755, 311.5),
+                      "deflate_fp16": (4933, 426.6), "zip_fp16": (11553, 182.1)}
     for entry in payload["variants"]:
-        if entry["container"] == "packed":
+        if entry["container"] != "deflate":
             assert entry["floor_kind"] == "non_payload"
             assert entry["floor_bytes"] == min(
                 row["archive"][entry["key"]]["non_payload_bytes"] for row in rows)
@@ -3609,7 +3614,8 @@ def test_the_ideal_sparse_code_and_where_the_ratio_stops():
     bests = {entry["key"]: (entry["best"]["archive_bytes"], entry["best"]["ratio"])
              for entry in payload["variants"]}
     assert bests == {"packed_fp32": (14231, 147.87), "deflate_fp32": (11338, 185.6),
-                     "packed_fp16": (8115, 259.31), "deflate_fp16": (6401, 328.75)}
+                     "zip_fp32": (18937, 111.12), "packed_fp16": (8115, 259.31),
+                     "deflate_fp16": (6401, 328.75), "zip_fp16": (12921, 162.86)}
     assert all(entry["best"]["sparsity"] == 0.99821 for entry in payload["variants"])
 
     # The windows move with the container as well as with the sparsity.
@@ -3621,6 +3627,15 @@ def test_the_ideal_sparse_code_and_where_the_ratio_stops():
     assert windows[("deflate_fp32", 100)] == 0.98208
     assert windows[("packed_fp16", 100)] == 0.97443
     assert windows[("deflate_fp16", 100)] == 0.97443
+    assert windows[("zip_fp32", 50)] == 0.95641 and windows[("zip_fp32", 100)] == 0.99821
+    assert windows[("zip_fp16", 100)] == 0.98827
+
+    # torch.save framing costs the same again on top of the packed file, at every stop.
+    for row in rows:
+        framing = row["archive"]["zip_fp32"]["non_payload_bytes"] - 12872
+        assert 4700 <= framing <= 4900, framing
+        assert row["archive"]["zip_fp32"]["bytes"] \
+            > row["archive"]["packed_fp32"]["bytes"]
 
     # The ratio is not monotone: 26.83× with nothing dropped, 18.02× at a third, 26.23× at three
     # quarters, and the sparse rows only start paying past that.
@@ -3637,7 +3652,8 @@ def test_the_ideal_sparse_code_and_where_the_ratio_stops():
     section = PAPER.read_text(encoding="utf-8").split("5.106 The ideal sparse code")[1]
     section = section.split("<h2>")[0]
     for text in ("Table 121", "Table 122", "1.3867", "12,872", "163.5×", "213.3×",
-                 "311.5×", "426.6×", "147.87", "185.60", "328.75", "9,865", "4,933",
+                 "311.5×", "426.6×", "119.6×", "182.1×", "17,589", "11,553", "4,717",
+                 "147.87", "185.60", "111.12", "328.75", "9,865", "4,933",
                  "92.56%", "93.63%", "98.21%", "98.83%", "44.4×", "18,367"):
         assert text in section, text
 
