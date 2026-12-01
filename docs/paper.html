@@ -7370,7 +7370,8 @@
       The sixteen archives come to 17,172 B as shipped, 1,673 B of which is header. Dropping the tensor
       name takes 240 B off that (1.40%); dropping the format string and the version as well takes
       1,120 B (6.52%); the compact header takes 1,530 B (8.91%) and leaves 15,642 B, and removing the
-      stream length too would take another 31 B (9.09%), which is what a seven-byte magic can carry.
+      stream length as well is another 31 B, for 9.09% in total, which is everything a seven-byte
+      magic can leave out.
       Over the nine machines of §5.99 the same change is 13,755 B to 12,890 B, 865 B or 6.29% — eleven
       times §5.103's ordering effect, and in the same direction the whole time.
     </p>
