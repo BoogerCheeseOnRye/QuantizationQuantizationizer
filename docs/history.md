@@ -810,3 +810,11 @@ and keeps only the open items.
   (clock, width 2,423) to 2.15 B (decoder, width 27), so the two effects — header spread and column
   width — pull opposite ways with no term for either. The codec's three-term price was the more
   transferable one: 13.0% held out against 23.29%. Data: `docs/data/price_edges.json`.
+- **§5.101** — The width story was wrong, and the deflater is the price. Padding a matrix to the right
+  with zeros at fixed connections — the clean test §5.100 should have run — costs **3 B for 128× the
+  width** on both machines (293→296, 1,576→1,579), so width is nearly free in an edge list and §5.92's
+  0.6 B/connection belongs to the dense codec, which writes something for every zero column. What is
+  left is the container and the deflater: header 101–108 B constant (109 B for an empty tensor),
+  stream 80–5,765 B, ratio 0.703 on the bit counter down to 0.386 on the clock, falling with stream
+  length. Pricing header + raw × (1.147 − 0.196 log₁₀ raw) lands within **18.15%** of all eighteen,
+  held out −9.98% against §5.100's −23.29%. Data: `docs/data/price_deflate.json`.

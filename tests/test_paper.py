@@ -6,6 +6,7 @@ these tests make that class of error visible immediately.
 from __future__ import annotations
 
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -3343,4 +3344,57 @@ def test_the_edge_price_does_not_transfer_to_another_family():
     section = PAPER.read_text(encoding="utf-8").split("5.100 The cheaper format")[1]
     section = section.split("<h2>")[0]
     for text in ("Table 110", "265 + 0.824", "−23.29%", "−45.78%", "109 + 0.925", "13.0%"):
+        assert text in section, text
+
+
+def test_the_width_sweep_and_the_byte_split():
+    """§5.101: 128× the width costs 3 B, and the price is deflate's ratio against stream length."""
+    payload = json.loads((PAPER.parent / "data" / "price_deflate.json").read_text(
+        encoding="utf-8"))
+
+    # The sweep holds connections fixed, so any change is width and nothing else.
+    for name, steps in payload["sweep"].items():
+        assert steps[0]["width"] * 128 == steps[-1]["width"], name
+        assert {step["connections"] for step in steps} == {steps[0]["connections"]}, name
+        assert steps[-1]["bytes"] - steps[0]["bytes"] <= 4, name
+    assert payload["sweep"]["8-bit adder"][0]["bytes"] == 293
+    assert payload["sweep"]["8-bit adder"][-1]["bytes"] == 296
+
+    # The header is constant, and the stream plus the header is the archive.
+    points = payload["machines"] + payload["circuits"]
+    assert len(points) == 18
+    for point in points:
+        assert point["header"] + point["stream"] == point["bytes"]
+        assert abs(round(point["stream"] / point["raw"], 3) - point["ratio"]) < 0.001
+    assert 100 <= payload["header_range"][0] <= payload["header_range"][1] <= 110
+    assert payload["floor_bytes"] == 109
+
+    # The ratio falls with stream length: the biggest stream compresses best.
+    by_raw = sorted(points, key=lambda point: point["raw"])
+    assert by_raw[-1]["ratio"] == min(point["ratio"] for point in points)
+    assert by_raw[0]["ratio"] > 0.60
+    assert by_raw[-1]["raw"] == 14936 and by_raw[-1]["ratio"] < 0.40
+
+    # The published form is recomputed for every circuit from its own raw length.
+    form = payload["ratio_form"]
+    errors = []
+    for point in points:
+        predicted = payload["floor_bytes"] + point["raw"] * (
+            form["intercept"] + form["slope"] * math.log10(point["raw"]))
+        error = 100 * (point["bytes"] - predicted) / predicted
+        errors.append(error)
+        assert abs(round(error, 2) - point["form_percent"]) < 0.6
+    assert max(abs(error) for error in errors) < 19
+    assert abs(sum(errors) / len(errors) - payload["ratio_form_errors"]["mean_percent"]) < 0.1
+    held = [point["form_percent"] for point in payload["circuits"]]
+    # Better than §5.100's line, whose held-out mean was −23.29%.
+    assert abs(sum(held) / len(held)) < 10.0
+    assert max(abs(error) for error in held) < 19
+    # The one-variable line over both families is much worse than the ratio form.
+    assert payload["line_over_both"]["worst_percent"] > 30
+
+    section = PAPER.read_text(encoding="utf-8").split("5.101 The width story")[1]
+    section = section.split("<h2>")[0]
+    for text in ("Table 111", "Table 112", "3 B", "128 times", "101 to 108",
+                 "1.147 − 0.196", "18.15%", "withdrawn"):
         assert text in section, text

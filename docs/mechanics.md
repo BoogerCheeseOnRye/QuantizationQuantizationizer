@@ -305,6 +305,14 @@ the decoder; anchoring the intercept at the measured 109 B empty-archive header 
 on the 2,423-wide clock to 2.15 B on the 27-wide decoder: a narrow circuit spreads the header over few
 connections, a wide one pays more per column index. The codec's three-term price, which pays per entry,
 was the more transferable one at 13.0% held out. `scripts/price_edges.py`.
+
+The width half of that explanation is false, and the test is cheap: pad a matrix to the right with
+zeros at fixed connections. 128× the width costs **3 B** (293→296 on the adder, 1,576→1,579 on the
+machine with memory), because an edge list never writes a zero. What is left is the header (101–108 B,
+constant) and deflate. Its ratio is not a circuit property: 0.703 on the bit counter, 0.386 on the
+clock, falling with the length of the stream it is given. So a price in raw stream length — header plus
+raw × (1.147 − 0.196 log₁₀ raw), fitted on the machines — is within **18.15%** of all eighteen and
+−9.98% held out. Reproduce with `scripts/price_deflate.py`.
 `recovery.py` trains after decompression through a plain `loss_fn(state)` callback:
 
 ```python

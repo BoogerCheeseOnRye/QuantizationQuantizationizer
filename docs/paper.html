@@ -6983,7 +6983,9 @@
       the ordering is by width: a narrow circuit spends few bytes on each connection but spreads the
       109 B header over few of them, and a wide machine spends more per column index — §5.92's sweep
       measured 0.6 B per connection for 28 times the width — while its header disappears into the
-      total. Two opposing effects and no term for either.
+      total. Two opposing effects and no term for either. §5.101 tests the width half of this directly,
+      by padding a matrix with zero columns, and finds it false; the paragraph stands as what the fit
+      suggested, not as an explanation.
     </p>
     <p>
       So the format that is 2.14 times smaller is not the format that is easier to predict: the
@@ -6993,6 +6995,89 @@
       edge format has no such term because it does not pay per entry.
       <code>python scripts/price_edges.py</code> reproduces the table and both fits. Data:
       <code>docs/data/price_edges.json</code>.
+    </p>
+
+    <h2>5.101 The width story was wrong, and the deflater is the price</h2>
+    <p>
+      §5.100 explained the spread in per-connection cost by width, and cited §5.92's sweep as support.
+      That can be checked without changing anything else: pad a matrix to the right with zeros, which
+      raises its width and leaves every connection where it was.
+    </p>
+    <table>
+      <caption><strong>Table 111.</strong> The width sweep on the edge format: the same matrix padded
+      with zero columns, connections unchanged, every archive written and read back. §5.92's sweep
+      moved the codec's per-connection charge by 0.6 B for 28 times the width; this one moves the
+      module by 3 B for 128 times the width.</caption>
+      <thead>
+        <tr><th>machine</th><th>width</th><th>connections</th><th>archive</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>8-bit adder</td><td>72</td><td>166</td><td>293</td></tr>
+        <tr><td>8-bit adder</td><td>576</td><td>166</td><td>294</td></tr>
+        <tr><td>8-bit adder</td><td>9,216</td><td>166</td><td>296</td></tr>
+        <tr><td>machine with memory</td><td>581</td><td>1,478</td><td>1,576</td></tr>
+        <tr><td>machine with memory</td><td>4,648</td><td>1,478</td><td>1,577</td></tr>
+        <tr><td>machine with memory</td><td>74,368</td><td>1,478</td><td>1,579</td></tr>
+      </tbody>
+    </table>
+    <p>
+      3 B for 128 times the width, on both machines. §5.100's explanation is withdrawn: width is nearly
+      free in this format, and the 0.6 B per connection §5.92 measured belongs to the codec, which
+      stores a dense tensor of symbols and therefore writes something for every zero column. An edge
+      list never writes a zero, so the columns it does not use cost it nothing but two digits in the
+      header's shape.
+    </p>
+    <p>
+      What is left is the container and the deflater. Every archive is a header plus one deflated
+      stream, and the split is constant: the header is 101 to 108 B across all eighteen circuits — an
+      archive holding an empty tensor is 109 B — while the stream runs from 80 B to 5,765 B.
+    </p>
+    <table>
+      <caption><strong>Table 112.</strong> The nine circuits of Table 110 split into stream and deflated
+      stream, with the archive beside them. <em>raw</em> is what <code>encode_matrix</code> produced,
+      <em>deflated</em> what zlib level 9 produced from it, and <em>ratio</em> is the second over the
+      first.</caption>
+      <thead>
+        <tr><th>circuit</th><th>connections</th><th>raw</th><th>deflated</th><th>ratio</th>
+        <th>archive</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>8-bit adder</td><td>166</td><td>290</td><td>190</td><td>0.655</td><td>293</td></tr>
+        <tr><td>16-bit adder</td><td>342</td><td>680</td><td>356</td><td>0.523</td><td>461</td></tr>
+        <tr><td>24-bit adder</td><td>518</td><td>1,042</td><td>505</td><td>0.485</td><td>610</td></tr>
+        <tr><td>4-bit multiplier</td><td>562</td><td>1,106</td><td>523</td><td>0.473</td><td>628</td></tr>
+        <tr><td>6-bit multiplier</td><td>1,414</td><td>2,925</td><td>1,158</td><td>0.396</td><td>1,264</td></tr>
+        <tr><td>12-bit incrementer</td><td>133</td><td>239</td><td>157</td><td>0.657</td><td>260</td></tr>
+        <tr><td>16-bit incrementer</td><td>181</td><td>335</td><td>209</td><td>0.624</td><td>312</td></tr>
+        <tr><td>8-bit barrel shifter</td><td>241</td><td>469</td><td>225</td><td>0.480</td><td>329</td></tr>
+        <tr><td>4-to-16 decoder</td><td>84</td><td>127</td><td>80</td><td>0.630</td><td>181</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The ratio is not a property of the circuit. It is 0.703 on the bit counter, 0.386 on the unrolled
+      clock, and it falls with the length of the stream being compressed — deflate finds more to copy in
+      a long stream than in a short one, which is why the clock's 14,936 raw bytes become 5,765 and a
+      127-byte decoder stream only becomes 80. So the quantity that governs the archive's size is not
+      connections or width but <em>how many bytes deflate was given</em>, which the encoder knows before
+      it compresses anything.
+    </p>
+    <p>
+      That gives a price with terms that can be measured rather than fitted to a family: the 109 B
+      header, then the raw stream's length, then a ratio that falls as
+      <span class="math">1.147 − 0.196 × log₁₀ raw</span>, fitted on the nine machines. Applied to all
+      eighteen circuits it is within 18.15% everywhere — mean −5.28%, held out on the nine circuits
+      −9.98% with the same worst — against §5.100's −23.29% held out and −45.78% worst. The
+      improvement did not come from adding a term about circuits. It came from writing down what the
+      deflater is actually given.
+    </p>
+    <p>
+      The worst case is still the unrolled clock at 16.31%, too large, and the shifter at 18.15%, too
+      small, so the ratio line is not a model of deflate: it is a model of deflate's dependence on
+      length with content left out. A circuit whose stream is unusually repetitive for its size will
+      escape it, and eighteen circuits are not enough to say how often that happens. What the section
+      does establish is that §5.100's residual was not a circuit property at all — it was the
+      deflater's, and the two populations differed in how many bytes they handed it.
+      <code>python scripts/price_deflate.py</code> reproduces both tables.
     </p>
 
     <h2>6. The rate floor, and the one measurement that got past it</h2>
@@ -7042,7 +7127,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 111.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 113.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -7130,11 +7215,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 112).
+      rule and the same coder (Table 113).
     </p>
     <table>
       <caption>
-        <strong>Table 112.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 114.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -7181,12 +7266,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 113 edits
+      an edit is representable only if it crosses a rounding boundary. Table 114 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 113.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 115.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the
