@@ -314,7 +314,7 @@ pre code { background: none; padding: 0; color: inherit; font-size: inherit; }
 /* Table 122 is eight short columns in the 704 px reading column: tighter padding and type
    keep every cell on one line inside the column instead of running into the right margin. */
 .paper table.compact { font-size: 0.76rem; }
-.paper table.compact th, .paper table.compact td { padding: 0.3rem 0.3rem; }
+.paper table.compact th, .paper table.compact td { padding: 0.3rem 0.25rem; }
 @media (max-width: 900px) {
   .paper table.compact { font-size: 0.72rem; }
   .paper table.compact th, .paper table.compact td { padding: 0.25rem 0.3rem; }
