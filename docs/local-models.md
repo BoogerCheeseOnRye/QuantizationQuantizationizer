@@ -81,5 +81,18 @@ at full precision and 7B entirely. On WSL2 the default memory cap is half the sy
 and has to be raised in `.wslconfig`, otherwise the encode swaps. Peak memory is measured
 as the process working set, not with `/usr/bin/time -v`.
 
-Nothing here is a result. The day the machine returns, the first row written is the
-control, and the second is the lossless run on Llama-3.2-1B.
+## The control, run
+
+The 526k MLP (`test_model.pt`) has been through the loader and the codec on the current
+tree. Lossless deflate lands within 3 B of the published 1,724,103 B and decodes
+bit-exactly. Ternary τ = 0.2 reproduces Table 18's per-layer payload bits exactly
+(227,504 / 437,816 / 218,664) at the same 21.69% sparsity. Its archive lands within 1% of
+the published 123,001 B in the same zip container: that container is a `torch.save`
+pickle whose storage ordering moves a percent between processes, so its byte count is the
+only part of this control that is not exact. The payload bits, the sparsity and the
+decode are, and the deflate container — now the shipped default — is byte-stable.
+`tests/test_local_models.py` holds both tolerance and exactness so a regression cannot
+hide in them.
+
+Nothing else here is a result. The day the machine returns, the first row written is this
+control on the new hardware, and the second is the lossless run on Llama-3.2-1B.

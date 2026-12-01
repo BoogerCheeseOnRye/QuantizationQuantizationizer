@@ -16,7 +16,9 @@ import torch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
+from bat import build_compressor  # noqa: E402
 from local_models import load, read_safetensors, summary  # noqa: E402
+from weight_sharing import ModelCompressor  # noqa: E402
 
 
 def write_safetensors(path, entries):
@@ -93,3 +95,51 @@ def test_the_summary_sizes_what_will_be_coded(tmp_path):
     assert rows[0]["parameters"] == 100
     assert rows[0]["bytes"] == 400
     assert rows[0]["dtype"] == "torch.float32"
+
+
+def test_the_loader_reproduces_the_526k_control(tmp_path):
+    """The control for the 1B run: the 526k MLP through the loader, against the paper.
+
+    The published archive was written with the zip container; the shipped default is now
+    deflate, which is smaller, so the control is run in the container it was published in.
+    The zip container is a torch.save pickle whose storage ordering moves a percent between
+    processes, so its byte count is compared within 1%; the payload bits and the sparsity
+    are compared exactly. Deflate, the shipped container, is byte-stable.
+    """
+    results = json.loads((ROOT / "docs" / "data" / "results.json").read_text())
+    published = next(
+        run for run in results["runs"]
+        if run["model"] == "mlp_random" and run["mode"] == "ternary"
+        and run["label"] == "ternary t=0.2"
+    )
+    lossless = json.loads((ROOT / "docs" / "data" / "lossless.json").read_text())
+    trained = next(model for model in lossless["models"] if model["name"] == "deep MLP, 526k")
+
+    state, aliases = load(ROOT / "test_model.pt")
+    fp32 = sum(tensor.numel() * tensor.element_size() for tensor in state.values())
+    assert len(state) == trained["tensors"] == 8
+    assert aliases == {}
+    assert fp32 == trained["fp32_bytes"] == 2104320
+
+    def code(mode, threshold, container):
+        compressor = build_compressor(mode=mode, threshold=threshold, codebook_size=16,
+                                      block_size=8, prune_ratio=0.0, container=container)
+        result = compressor.compress(state)
+        archive = tmp_path / f"{mode}-{threshold}-{container}.thebat"
+        written = ModelCompressor.save(result["artifact"], archive, container=container)
+        return written, result["report"], archive
+
+    written, _, archive = code("lossless", 0.0, "deflate")
+    assert abs(written - trained["lossless"]["deflate"]) <= 16
+    restored = ModelCompressor(mode="lossless", container="deflate").decompress(
+        ModelCompressor.load(archive))
+    assert all(torch.equal(restored[name], tensor) for name, tensor in state.items())
+
+    written, report, _ = code("ternary", 0.2, "zip")
+    assert abs(written - published["archive_bytes"]) <= published["archive_bytes"] * 0.01
+    expected = {layer["name"]: layer["bits"]
+                for layer in published["layers"] if layer.get("kind") == "ternary"}
+    measured = {name: layer["payload_bits"]
+                for name, layer in report["layers"].items() if layer["kind"] == "ternary"}
+    assert measured == expected
+    assert report["sparsity"] == published["sparsity"]
