@@ -3460,3 +3460,49 @@ def test_the_corrected_price_and_the_entropy_term():
     for text in ("Table 113", "Table 114", "25.38%", "−33.74%", "42.18%", "−0.80",
                  "1.209", "corrected"):
         assert text in section, text
+
+
+def test_the_row_order_and_the_row_rule():
+    """§5.103: sorting rows raises adjacency and costs 18.28%, and the old rule could not read it."""
+    payload = json.loads((PAPER.parent / "data" / "order_rows.json").read_text(
+        encoding="utf-8"))
+    archives = payload["archives"]
+    orders = payload["orders"]
+    assert len(archives) == 16
+    assert orders == ["index", "reverse", "pattern", "length"]
+
+    # The archive is the measured header plus the index-order stream, and nothing else.
+    for point in archives:
+        assert point["header"] + point["index"] == point["bytes"], point["name"]
+        assert point["rows"] <= point["shape"][0]
+
+    totals = {order: sum(point[order] for point in archives) for order in orders}
+    assert totals == payload["totals"]
+    assert totals["index"] == 15499 and totals["pattern"] == 18332
+    assert abs(payload["change_percent"]["pattern"] - 18.28) < 0.01
+    assert abs(payload["change_percent"]["reverse"] + 0.78) < 0.01
+
+    # Sorting delivers the adjacency it promises and still loses, because the permutation is named.
+    adjacent = {order: sum(point["adjacent_identical"][order] for point in archives)
+                for order in orders}
+    assert adjacent["index"] == 45 and adjacent["pattern"] == 928
+    assert adjacent["reverse"] == adjacent["index"]
+    raw = {order: sum(point["raw_" + order] for point in archives) for order in orders}
+    assert raw["pattern"] - raw["index"] == 1597
+    assert raw["reverse"] - raw["index"] == 12
+    assert payload["smaller_than_index"] == {"pattern": 2, "length": 0, "reverse": 10}
+
+    # The row-delta rule as it shipped reads only the orders whose deltas are 0 or ±1.
+    assert payload["legacy_decoder"]["index"] == {"exact": 16}
+    assert payload["legacy_decoder"]["reverse"] == {"exact": 16}
+    assert payload["legacy_decoder"]["pattern"] == {"IndexError": 16}
+    assert payload["legacy_decoder"]["length"] == {"IndexError": 16}
+    demo = payload["gap_demonstration"]
+    assert demo["deltas"] == [9, -5, -4]
+    assert demo["before"] == {"exact": False, "marked": 3, "rows_used": [7, 8, 9]}
+    assert demo["after"] == {"exact": True, "marked": 3, "rows_used": [0, 4, 9]}
+
+    section = PAPER.read_text(encoding="utf-8").split("5.103 Row order")[1]
+    section = section.split("<h2>")[0]
+    for text in ("Table 115", "Table 116", "18.28%", "2,833", "928", "475", "IndexError"):
+        assert text in section, text

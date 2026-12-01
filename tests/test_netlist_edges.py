@@ -80,3 +80,21 @@ def test_the_stream_is_smaller_than_the_dense_tensor() -> None:
     stream = netlist_edges.encode_matrix(tensor)
     assert len(stream) < tensor.numel()
     assert len(stream) > 64  # and it still carries every connection
+
+
+def test_a_descending_row_order_decodes() -> None:
+    """§5.103: an odd row delta is −(δ >> 1) − 1, not −1, so rows may be written in any order."""
+    stream = bytearray()
+    for value in (12, 6, 3):
+        stream += netlist_edges.varint(value)
+    previous = 0
+    for row, column in ((9, 5), (4, 2), (0, 1)):  # descending: deltas 9, −5, −4
+        stream += netlist_edges.varint(netlist_edges.zigzag(row - previous))
+        previous = row
+        stream += netlist_edges.varint(1)
+        stream += netlist_edges.varint(netlist_edges.zigzag(column) * 2 + 1)
+    restored = netlist_edges.decode_matrix(bytes(stream))
+    assert torch.equal(restored, matrix(12, 6, {(9, 5): 1.0, (4, 2): 1.0, (0, 1): 1.0}))
+    assert sorted(restored.nonzero()[:, 0].tolist()) == [0, 4, 9]
+    # Reading every odd delta as −1, the rule this replaces, put all three next to row 9.
+    assert not restored[7].any() and not restored[8].any()

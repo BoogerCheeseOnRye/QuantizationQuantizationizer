@@ -7193,6 +7193,128 @@
       <code>python scripts/price_entropy.py</code> reproduces both tables.
     </p>
 
+    <h2>5.103 Row order: the sort that helps costs more than it saves</h2>
+    <p>
+      §5.102 ended on repetition: deflate's excess over an order-1 rate falls as matched tokens rise,
+      so the cheapest lever left would be to hand the matcher more repetition. The edge stream writes
+      only the rows that are set, in index order, each row preceded by a zigzagged delta, so the
+      format already looks as if it accepts any order — and the permutation a sort would need is the
+      delta sequence it already carries, sign included.
+    </p>
+    <p>
+      Four orders were measured on the sixteen distinct archives of Table 113, and every stream was
+      decoded back and compared to its matrix before it was measured: index order, which is what the
+      module does; reverse index order, a control that keeps rows adjacent and flips the direction;
+      lexicographic order of the column pattern, which puts identical rows side by side; and pattern
+      length then lexicographic, a weak Cuthill–McKee substitute that keeps rows of the same degree
+      together.
+    </p>
+    <table>
+      <caption><strong>Table 115.</strong> The sixteen distinct archives written four ways. Each
+      column is a zlib level 9 stream over the same rows in a different sequence; <em>header</em> is
+      the measured archive header, which does not change with the order; and <em>archive</em> is the
+      header plus the index-order stream.</caption>
+      <thead>
+        <tr><th>archive</th><th>header</th><th>index</th><th>reverse</th><th>pattern</th>
+        <th>length</th><th>archive</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>8-bit adder</td><td>103</td><td>190</td><td>185</td><td>191</td><td>205</td>
+        <td>293</td></tr>
+        <tr><td>4-bit multiplier</td><td>105</td><td>523</td><td>521</td><td>570</td><td>587</td>
+        <td>628</td></tr>
+        <tr><td>shift-and-add machine</td><td>104</td><td>277</td><td>273</td><td>318</td>
+        <td>309</td><td>381</td></tr>
+        <tr><td>bit counter</td><td>103</td><td>241</td><td>239</td><td>291</td><td>261</td>
+        <td>344</td></tr>
+        <tr><td>program-as-data interpreter</td><td>105</td><td>780</td><td>791</td><td>952</td>
+        <td>880</td><td>885</td></tr>
+        <tr><td>machine with memory</td><td>106</td><td>1,470</td><td>1,458</td><td>1,851</td>
+        <td>1,652</td><td>1,576</td></tr>
+        <tr><td>clock unrolled five times</td><td>108</td><td>5,765</td><td>5,671</td><td>6,811</td>
+        <td>6,761</td><td>5,873</td></tr>
+        <tr><td>self-written instruction</td><td>106</td><td>1,740</td><td>1,702</td><td>2,200</td>
+        <td>1,940</td><td>1,846</td></tr>
+        <tr><td>countdown loop</td><td>106</td><td>1,823</td><td>1,789</td><td>2,289</td>
+        <td>2,026</td><td>1,929</td></tr>
+        <tr><td>16-bit adder</td><td>105</td><td>356</td><td>351</td><td>351</td><td>377</td>
+        <td>461</td></tr>
+        <tr><td>24-bit adder</td><td>105</td><td>505</td><td>504</td><td>495</td><td>530</td>
+        <td>610</td></tr>
+        <tr><td>6-bit multiplier</td><td>106</td><td>1,158</td><td>1,195</td><td>1,313</td>
+        <td>1,328</td><td>1,264</td></tr>
+        <tr><td>12-bit incrementer</td><td>103</td><td>157</td><td>168</td><td>162</td><td>162</td>
+        <td>260</td></tr>
+        <tr><td>16-bit incrementer</td><td>103</td><td>209</td><td>222</td><td>218</td><td>218</td>
+        <td>312</td></tr>
+        <tr><td>8-bit barrel shifter</td><td>104</td><td>225</td><td>227</td><td>233</td>
+        <td>231</td><td>329</td></tr>
+        <tr><td>4-to-16 decoder</td><td>101</td><td>80</td><td>82</td><td>87</td><td>86</td>
+        <td>181</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Sorting does exactly what it claims and still costs. Over the sixteen archives the rows that sit
+      next to an identical row rise from 45 to 928 — on the unrolled clock alone from 3 to 475 — and
+      the deflated total rises 2,833 B, 18.28%. The permutation has to be named: the raw stream grows
+      1,597 B, from 36,214 to 37,811, before deflate sees it, and what deflate gains from the
+      adjacency does not cover the bill. Sorting wins on 2 of the 16, the two smallest adders, by 5
+      and 10 B.
+    </p>
+    <p>
+      Length then pattern is worse still, losing on all sixteen by 2,054 B (13.25%), because its
+      permutation is even less local. What both sorts establish is that deflate was already collecting
+      these repeats at a distance inside its 32 KiB window: the writer cannot manufacture matches more
+      cheaply than it can name them. §5.102's r = −0.80 said the matcher's gain rises with the matches
+      available; this says the supply is not the writer's to increase.
+    </p>
+    <p>
+      Reverse order is the only one that pays — 121 B, 0.78%, better on 10 of the 16 — and it should
+      not be shipped as a principle. Zigzag maps +<em>k</em> to 2<em>k</em> and −<em>k</em> to
+      2<em>k</em> − 1, so reversal changes the raw stream by 12 B in total across the sixteen; what
+      changes is only where the literals and the matches fall, and deflate is not symmetric. It gains
+      94 B on the unrolled clock, 38 on the self-written instruction and 34 on the loop, and loses 37
+      on the 6-bit multiplier and 11 on the 12-bit incrementer. An effect that size, with that sign
+      pattern, is a property of one deflater rather than a lever, so the writer keeps index order.
+    </p>
+    <p>
+      The result that matters is elsewhere. None of the three new orders can be read by the decoder
+      that ships, and reverse order could not be in general either. The row delta is zigzagged, but
+      <code>decode_matrix</code> advanced the row by −1 for any odd delta instead of the magnitude the
+      zigzag encoded, which is correct only for deltas of 0, +1 and −1. Index order emits 0 and even
+      positive deltas, so that branch was never taken; reverse order on these sixteen emits −1
+      throughout, because every archive's occupied rows are its first <em>k</em> rows, so it hid the
+      rule a second time. Lexicographic order raises <code>IndexError</code> on all sixteen
+      (Table 116). The case that separates the two rules is small: a 12 × 6 matrix with rows at 0, 4
+      and 9, written in reverse order, decodes under the old rule to rows 7, 8 and 9 with no error —
+      three connections in the wrong place — and under the corrected rule to exactly the matrix it
+      came from.
+    </p>
+    <table>
+      <caption><strong>Table 116.</strong> What the decoder that shipped before this section made of
+      each order's streams, over the sixteen archives. <em>exact</em> means the decoded matrix equalled
+      the original, <em>raised</em> that it placed a row outside the matrix. The corrected rule reads
+      all four orders exactly, and no published size moves: the writer still emits only 0 and positive
+      deltas.</caption>
+      <thead>
+        <tr><th>order</th><th>exact</th><th>wrong</th><th>raised</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>index</td><td>16</td><td>0</td><td>0</td></tr>
+        <tr><td>reverse</td><td>16</td><td>0</td><td>0</td></tr>
+        <tr><td>pattern</td><td>0</td><td>0</td><td>16 IndexError</td></tr>
+        <tr><td>length</td><td>0</td><td>0</td><td>16 IndexError</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The module now reads an odd delta as −(δ &gt;&gt; 1) − 1, which is what the writer's zigzag
+      encoded all along, and every archive in this paper still decodes to its own matrix through the
+      corrected branch because the writer never emitted a negative delta. What the section settles is
+      that the ordering lever is worth under one percent, that the intuitive sort is an 18.28% loss,
+      and that "the format accepts any order" was an assumption about a branch no measurement had
+      reached. <code>python scripts/order_rows.py</code> reproduces both tables.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -7240,7 +7362,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 115.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 117.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -7328,11 +7450,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 115).
+      rule and the same coder (Table 117).
     </p>
     <table>
       <caption>
-        <strong>Table 116.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 118.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -7379,12 +7501,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 116 edits
+      an edit is representable only if it crosses a rounding boundary. Table 118 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 117.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 119.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

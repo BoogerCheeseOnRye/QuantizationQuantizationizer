@@ -97,7 +97,9 @@ def decode_matrix(stream: bytes) -> torch.Tensor:
     index = 0
     for _ in range(occupied):
         delta, position = read_varint(stream, position)
-        index += -1 if delta & 1 else delta >> 1
+        # A zigzagged delta is not "negative" and "minus one": magnitude matters, and the writer
+        # only emits 0 or positive deltas today, which is what hid this (§5.103).
+        index += -(delta >> 1) - 1 if delta & 1 else delta >> 1
         count, position = read_varint(stream, position)
         column = 0
         for _ in range(count):

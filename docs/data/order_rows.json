@@ -1,0 +1,560 @@
+{
+  "task": "four row orders for the edge stream, and the row rule they exposed",
+  "orders": [
+    "index",
+    "reverse",
+    "pattern",
+    "length"
+  ],
+  "floor_bytes": 109,
+  "shared_archives": [
+    "4-bit multiplier",
+    "8-bit adder"
+  ],
+  "totals": {
+    "index": 15499,
+    "reverse": 15378,
+    "pattern": 18332,
+    "length": 17553
+  },
+  "change_percent": {
+    "index": 0.0,
+    "reverse": -0.78,
+    "pattern": 18.28,
+    "length": 13.25
+  },
+  "smaller_than_index": {
+    "pattern": 2,
+    "length": 0,
+    "reverse": 10
+  },
+  "legacy_decoder": {
+    "index": {
+      "exact": 16
+    },
+    "reverse": {
+      "exact": 16
+    },
+    "pattern": {
+      "IndexError": 16
+    },
+    "length": {
+      "IndexError": 16
+    }
+  },
+  "gap_demonstration": {
+    "shape": [
+      12,
+      6
+    ],
+    "occupied": 3,
+    "deltas": [
+      9,
+      -5,
+      -4
+    ],
+    "raw": 12,
+    "deflated": 20,
+    "before": {
+      "exact": false,
+      "marked": 3,
+      "rows_used": [
+        7,
+        8,
+        9
+      ]
+    },
+    "after": {
+      "exact": true,
+      "marked": 3,
+      "rows_used": [
+        0,
+        4,
+        9
+      ]
+    }
+  },
+  "archives": [
+    {
+      "name": "8-bit adder",
+      "family": "machine",
+      "rows": 53,
+      "bytes": 293,
+      "header": 103,
+      "shape": [
+        53,
+        72
+      ],
+      "index": 190,
+      "raw_index": 290,
+      "legacy_decoder_index": "exact",
+      "reverse": 185,
+      "raw_reverse": 290,
+      "legacy_decoder_reverse": "exact",
+      "pattern": 191,
+      "raw_pattern": 290,
+      "legacy_decoder_pattern": "IndexError",
+      "length": 205,
+      "raw_length": 290,
+      "legacy_decoder_length": "IndexError",
+      "distinct_patterns": 52,
+      "adjacent_identical": {
+        "index": 0,
+        "reverse": 0,
+        "pattern": 1,
+        "length": 1
+      }
+    },
+    {
+      "name": "4-bit multiplier",
+      "family": "machine",
+      "rows": 191,
+      "bytes": 628,
+      "header": 105,
+      "shape": [
+        191,
+        202
+      ],
+      "index": 523,
+      "raw_index": 1106,
+      "legacy_decoder_index": "exact",
+      "reverse": 521,
+      "raw_reverse": 1107,
+      "legacy_decoder_reverse": "exact",
+      "pattern": 570,
+      "raw_pattern": 1109,
+      "legacy_decoder_pattern": "IndexError",
+      "length": 587,
+      "raw_length": 1110,
+      "legacy_decoder_length": "IndexError",
+      "distinct_patterns": 173,
+      "adjacent_identical": {
+        "index": 12,
+        "reverse": 12,
+        "pattern": 18,
+        "length": 18
+      }
+    },
+    {
+      "name": "shift-and-add machine",
+      "family": "machine",
+      "rows": 81,
+      "bytes": 381,
+      "header": 104,
+      "shape": [
+        81,
+        104
+      ],
+      "index": 277,
+      "raw_index": 418,
+      "legacy_decoder_index": "exact",
+      "reverse": 273,
+      "raw_reverse": 419,
+      "legacy_decoder_reverse": "exact",
+      "pattern": 318,
+      "raw_pattern": 434,
+      "legacy_decoder_pattern": "IndexError",
+      "length": 309,
+      "raw_length": 419,
+      "legacy_decoder_length": "IndexError",
+      "distinct_patterns": 79,
+      "adjacent_identical": {
+        "index": 0,
+        "reverse": 0,
+        "pattern": 2,
+        "length": 2
+      }
+    },
+    {
+      "name": "bit counter",
+      "family": "machine",
+      "rows": 69,
+      "bytes": 344,
+      "header": 103,
+      "shape": [
+        69,
+        86
+      ],
+      "index": 241,
+      "raw_index": 343,
+      "legacy_decoder_index": "exact",
+      "reverse": 239,
+      "raw_reverse": 344,
+      "legacy_decoder_reverse": "exact",
+      "pattern": 291,
+      "raw_pattern": 344,
+      "legacy_decoder_pattern": "IndexError",
+      "length": 261,
+      "raw_length": 343,
+      "legacy_decoder_length": "IndexError",
+      "distinct_patterns": 66,
+      "adjacent_identical": {
+        "index": 0,
+        "reverse": 0,
+        "pattern": 3,
+        "length": 3
+      }
+    },
+    {
+      "name": "program-as-data interpreter",
+      "family": "machine",
+      "rows": 263,
+      "bytes": 885,
+      "header": 105,
+      "shape": [
+        263,
+        292
+      ],
+      "index": 780,
+      "raw_index": 1436,
+      "legacy_decoder_index": "exact",
+      "reverse": 791,
+      "raw_reverse": 1437,
+      "legacy_decoder_reverse": "exact",
+      "pattern": 952,
+      "raw_pattern": 1515,
+      "legacy_decoder_pattern": "IndexError",
+      "length": 880,
+      "raw_length": 1480,
+      "legacy_decoder_length": "IndexError",
+      "distinct_patterns": 239,
+      "adjacent_identical": {
+        "index": 0,
+        "reverse": 0,
+        "pattern": 24,
+        "length": 24
+      }
+    },
+    {
+      "name": "machine with memory",
+      "family": "machine",
+      "rows": 530,
+      "bytes": 1576,
+      "header": 106,
+      "shape": [
+        530,
+        581
+      ],
+      "index": 1470,
+      "raw_index": 3444,
+      "legacy_decoder_index": "exact",
+      "reverse": 1458,
+      "raw_reverse": 3445,
+      "legacy_decoder_reverse": "exact",
+      "pattern": 1851,
+      "raw_pattern": 3679,
+      "legacy_decoder_pattern": "IndexError",
+      "length": 1652,
+      "raw_length": 3590,
+      "legacy_decoder_length": "IndexError",
+      "distinct_patterns": 441,
+      "adjacent_identical": {
+        "index": 0,
+        "reverse": 0,
+        "pattern": 89,
+        "length": 89
+      }
+    },
+    {
+      "name": "clock unrolled five times",
+      "family": "machine",
+      "rows": 2414,
+      "bytes": 5873,
+      "header": 108,
+      "shape": [
+        2415,
+        2423
+      ],
+      "index": 5765,
+      "raw_index": 14936,
+      "legacy_decoder_index": "exact",
+      "reverse": 5671,
+      "raw_reverse": 14937,
+      "legacy_decoder_reverse": "exact",
+      "pattern": 6811,
+      "raw_pattern": 15619,
+      "legacy_decoder_pattern": "IndexError",
+      "length": 6761,
+      "raw_length": 15612,
+      "legacy_decoder_length": "IndexError",
+      "distinct_patterns": 1939,
+      "adjacent_identical": {
+        "index": 3,
+        "reverse": 3,
+        "pattern": 475,
+        "length": 475
+      }
+    },
+    {
+      "name": "self-written instruction",
+      "family": "machine",
+      "rows": 630,
+      "bytes": 1846,
+      "header": 106,
+      "shape": [
+        630,
+        689
+      ],
+      "index": 1740,
+      "raw_index": 4121,
+      "legacy_decoder_index": "exact",
+      "reverse": 1702,
+      "raw_reverse": 4122,
+      "legacy_decoder_reverse": "exact",
+      "pattern": 2200,
+      "raw_pattern": 4404,
+      "legacy_decoder_pattern": "IndexError",
+      "length": 1940,
+      "raw_length": 4294,
+      "legacy_decoder_length": "IndexError",
+      "distinct_patterns": 521,
+      "adjacent_identical": {
+        "index": 0,
+        "reverse": 0,
+        "pattern": 109,
+        "length": 109
+      }
+    },
+    {
+      "name": "countdown loop",
+      "family": "machine",
+      "rows": 658,
+      "bytes": 1929,
+      "header": 106,
+      "shape": [
+        658,
+        717
+      ],
+      "index": 1823,
+      "raw_index": 4303,
+      "legacy_decoder_index": "exact",
+      "reverse": 1789,
+      "raw_reverse": 4304,
+      "legacy_decoder_reverse": "exact",
+      "pattern": 2289,
+      "raw_pattern": 4589,
+      "legacy_decoder_pattern": "IndexError",
+      "length": 2026,
+      "raw_length": 4477,
+      "legacy_decoder_length": "IndexError",
+      "distinct_patterns": 544,
+      "adjacent_identical": {
+        "index": 0,
+        "reverse": 0,
+        "pattern": 114,
+        "length": 114
+      }
+    },
+    {
+      "name": "16-bit adder",
+      "family": "circuit",
+      "rows": 109,
+      "bytes": 461,
+      "header": 105,
+      "shape": [
+        109,
+        144
+      ],
+      "index": 356,
+      "raw_index": 680,
+      "legacy_decoder_index": "exact",
+      "reverse": 351,
+      "raw_reverse": 681,
+      "legacy_decoder_reverse": "exact",
+      "pattern": 351,
+      "raw_pattern": 682,
+      "legacy_decoder_pattern": "IndexError",
+      "length": 377,
+      "raw_length": 683,
+      "legacy_decoder_length": "IndexError",
+      "distinct_patterns": 108,
+      "adjacent_identical": {
+        "index": 0,
+        "reverse": 0,
+        "pattern": 1,
+        "length": 1
+      }
+    },
+    {
+      "name": "24-bit adder",
+      "family": "circuit",
+      "rows": 165,
+      "bytes": 610,
+      "header": 105,
+      "shape": [
+        165,
+        216
+      ],
+      "index": 505,
+      "raw_index": 1042,
+      "legacy_decoder_index": "exact",
+      "reverse": 504,
+      "raw_reverse": 1043,
+      "legacy_decoder_reverse": "exact",
+      "pattern": 495,
+      "raw_pattern": 1044,
+      "legacy_decoder_pattern": "IndexError",
+      "length": 530,
+      "raw_length": 1045,
+      "legacy_decoder_length": "IndexError",
+      "distinct_patterns": 164,
+      "adjacent_identical": {
+        "index": 0,
+        "reverse": 0,
+        "pattern": 1,
+        "length": 1
+      }
+    },
+    {
+      "name": "6-bit multiplier",
+      "family": "circuit",
+      "rows": 477,
+      "bytes": 1264,
+      "header": 106,
+      "shape": [
+        477,
+        492
+      ],
+      "index": 1158,
+      "raw_index": 2925,
+      "legacy_decoder_index": "exact",
+      "reverse": 1195,
+      "raw_reverse": 2926,
+      "legacy_decoder_reverse": "exact",
+      "pattern": 1313,
+      "raw_pattern": 2931,
+      "legacy_decoder_pattern": "IndexError",
+      "length": 1328,
+      "raw_length": 2932,
+      "legacy_decoder_length": "IndexError",
+      "distinct_patterns": 437,
+      "adjacent_identical": {
+        "index": 30,
+        "reverse": 30,
+        "pattern": 40,
+        "length": 40
+      }
+    },
+    {
+      "name": "12-bit incrementer",
+      "family": "circuit",
+      "rows": 45,
+      "bytes": 260,
+      "header": 103,
+      "shape": [
+        45,
+        60
+      ],
+      "index": 157,
+      "raw_index": 239,
+      "legacy_decoder_index": "exact",
+      "reverse": 168,
+      "raw_reverse": 239,
+      "legacy_decoder_reverse": "exact",
+      "pattern": 162,
+      "raw_pattern": 239,
+      "legacy_decoder_pattern": "IndexError",
+      "length": 162,
+      "raw_length": 239,
+      "legacy_decoder_length": "IndexError",
+      "distinct_patterns": 34,
+      "adjacent_identical": {
+        "index": 0,
+        "reverse": 0,
+        "pattern": 11,
+        "length": 11
+      }
+    },
+    {
+      "name": "16-bit incrementer",
+      "family": "circuit",
+      "rows": 61,
+      "bytes": 312,
+      "header": 103,
+      "shape": [
+        61,
+        80
+      ],
+      "index": 209,
+      "raw_index": 335,
+      "legacy_decoder_index": "exact",
+      "reverse": 222,
+      "raw_reverse": 335,
+      "legacy_decoder_reverse": "exact",
+      "pattern": 218,
+      "raw_pattern": 335,
+      "legacy_decoder_pattern": "IndexError",
+      "length": 218,
+      "raw_length": 335,
+      "legacy_decoder_length": "IndexError",
+      "distinct_patterns": 46,
+      "adjacent_identical": {
+        "index": 0,
+        "reverse": 0,
+        "pattern": 15,
+        "length": 15
+      }
+    },
+    {
+      "name": "8-bit barrel shifter",
+      "family": "circuit",
+      "rows": 97,
+      "bytes": 329,
+      "header": 104,
+      "shape": [
+        97,
+        111
+      ],
+      "index": 225,
+      "raw_index": 469,
+      "legacy_decoder_index": "exact",
+      "reverse": 227,
+      "raw_reverse": 470,
+      "legacy_decoder_reverse": "exact",
+      "pattern": 233,
+      "raw_pattern": 470,
+      "legacy_decoder_pattern": "IndexError",
+      "length": 231,
+      "raw_length": 471,
+      "legacy_decoder_length": "IndexError",
+      "distinct_patterns": 72,
+      "adjacent_identical": {
+        "index": 0,
+        "reverse": 0,
+        "pattern": 25,
+        "length": 25
+      }
+    },
+    {
+      "name": "4-to-16 decoder",
+      "family": "circuit",
+      "rows": 20,
+      "bytes": 181,
+      "header": 101,
+      "shape": [
+        20,
+        27
+      ],
+      "index": 80,
+      "raw_index": 127,
+      "legacy_decoder_index": "exact",
+      "reverse": 82,
+      "raw_reverse": 127,
+      "legacy_decoder_reverse": "exact",
+      "pattern": 87,
+      "raw_pattern": 127,
+      "legacy_decoder_pattern": "IndexError",
+      "length": 86,
+      "raw_length": 127,
+      "legacy_decoder_length": "IndexError",
+      "distinct_patterns": 20,
+      "adjacent_identical": {
+        "index": 0,
+        "reverse": 0,
+        "pattern": 0,
+        "length": 0
+      }
+    }
+  ],
+  "note": "every stream decoded back and compared to its matrix under the signed row delta; sizes are zlib level 9 streams, and the archive is the measured header plus that stream, since the header does not change with the order"
+}

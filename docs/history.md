@@ -829,3 +829,15 @@ and keeps only the open items.
   re-carries length. Deflate stands **19.6–292.5%** above the order-1 rate and that excess falls as
   matches rise, **r = −0.80** over nine, so pricing a matcher means running one. The quotable price
   stays the length line at 25.38% worst. Data: `docs/data/price_entropy.json`.
+- **§5.103** — Row order: the sort that helps costs more than it saves. Four orders on the sixteen
+  distinct archives — index (shipped), reverse, lexicographic pattern, length then pattern. Sorting so
+  identical rows are adjacent raises adjacent duplicates from **45 to 928** (the unrolled clock alone 3→475)
+  and the deflated total from 15,499 to **18,332 B (+18.28%)**, because naming the permutation costs 1,597
+  raw bytes and deflate was already matching at a distance; it wins on 2 of 16, by 5 and 10 B.
+  Length-then-pattern loses on all sixteen (+2,054 B, 13.25%). Reverse order is **121 B cheaper (0.78%)**,
+  better on 10 of 16, but moves the raw stream by 12 B in total, so that is one deflater's asymmetry, not a
+  lever. The measurement also found the row-delta rule: `decode_matrix` advanced by −1 for any odd delta
+  instead of the zigzag magnitude, correct only for 0 and ±1, so pattern order raises `IndexError` on all
+  sixteen while reverse only works because every archive's occupied rows are its first k, and a gapped 12 × 6
+  matrix in reverse decodes silently to the wrong three rows. Fixed in the same commit; no published size
+  moves. Data: `docs/data/order_rows.json`.

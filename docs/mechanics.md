@@ -323,6 +323,16 @@ order-0 25.81%, and H₁ rises with stream length in this set (1.63–2.87 bits/
 only re-carries length. Deflate runs **19.6–292.5%** above the order-1 rate and the excess falls as
 matched tokens rise (**r = −0.80**), so a price that reads the matcher has to run one.
 `scripts/price_entropy.py`.
+
+The row order looks free, because the delta between rows is zigzagged and an arbitrary permutation is
+therefore expressible, and it is not. Sorting rows so identical ones sit together raises adjacent
+duplicates from **45 to 928** over the sixteen archives and the deflated total by **18.28%** (2,833 B):
+naming the permutation costs 1,597 raw bytes, and deflate was already matching those rows at a distance.
+It wins on 2 of 16. Length-then-pattern is worse (13.25%, 0 of 16). Reverse order saves **121 B (0.78%)**
+on 10 of 16, which is one deflater's asymmetry rather than a lever, so the writer keeps index order. The
+experiment also exposed the row-delta rule: `decode_matrix` advanced by −1 for any odd delta instead of
+the zigzag magnitude, which is correct only for 0 and ±1, and no stream in the paper had exercised it.
+Fixed, with no published size moving. `scripts/order_rows.py`.
 `recovery.py` trains after decompression through a plain `loss_fn(state)` callback:
 
 ```python
