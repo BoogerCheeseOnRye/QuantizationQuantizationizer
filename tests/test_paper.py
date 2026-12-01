@@ -3848,3 +3848,72 @@ def test_the_changelog_lists_every_section_since_v2():
     assert rewrite(paper, history) == paper
     # The stale sentence named v3 while the list stopped at §5.32.
     assert "new in <strong>v3</strong>" not in paper
+
+
+def section_html(number: int) -> str:
+    """The markup of §5.<number>, from its heading to the next section heading."""
+    html = PAPER.read_text(encoding="utf-8")
+    start = re.search(rf"<h[23]>5\.{number} ", html)
+    assert start, f"§5.{number} has no heading"
+    following = re.search(r"<h[23]>5\.\d+ ", html[start.end():])
+    end = start.end() + following.start() if following else len(html)
+    return html[start.start():end]
+
+
+def test_the_machine_arc_counts_the_machines_it_prices():
+    """§5.98 reads "nine machines" three ways; the count is the data's, not the prose's."""
+    data = json.loads((ROOT / "docs" / "data" / "netlist_machines.json").read_text())
+    machines = data["machines"]
+    assert len(machines) == 9
+    assert len({machine["name"] for machine in machines}) == 9
+    assert "nine machines" in section_html(98)
+    mechanics = (ROOT / "docs" / "mechanics.md").read_text(encoding="utf-8")
+    assert "nine machines" in mechanics
+
+
+def test_the_header_section_counts_the_archives_it_priced():
+    """§5.104 says "sixteen archives" and "five headers"; both are in header_cost.json."""
+    data = json.loads((ROOT / "docs" / "data" / "header_cost.json").read_text())
+    assert len(data["archives"]) == 16
+    assert len(data["totals"]) == 5
+    section = section_html(104)
+    assert "sixteen archives" in section
+    assert "five headers" in section.lower()
+    mechanics = (ROOT / "docs" / "mechanics.md").read_text(encoding="utf-8")
+    assert "sixteen archives" in mechanics
+
+
+def test_the_grid_sections_count_the_grids_and_checkpoints():
+    """§5.83 is six grids on one checkpoint, §5.84 the same six on four."""
+    one = json.loads((ROOT / "docs" / "data" / "lossless_grids.json").read_text())
+    many = json.loads((ROOT / "docs" / "data" / "lossless_grids_models.json").read_text())
+    assert len(one["variants"]) == 6
+    assert len(many["grids"]) == 6
+    assert len(many["models"]) == 4
+    assert all(len(model["grids"]) == len(many["grids"]) for model in many["models"])
+    assert "six grids" in section_html(83)
+    four = section_html(84)
+    assert "six grids" in four and "four checkpoints" in four
+    mechanics = (ROOT / "docs" / "mechanics.md").read_text(encoding="utf-8")
+    assert "six grids over the four models" in mechanics
+
+
+def test_the_lossless_section_counts_the_models_it_archives():
+    """§5.73 archives four trained models; the README said five and the data says four."""
+    data = json.loads((ROOT / "docs" / "data" / "lossless.json").read_text())
+    models = data["models"]
+    assert len(models) == 4
+    assert len({model["name"] for model in models}) == 4
+    assert "four trained models" in section_html(73)
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "four trained models" in readme
+    assert "five trained models" not in readme
+
+
+def test_the_fidelity_page_counts_the_configurations_it_scores():
+    """The companion page's "seven configurations" is the seven rows of lossy.json."""
+    data = json.loads((ROOT / "docs" / "data" / "lossy.json").read_text())
+    assert len(data["rows"]) == 7
+    fidelity = (ROOT / "docs" / "fidelity.html").read_text(encoding="utf-8")
+    assert fidelity.count("seven configurations") == 2
+    assert "Five of seven configurations" in fidelity
