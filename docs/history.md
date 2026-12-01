@@ -120,6 +120,12 @@ and keeps only the open items.
   **−9.4%** on sparse 0.95, −1.3% on codebook. Stacked with `--container deflate
   --code-values`: **64,112 → 36,422 B**, i.e. **57.78×** at 95% sparsity at cosine 0.3778
   (unchanged in the sixth decimal). `scripts/side_probe.py` · paper §5.30.
+- **Two scores** — §5.20 and §5.21. The Weissman score for ternary τ = 0.2 against gzip is
+  **11.96**, and it says almost nothing about this codec: gzip cannot compress float32
+  mantissas (ratio 1.085), so the ratio term carries the score; the same archive scores
+  17.58 or 38.17 under other time-field conventions, and a sparse setting that deletes 95%
+  of the weights scores 87. The distortion-matched W<sub>D</sub> is soberer — every value
+  below 1 — and §5.29 later replaces its stopwatch with a counted number of decode steps.
 - [x] **Error-compensated quantisation as a baseline.** `scripts/competitors.py` implements
   GPTQ (4-bit, 128-wide groups, per-layer inverse-Hessian rounding) and its round-to-nearest
   baseline. At identical 264.6 kB GPTQ lowers output drift 30% (0.0146 → 0.0102) and lifts
@@ -182,6 +188,9 @@ and keeps only the open items.
   side channels stacked — the 50× point, on a real task, for 2.90 accuracy points. Paper §5.31
   and, for what that does to the ceiling argument, §6.
 
+- **A coded bit-plane** — §5.32. Any-Rate's half-bit step lands above the chord between
+  integer rates, and at **1.54 bits** it loses to this codec's ternary at 1.59 bits by
+  **0.09 cosine** — measured, priced and not adopted.
 - **A transformer, and the frontier that did not transfer** — §5.33, Table 31. TinyShakespeare,
   2 layers × 96 wide, 242,496 parameters, 4,000 steps on CPU: baseline 2.4445 bits/char. Codebook
   16 keeps **6.59× at +0.099 bits/char** (+7.1% perplexity); ternary 0.2 reaches 4.38 bits/char,

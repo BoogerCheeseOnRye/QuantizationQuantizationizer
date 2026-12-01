@@ -3823,3 +3823,22 @@ def test_the_floor_itemised_and_the_container_choice():
     section = section.split("<h2>")[0]
     for text in ("Table 119", "Table 120", "263", "26", "79.2%", "123 B", "0.15%", "−9,061"):
         assert text in section, text
+
+
+def test_the_changelog_lists_every_section_since_v2():
+    """It said "everything below is new in v3" and stopped at §5.32 while the paper ran to §5.106."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from changelog import changelog_block
+
+    paper = PAPER.read_text(encoding="utf-8")
+    history = (ROOT / "docs" / "history.md").read_text(encoding="utf-8")
+
+    block = changelog_block(paper, history)
+    assert block in paper
+    listed = [int(number) for number in re.findall(r"<strong>§5\.(\d+)</strong>", block)]
+    headings = [int(number) for number in re.findall(r"<h[23]>5\.(\d+) ", paper)]
+    assert listed == [number for number in headings if number >= 18]
+    assert len(listed) == len(set(listed))
+    assert listed[-1] == max(headings)
+    # The stale sentence named v3 while the list stopped at §5.32.
+    assert "new in <strong>v3</strong>" not in paper
