@@ -16,11 +16,16 @@ archive decoded and checked). Fidelity is over encoded weights.
 |---|---|---|---|---|---|
 | ternary, τ = 0 | 83,065 B | **25.33×** | 1.26 | 0.8663 | 0.01425 |
 | ternary, τ = 0.1 | 119,353 B | 17.63× | 1.81 | 0.9068 | 0.01229 |
-| ternary, τ = 0.2 | 123,001 B | 17.11× | 1.87 | 0.9328 | 0.01132 |
+| ternary, τ = 0.2 | 113,384 B | **18.56×** (17.11× zip) | 1.73 (1.87 zip) | 0.9328 | 0.01132 |
 | ternary, τ = 0.3 | 126,393 B | 16.65× | 1.92 | 0.9426 | 0.01160 |
 | ternary, τ = 0.1, prune 75% | 97,785 B | 21.52× | 1.49 | 0.4581 | 0.02538 |
 | codebook, K = 16 | 274,745 B | 7.66× | 4.18 | 0.9980 | 0.00178 |
 | codebook, K = 64 | 406,457 B | 5.18× | 6.18 | 0.9999 | 0.00045 |
+
+The τ = 0.2 row is the shipped deflate container, from
+[`data/control_526k.json`](data/control_526k.json); every other row is the zip container
+that `results.json` records. The same τ = 0.2 codes are 123,001 B (17.11×) in zip, the
+figure Table 18 keeps.
 
 **MLP, trained (distillation)** — 74,256 parameters, 297 KB FP32:
 

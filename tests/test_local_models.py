@@ -153,5 +153,11 @@ def test_the_loader_reproduces_the_526k_control(tmp_path):
     assert {name: layer["payload_bits"]
             for name, layer in deflated_report["layers"].items()
             if layer["kind"] == "ternary"} == control["ternary"]["payload_bits"]
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert f"{control['ternary']['ratio']:.2f}×" in readme
+    figure = f"{control['ternary']['ratio']:.2f}×"
+    zip_figure = f"{control['ternary']['zip_published_ratio']:.2f}×"
+    for page in ("README.md", "docs/index.html", "docs/measurements.md"):
+        text = (ROOT / page).read_text(encoding="utf-8")
+        assert figure in text, page
+        assert zip_figure in text, page
+    index = (ROOT / "docs" / "index.html").read_text(encoding="utf-8")
+    assert "deflate" in index and "zip" in index
