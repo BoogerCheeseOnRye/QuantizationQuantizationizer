@@ -261,6 +261,13 @@ all nine circuits measured: 3,390 B against 8,980 B, 0.931 B per connection agai
 still smaller with the 289 B container removed (6,379 B, 1.69–2.16×). Storing netlists as edge lists
 would be 62% smaller on those nine; it is named in §5.94 and deliberately not done, because it would
 invalidate every size in the arc. `scripts/netlist_baseline.py`.
+
+How much the deflated edge list itself leaves is exact arithmetic: the order-1 entropy of its byte
+stream is 2,022 B for the nine circuits (0.555 B per connection), so deflate's 3,390 B is 1.68× its
+floor and the archive's 8,980 B is 4.44× (2.70–14.42× per circuit). The bound assumes an ideal coder
+and charges no model — a real order-1 coder must pay for 256 contexts — so no coded figure is
+claimed; the arc's correction is therefore "4.4× above the sparse floor" rather than §5.94's 1.9×
+against one deflated strawman. `scripts/netlist_context.py`.
 `recovery.py` trains after decompression through a plain `loss_fn(state)` callback:
 
 ```python

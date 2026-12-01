@@ -3099,3 +3099,35 @@ def test_the_archive_loses_to_a_plain_edge_list():
     section = section.split("<h2>")[0]
     for text in ("Table 104", "8,980 B", "3,390 B", "0.931", "1.9×", "62%"):
         assert text in section, text
+
+
+def test_the_sparse_stream_has_a_floor_and_the_archive_is_far_above_it():
+    """§5.95: order-1 entropy of the edge-list streams bounds what any coder of that order reaches."""
+    payload = json.loads((PAPER.parent / "data" / "netlist_context.json").read_text(
+        encoding="utf-8"))
+    circuits = payload["circuits"]
+    assert len(circuits) == 9
+    totals = payload["totals"]
+    assert abs(totals["order_one_bytes"]
+               - sum(row["order_one_bytes"] for row in circuits)) < 0.05
+    assert abs(totals["order_one_bytes"] - 2022) < 1
+    assert abs(totals["deflated_bytes"] / totals["order_one_bytes"] - 1.68) < 0.01
+    assert abs(totals["archive"] / totals["order_one_bytes"] - 4.44) < 0.01
+    for row in circuits:
+        assert 1.0 < row["order_one_bits_per_byte"] < row["order_zero_bits_per_byte"]
+        assert abs(row["order_one_bytes"]
+                   - row["raw_bytes"] * row["order_one_bits_per_byte"] / 8) < 0.15
+        assert row["deflated_bytes"] > row["order_one_bytes"]
+        assert row["archive"] > row["deflated_bytes"]
+        assert abs(round(row["archive"] / row["order_one_bytes"], 3)
+                   - row["archive_over_order_one"]) < 0.02
+    gains = [row["archive_over_order_one"] for row in circuits]
+    assert abs(min(gains) - 2.695) < 0.01 and abs(max(gains) - 14.416) < 0.01
+    # The bound is a bound: no measured size beats it.
+    assert totals["deflated_bytes"] > totals["order_one_bytes"] > 0
+    assert round(totals["order_one_bytes"] / totals["connections"], 3) == 0.555
+
+    section = PAPER.read_text(encoding="utf-8").split("5.95 The sparse stream")[1]
+    section = section.split("<h2>")[0]
+    for text in ("Table 105", "2,022 B", "4.44", "1.68", "0.555"):
+        assert text in section, text

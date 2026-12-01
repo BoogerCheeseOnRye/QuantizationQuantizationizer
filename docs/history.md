@@ -767,3 +767,10 @@ and keeps only the open items.
   netlist ratio in §5.76–§5.93 is against fp32 (4.7–360× on these circuits, ~500× on the machines),
   and none is against a sparse format. The fix — storing netlists as edge lists, 62% smaller on these
   nine — is named and not done. Data: `docs/data/netlist_baseline.json`.
+- **§5.95** — The sparse stream's floor. Order-1 entropy of the same edge-list streams, computed from
+  counts (no coder): **2,022 B** for the nine circuits, 0.555 B per connection. Deflate spends 3,390 B
+  (1.68× its floor) and the archive 8,980 B (**4.44×**), per circuit 2.70–14.42×. Order-0 sits at
+  4.2–4.8 bits/byte (2.77 on the decoder) and order-1 falls to 1.33–2.65, so the conditional
+  structure deflate misses is most of the gap. The bound charges no model, so it is optimistic; a
+  hand-written order-1 range coder failed its round trip and no coded size is reported. Data:
+  `docs/data/netlist_context.json`.

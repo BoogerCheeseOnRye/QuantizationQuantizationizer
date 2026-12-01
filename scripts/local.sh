@@ -33,6 +33,7 @@
 #   ./scripts/local.sh width               a width sweep at fixed weights, and the price, §5.92 (~10 s)
 #   ./scripts/local.sh floor               the archive floor, and whether it decomposes, §5.93 (~10 s)
 #   ./scripts/local.sh baseline            the archive against two plain formats, §5.94 (~10 s)
+#   ./scripts/local.sh context             the sparse stream's order-1 floor, §5.95 (~10 s)
 #   ./scripts/local.sh memory             a machine with memory, §5.85 (~30 s)
 #   ./scripts/local.sh all                test, then conv at seeds 0 1 2, then entropy
 #   ./scripts/local.sh drives             which disks are mounted and writable (start here
@@ -786,6 +787,11 @@ job_baseline() {
   run baseline "$REPO" "$PYTHON" scripts/netlist_baseline.py
 }
 
+job_context() {
+  need_venv
+  run context "$REPO" "$PYTHON" scripts/netlist_context.py
+}
+
 job_memory() {
   need_venv
   run memory "$REPO" "$PYTHON" scripts/gate_memory.py
@@ -915,6 +921,7 @@ case "$JOB" in
   width) preflight; job_width ;;
   floor) preflight; job_floor ;;
   baseline) preflight; job_baseline ;;
+  context) preflight; job_context ;;
   memory) preflight; job_memory ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;

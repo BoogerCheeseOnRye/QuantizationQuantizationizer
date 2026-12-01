@@ -6593,6 +6593,69 @@
       reproduces the table. Data: <code>docs/data/netlist_baseline.json</code>.
     </p>
 
+    <h2>5.95 The sparse stream has a floor, and the archive is 4.4× above it</h2>
+    <p>
+      §5.94 measured a deflated edge list and called it the sparse format, which it is not: deflate
+      finds repeats and misses conditional structure. The question a price should answer is not how a
+      format compares with one strawman but how far it sits from the floor of its own stream, and that
+      needs no coder at all. The order-0 entropy of the stream's bytes and the order-1 entropy,
+      conditioned on the byte before, are exact bounds for models of those orders, computed from
+      counts — and no real coder can beat them, because they charge nothing for the model.
+    </p>
+    <table>
+      <caption><strong>Table 105.</strong> The floor of the edge-list stream against what two formats
+      actually spend. <em>order-1</em> is the entropy of the stream's bytes given the previous byte,
+      in bytes; <em>deflate</em> and <em>archive</em> are §5.94's measured sizes for the same circuit.
+      The last column is the archive over the floor.</caption>
+      <thead>
+        <tr><th>circuit</th><th>connections</th><th>order-1 B</th><th>deflate</th>
+        <th>archive</th><th>archive ÷ floor</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>8-bit adder</td><td>166</td><td>59</td><td>189</td><td>620</td><td>10.45</td></tr>
+        <tr><td>16-bit adder</td><td>342</td><td>171</td><td>356</td><td>897</td><td>5.23</td></tr>
+        <tr><td>24-bit adder</td><td>518</td><td>283</td><td>502</td><td>1,164</td><td>4.12</td></tr>
+        <tr><td>4-bit multiplier</td><td>562</td><td>308</td><td>520</td><td>1,264</td><td>4.10</td></tr>
+        <tr><td>6-bit multiplier</td><td>1,414</td><td>967</td><td>1,156</td><td>2,605</td><td>2.70</td></tr>
+        <tr><td>12-bit incrementer</td><td>133</td><td>40</td><td>156</td><td>566</td><td>14.29</td></tr>
+        <tr><td>16-bit incrementer</td><td>181</td><td>58</td><td>208</td><td>641</td><td>11.02</td></tr>
+        <tr><td>8-bit barrel shifter</td><td>241</td><td>103</td><td>224</td><td>763</td><td>7.39</td></tr>
+        <tr><td>4-to-16 decoder</td><td>84</td><td>32</td><td>79</td><td>460</td><td>14.42</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The nine streams together carry 2,022 B at order 1, 0.555 B per connection. Deflate spends
+      3,390 B, 1.68 times that floor, and the archive spends 8,980 B, 4.44 times it: 2.466 B per
+      connection against a floor of 0.555 B. Per circuit the archive sits 2.70 to 14.42 times above
+      the stream's floor, and the ordering is not the ordering of §5.94 — the smallest circuits are
+      further above it, because the floor pays no container and the archive pays 289 B to start.
+    </p>
+    <p>
+      Forty percent of the deflated edge list's bytes are modelling left undone, and the fall is where
+      it is expected: order-0 entropy sits at 4.2 to 4.8 bits per byte on every circuit but the
+      decoder, which is 2.77, while order-1 drops to 1.33 bits on the 12-bit incrementer and 1.64 on
+      the 8-bit adder. A gate's column
+      deltas predict the next gate's, and its row delta predicts both; deflate sees the repeats but
+      not the condition.
+    </p>
+    <p>
+      The bound is also the honest limit of this section, and it is optimistic twice over. It assumes
+      an ideal coder and charges nothing for a model — a real order-1 coder must pay for 256 contexts,
+      which on a 126-byte stream like the decoder's is most of the win. I wrote one to check and it
+      failed its round trip on a five-byte test, a desynchronisation between encoder and decoder that
+      I did not track down, so there is no measured coded figure here: the floor bounds what such a
+      coder could reach and §5.94's 3,390 B bounds what one has reached. The gap between those two
+      numbers — 1.68 times — is the part of this section that is not a bound.
+    </p>
+    <p>
+      What it changes is the size of the correction the arc needs. §5.94 said the archive is 1.9 times
+      a plain sparse format; against that format's floor it is 4.4 times, and 2.70 times even on the
+      circuit where the sparse stream is least compressible. A reader storing circuits should not use
+      this codec, and should not stop at a deflated edge list either.
+      <code>python scripts/netlist_context.py</code> reproduces the table. Data:
+      <code>docs/data/netlist_context.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -6640,7 +6703,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 105.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 106.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -6728,11 +6791,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 106).
+      rule and the same coder (Table 107).
     </p>
     <table>
       <caption>
-        <strong>Table 106.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 107.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -6779,12 +6842,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 107 edits
+      an edit is representable only if it crosses a rounding boundary. Table 108 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 107.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 108.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the
