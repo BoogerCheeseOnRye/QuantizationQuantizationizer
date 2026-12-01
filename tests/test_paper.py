@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import math
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -866,6 +867,24 @@ def test_the_readme_counts_the_tables_it_has():
     assert f"{count} measured tables" in readme
     # Tables with a class attribute are still tables; the count must not depend on markup.
     assert count >= PAPER.read_text(encoding="utf-8").count("<table>")
+
+
+def test_the_readme_counts_the_tests_it_has():
+    """The README said 252 while the suite collected 342; the count has to come from pytest.
+
+    A parametrised case is one definition and several collected items (the suite has six such
+    decorators), so counting ``def test_`` undercounts. Collecting in a subprocess is what the
+    number in the README means, and it does not execute anything.
+    """
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    match = re.search(r"runs the (\d+) tests", readme)
+    assert match, "the README no longer says how many tests the suite runs"
+    out = subprocess.run(
+        [sys.executable, "-m", "pytest", "--collect-only", "-q", "-o", "addopts=", "tests"],
+        cwd=ROOT, capture_output=True, text=True, check=True).stdout
+    collected = re.search(r"(\d+) tests? collected", out)
+    assert collected, out[-400:]
+    assert int(match.group(1)) == int(collected.group(1))
 
 
 def test_the_layout_cost_matches_what_a_header_change_would_buy():
