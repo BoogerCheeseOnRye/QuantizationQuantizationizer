@@ -118,9 +118,22 @@ and mechanics page, tokenised with the model's tokenizer: 2,046 predicted tokens
 - **Ternary 0.2 is gone.** Cosine 0.41, PPL 35,903. The fourth prediction holds at 135M:
   the paper's fidelity claims do not extend to ternary without quantisation-aware
   training.
-- **Codebook 16 is worse than its cosine says.** Cosine 0.9856 and PPL 2.42 million. A
-  per-weight distance does not predict what thirty layers do with the error, so cosine
-  cannot be used as a fidelity proxy anywhere in the matrix — PPL is the only gate.
+- **Codebook 16 is genuine loss, and the per-tensor scale is the cause.** The decoder was
+  checked against a hand-built nearest-entry assignment element by element: max difference
+  0.0, so encode is inverted exactly. No tensor is anomalous — the worst is the embedding
+  at cosine 0.9512 and every layer sits at 0.97–0.98 — and the collapse grows on a longer
+  slice (8.16M over 8,184 tokens), so it is not slice noise. The baselines say what it is:
+  int8 per-tensor scores 21.35, so the pipeline is sound; 4-bit with per-channel scales
+  scores 67.04 and grouped-128 scores 33.18, while 4-bit per-tensor uniform scores 282M
+  and this codebook 2.42M. The codebook has no per-channel scale — unlike the ternary path
+  — so its error is 0.20–0.32 relative per tensor rather than 0.03–0.05, and thirty layers
+  compound it. The correction to the first reading: this is not "4-bit is hopeless at
+  135M", it is "a scale-free per-tensor codebook is not a usable 4-bit baseline".
+  [`docs/data/codebook_diagnosis.json`](data/codebook_diagnosis.json),
+  `scripts/diagnose_codebook.py`.
+- **Cosine is not a fidelity proxy.** The codebook's whole-model cosine is 0.9856 at PPL
+  2.42M; per-channel int4 has a *worse* cosine, 0.9767, at PPL 67.04. The ordering by
+  weight distance is wrong in both directions, so PPL is the only gate in the matrix.
 - **Cost.** Lossless encode 97 s and decode 82 s for 538 MB on this CPU; ternary 14 s and
   21 s; codebook 17 s and 24 s; one PPL pass 4.5–4.9 s. A 1B lossless pass is eight times
   the bytes, so the archive should be written once and scored from disk.

@@ -149,9 +149,19 @@ def main(argv=None):
         "archives": results,
         "total_seconds": round(time.time() - started, 1),
     }
+    _attach_diagnosis(data)
     out.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"wrote {out} in {data['total_seconds']}s", flush=True)
     return 0
+
+
+def _attach_diagnosis(data):
+    """Carry the codebook diagnosis into the rehearsal record when it exists."""
+    path = ROOT / "docs" / "data" / "codebook_diagnosis.json"
+    if path.exists():
+        record = json.loads(path.read_text(encoding="utf-8"))
+        data["diagnosis"] = {"file": path.name, "verdict": record["verdict"],
+                             "inversion_max_abs_diff": record["inversion"]["max_abs_diff"]}
 
 
 def _write(data, out, args, state, fp32, checkpoint_bytes, params, ids, base_ppl,
@@ -178,6 +188,7 @@ def _write(data, out, args, state, fp32, checkpoint_bytes, params, ids, base_ppl
         "archives": results,
         "total_seconds": round(time.time() - started, 1),
     })
+    _attach_diagnosis(data)
     out.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 

@@ -178,3 +178,18 @@ def test_the_dress_rehearsal_record_is_consistent():
     page = (ROOT / "docs" / "local-models.md").read_text(encoding="utf-8")
     assert f"{archives['lossless']['ratio_checkpoint']:.2f}" in page
     assert "2,418,847" in page
+
+
+def test_the_codebook_collapse_is_diagnosed_as_scale_free_per_tensor():
+    """The 2.42M PPL is genuine loss in a per-tensor codebook, not a decode defect."""
+    data = json.loads((ROOT / "docs" / "data" / "codebook_diagnosis.json").read_text())
+    ppl = {key: value["ppl"] for key, value in data["ppl"].items()}
+
+    assert data["inversion"]["max_abs_diff"] == 0.0
+    assert ppl["int8_per_tensor [2k]"] < 25          # the pipeline is sound
+    assert ppl["int4_per_channel [2k]"] < 100         # 4-bit is usable with scales
+    assert ppl["int4_grouped_128 [2k]"] < 100
+    assert ppl["codebook [2k]"] > 1000 * ppl["checkpoint [2k]"]
+    assert ppl["codebook [8k]"] > ppl["codebook [2k]"]  # not slice noise
+    page = (ROOT / "docs" / "local-models.md").read_text(encoding="utf-8")
+    assert "grouped-128" in page and "0.9856" in page
