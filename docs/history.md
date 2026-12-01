@@ -868,11 +868,19 @@ and keeps only the open items.
   the surviving signs cost 0.89 bits each rather than the full bit the term assumes. The ratio does
   not follow: 5,120 B of scales, 7,168 B of verbatim tensors and ~600 B of framing never move, so a
   free payload would still leave 12,872 B, so a **packed file with fp32 scales** cannot pass
-  **163.5×** — the scope the first commit's "any sparse archive" overreached. The same fourteen
-  archives written deflated, with fp16 side channels, both, or zip, have floors of 9,865 / 6,755 /
-  4,933 / 17,589 / 11,553 B and ceilings of **213.3× / 311.5× / 426.6× / 119.6× / 182.1×** — zip,
-  the torch.save frame the writer defaults to, caps below the packed file — and the deflated
-  half-precision one measures **6,401 B (328.75×)** at 99.82% (Table 122). The best packed ratio is **147.87×** at 99.82% sparsity (14,231 B), 9.5×
+  **163.5×** — the scope the first commit's "any sparse archive" overreached. Written in every
+  file the writer can produce from them — three containers × two side precisions × five codings
+  (rANS, Huffman, Huffman flat, Huffman with checkpoints every 4,096 symbols, and both), thirty
+  files — the rANS floors are 9,865 / 6,755 / 4,933 / 17,589 / 11,553 B with ceilings of **213.3× /
+  311.5× / 426.6× / 119.6× / 182.1×**, and zip, the torch.save frame the writer defaults to, caps
+  below the packed file. Across all thirty the ceiling turns out to be the container's and not the
+  coder's: packed fp32 stays within 163.3–163.9× (**163.9×** for Huffman, whose code-length tables
+  are 34 B smaller than rANS's frequency tables), the highest ceiling is **429.7×** (deflated,
+  fp16, Huffman), the lowest **114.7×** (zip, fp32, Huffman flat with checkpoints, because
+  torch.save frames every checkpoint tensor), 22 of the other 29 files beat 163.5×, and the
+  deflated half-precision rANS file measures **6,401 B (328.75×)** at 99.82% (Table 122). Only rANS
+  approaches its ceiling — every packed or zip Huffman file tops out below 30×, because a prefix
+  code cannot price a zero below one bit. The best packed ratio is **147.87×** at 99.82% sparsity (14,231 B), 9.5×
   short of the 1402.6× the table implied there and 8.6× inside its own overhead-free ceiling —
   4.3× and 3.3× against the loosest file. Measured in the packed file, **50× needs 92.56–93.63%
   sparsity** rather than 91% and **100× needs 98.21–98.83%** rather than 95% (deflated: 87.14–

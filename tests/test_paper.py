@@ -3552,7 +3552,7 @@ def test_the_header_measured_field_by_field():
 
 
 def test_the_ideal_sparse_code_and_where_the_ratio_stops():
-    """§5.106: the payload meets the ideal, and the ceiling belongs to one of four files."""
+    """§5.106: the payload meets the ideal, and each of the thirty files has its own ceiling."""
     payload = json.loads((PAPER.parent / "data" / "sparse_ideal.json").read_text(
         encoding="utf-8"))
     rows = payload["rows"]
@@ -3569,34 +3569,74 @@ def test_the_ideal_sparse_code_and_where_the_ratio_stops():
         for file in row["archive"].values():
             assert file["round_trip"] is True
         for side in ("fp32", "fp16"):
-            zipped = row["archive"][f"zip_{side}"]
-            assert abs(zipped["bytes"] - (row["payload_bytes"] + zipped["non_payload_bytes"])) <= 1
-        packed = row["archive"]["packed_fp32"]
+            zipped = row["archive"][f"zip_{side}_rans"]
+            expected = row["payload_bytes"] + zipped["checkpoint_bytes"] + zipped["non_payload_bytes"]
+            assert abs(zipped["bytes"] - expected) <= 1
+        packed = row["archive"]["packed_fp32_rans"]
         assert packed["scales_bytes"] == 5120 and packed["verbatim_bytes"] == 7168
         assert abs(packed["bytes"] - (row["payload_bytes"] + packed["non_payload_bytes"])) <= 1
         # Half precision halves both side channels and changes nothing in the payload.
-        half = row["archive"]["packed_fp16"]
+        half = row["archive"]["packed_fp16_rans"]
         assert half["scales_bytes"] == 2560 and half["verbatim_bytes"] == 3584
         assert abs(half["bytes"] - (row["payload_bytes"] + half["non_payload_bytes"])) <= 1
         for side in ("fp32", "fp16"):
-            assert row["archive"][f"deflate_{side}"]["bytes"] \
-                < row["archive"][f"packed_{side}"]["bytes"]
+            assert row["archive"][f"deflate_{side}_rans"]["bytes"] \
+                < row["archive"][f"packed_{side}_rans"]["bytes"]
 
     # The measured payload meets the ideal at every stop, and sits under it at the sparse end.
     assert max(abs(row["payload_shortfall_percent"]) for row in rows) < 2.0
     assert rows[-1]["payload_bits_per_weight"] < rows[-1]["ideal_bits_per_weight"]
 
-    # The bytes sparsity cannot touch, and the ceiling each of the four files sets.
-    spread = [row["archive"]["packed_fp32"]["non_payload_bytes"] for row in rows]
+    # The bytes sparsity cannot touch, and the ceiling the ideal code's file sets.
+    spread = [row["archive"]["packed_fp32_rans"]["non_payload_bytes"] for row in rows]
     assert min(spread) == 12872 and max(spread) - min(spread) == 30
-    assert [entry["key"] for entry in payload["variants"]] == [
-        "packed_fp32", "deflate_fp32", "zip_fp32",
-        "packed_fp16", "deflate_fp16", "zip_fp16"]
+
+    # The ratio is not monotone: 26.83× with nothing dropped, 18.02× at a third, 26.23× at three
+    # quarters, and the sparse rows only start paying past that.
+    ratios = [row["archive"]["packed_fp32_rans"]["ratio"] for row in rows]
+    assert ratios[:5] == [26.83, 20.28, 18.51, 18.02, 19.49]
+    assert ratios[5] == 26.23 and rows[5]["sparsity"] == 0.76262
+
+
+def test_the_thirty_files_and_their_ceilings():
+    """§5.106: three containers x two side precisions x five codings, each with its own floor."""
+    payload = json.loads((PAPER.parent / "data" / "sparse_ideal.json").read_text(
+        encoding="utf-8"))
+    rows = payload["rows"]
+
+    # Three containers x two side precisions x five codings, all measured.
+    assert len(payload["variants"]) == 30
+    assert payload["codings"] == [
+        "rans", "huffman", "huffman_flat", "huffman_seek", "huffman_flat_seek"]
+    assert payload["checkpoint_every"] == 4096
+    assert payload["code_values"].startswith("a sparse-mode option")
     floors = {entry["key"]: (entry["floor_bytes"], entry["ratio_ceiling"])
               for entry in payload["variants"]}
-    assert floors == {"packed_fp32": (12872, 163.5), "deflate_fp32": (9865, 213.3),
-                      "zip_fp32": (17589, 119.6), "packed_fp16": (6755, 311.5),
-                      "deflate_fp16": (4933, 426.6), "zip_fp16": (11553, 182.1)}
+    assert floors["packed_fp32_rans"] == (12872, 163.5)
+    assert floors["deflate_fp32_rans"] == (9865, 213.3)
+    assert floors["zip_fp32_rans"] == (17589, 119.6)
+    assert floors["packed_fp16_rans"] == (6755, 311.5)
+    assert floors["deflate_fp16_rans"] == (4933, 426.6)
+    assert floors["zip_fp16_rans"] == (11553, 182.1)
+
+    # The coding changes the table, not the file's structure: the packed fp32 ceiling moves
+    # 163.3-163.9x, and Huffman's smaller code-length table gives the highest of the five.
+    packed_fp32 = {entry["coding"]: entry for entry in payload["variants"]
+                   if entry["container"] == "packed" and entry["side_dtype"] == "fp32"}
+    assert [packed_fp32[coding]["ratio_ceiling"] for coding in
+            ("rans", "huffman", "huffman_flat", "huffman_seek", "huffman_flat_seek")] == \
+        [163.5, 163.9, 163.8, 163.4, 163.3]
+    assert packed_fp32["huffman"]["floor_bytes"] == 12838
+
+    # Checkpoints are one tensor per layer, which torch.save frames and the packed file almost
+    # does not: 758 B of zip floor at fp32 against 44 B packed.
+    zip_fp32 = {entry["coding"]: entry["floor_bytes"] for entry in payload["variants"]
+                if entry["container"] == "zip" and entry["side_dtype"] == "fp32"}
+    assert zip_fp32["huffman_seek"] - zip_fp32["huffman"] == 758
+    assert packed_fp32["huffman_seek"]["floor_bytes"] - packed_fp32["huffman"]["floor_bytes"] == 44
+    assert min(floors.values(), key=lambda pair: pair[1]) == (18352, 114.7)
+    assert max(floors.values(), key=lambda pair: pair[1]) == (4897, 429.7)
+    assert sum(1 for _floor, ceiling in floors.values() if ceiling > 163.5) == 22
     for entry in payload["variants"]:
         if entry["container"] != "deflate":
             assert entry["floor_kind"] == "non_payload"
@@ -3611,50 +3651,68 @@ def test_the_ideal_sparse_code_and_where_the_ratio_stops():
             < 0.005 * payload["fp32_bytes"]
 
     # Every file's best stop is the sparsest one, and the smallest file is the deflated half one.
-    bests = {entry["key"]: (entry["best"]["archive_bytes"], entry["best"]["ratio"])
-             for entry in payload["variants"]}
-    assert bests == {"packed_fp32": (14231, 147.87), "deflate_fp32": (11338, 185.6),
-                     "zip_fp32": (18937, 111.12), "packed_fp16": (8115, 259.31),
-                     "deflate_fp16": (6401, 328.75), "zip_fp16": (12921, 162.86)}
-    assert all(entry["best"]["sparsity"] == 0.99821 for entry in payload["variants"])
+    bests = {entry["key"]: (entry["best"]["archive_bytes"], entry["best"]["ratio"],
+                            entry["best"]["sparsity"]) for entry in payload["variants"]}
+    assert bests["packed_fp32_rans"] == (14231, 147.87, 0.99821)
+    assert bests["deflate_fp32_rans"] == (11338, 185.6, 0.99821)
+    assert bests["zip_fp32_rans"] == (18937, 111.12, 0.99821)
+    assert bests["packed_fp16_rans"] == (8115, 259.31, 0.99821)
+    assert bests["deflate_fp16_rans"] == (6401, 328.75, 0.99821)
+    assert bests["zip_fp16_rans"] == (12921, 162.86, 0.99821)
+    # Huffman's payload is one bit per weight, so its file is nearly flat: undeflated its best
+    # ratio is at tau = 0 where no mask has been applied, and only zlib gets it to the sparse end.
+    for entry in payload["variants"]:
+        if entry["coding"] == "rans" or entry["container"] == "deflate":
+            assert entry["best"]["sparsity"] == 0.99821
+        else:
+            assert entry["best"]["sparsity"] == 0.0
+    assert bests["packed_fp32_huffman"][1] == 26.85
+    assert bests["deflate_fp32_huffman"][1] == 172.66
 
     # The windows move with the container as well as with the sparsity.
-    windows = {(entry["key"], stop["level"]): stop["sparsity"]
+    windows = {(entry["key"], stop["level"]): stop.get("sparsity")
                for entry in payload["variants"] for stop in entry["crossings"]}
-    assert windows[("packed_fp32", 50)] == 0.93634
-    assert windows[("packed_fp32", 100)] == 0.98827
-    assert windows[("deflate_fp32", 50)] == 0.92563
-    assert windows[("deflate_fp32", 100)] == 0.98208
-    assert windows[("packed_fp16", 100)] == 0.97443
-    assert windows[("deflate_fp16", 100)] == 0.97443
-    assert windows[("zip_fp32", 50)] == 0.95641 and windows[("zip_fp32", 100)] == 0.99821
-    assert windows[("zip_fp16", 100)] == 0.98827
+    assert windows[("packed_fp32_rans", 50)] == 0.93634
+    assert windows[("packed_fp32_rans", 100)] == 0.98827
+    assert windows[("deflate_fp32_rans", 50)] == 0.92563
+    assert windows[("deflate_fp32_rans", 100)] == 0.98208
+    assert windows[("packed_fp16_rans", 100)] == 0.97443
+    assert windows[("deflate_fp16_rans", 100)] == 0.97443
+    assert windows[("zip_fp32_rans", 50)] == 0.95641
+    assert windows[("zip_fp32_rans", 100)] == 0.99821
+    assert windows[("zip_fp16_rans", 100)] == 0.98827
+    # A packed or zip Huffman file never reaches 50x; the deflated ones do.
+    for entry in payload["variants"]:
+        levels = {stop["level"]: stop["threshold"] for stop in entry["crossings"]}
+        if entry["coding"] != "rans" and entry["container"] != "deflate":
+            assert levels[50] is None and levels[100] is None
+    assert windows[("deflate_fp32_huffman", 50)] == 0.95641
+    assert windows[("deflate_fp32_huffman_flat_seek", 100)] == 0.99821
 
     # torch.save framing costs the same again on top of the packed file, at every stop.
     for row in rows:
-        framing = row["archive"]["zip_fp32"]["non_payload_bytes"] - 12872
+        framing = row["archive"]["zip_fp32_rans"]["non_payload_bytes"] - 12872
         assert 4700 <= framing <= 4900, framing
-        assert row["archive"]["zip_fp32"]["bytes"] \
-            > row["archive"]["packed_fp32"]["bytes"]
-
-    # The ratio is not monotone: 26.83× with nothing dropped, 18.02× at a third, 26.23× at three
-    # quarters, and the sparse rows only start paying past that.
-    ratios = [row["archive"]["packed_fp32"]["ratio"] for row in rows]
-    assert ratios[:5] == [26.83, 20.28, 18.51, 18.02, 19.49]
-    assert ratios[5] == 26.23 and rows[5]["sparsity"] == 0.76262
+        assert row["archive"]["zip_fp32_rans"]["bytes"] \
+            > row["archive"]["packed_fp32_rans"]["bytes"]
 
     # A container is lossless and fp16 is not, but it moves the measured cosine by under 1e-5.
     for row in rows:
         files = row["archive"]
-        assert files["deflate_fp32"]["cosine"] == files["packed_fp32"]["cosine"]
-        assert abs(files["packed_fp16"]["cosine"] - files["packed_fp32"]["cosine"]) <= 1.1e-5
+        reference = files["packed_fp32_rans"]["cosine"]
+        for coding in payload["codings"]:
+            for container in ("deflate", "zip"):
+                assert files[f"{container}_fp32_{coding}"]["cosine"] == reference
+        assert abs(files["packed_fp16_rans"]["cosine"] - reference) <= 1.1e-5
 
     section = PAPER.read_text(encoding="utf-8").split("5.106 The ideal sparse code")[1]
     section = section.split("<h2>")[0]
     for text in ("Table 121", "Table 122", "1.3867", "12,872", "163.5×", "213.3×",
                  "311.5×", "426.6×", "119.6×", "182.1×", "17,589", "11,553", "4,717",
                  "147.87", "185.60", "111.12", "328.75", "9,865", "4,933",
-                 "92.56%", "93.63%", "98.21%", "98.83%", "44.4×", "18,367"):
+                 "92.56%", "93.63%", "98.21%", "98.83%", "44.4×", "18,367",
+                 "thirty files", "114.7×", "429.7×", "163.9×", "12,838", "64,289",
+                 "0.615041", "22 of the"):
         assert text in section, text
 
 

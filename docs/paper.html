@@ -7526,8 +7526,8 @@
     <table>
       <caption><strong>Table 121.</strong> The ideal sparse code stored: a mask at its entropy and
       one sign per survivor, at fourteen thresholds on the 526k-parameter MLP, written packed with
-      fp32 scales — the file the rest of the paper quotes; the same archives in the other five files
-      the codec writes are Table 122. <em>Ideal</em> is h(p<sub>0</sub>) + (1 − p<sub>0</sub>)
+      fp32 scales — the file the rest of the paper quotes; the same archives in the other twenty-nine
+      files the codec writes are Table 122. <em>Ideal</em> is h(p<sub>0</sub>) + (1 − p<sub>0</sub>)
       at the measured sparsity, <em>payload</em> is the measured rANS stream plus its frequency
       tables, and <em>non-payload</em> is every other byte in the file — per-channel scales,
       verbatim tensors and framing — which no threshold touches. The two bold rows are the first
@@ -7566,69 +7566,131 @@
       gap-coded positions and the per-layer tables, not the index.
     </p>
     <p>
-      <strong>The ratio is the file, and the file is six files.</strong> Three parts of the packed
-      file do not move: 5,120 B of fp32 scales (1,280 channels × 4), 7,168 B of verbatim tensors
-      (the 1,792 biases and LayerNorm parameters this mode does not quantise) and 584–614 B of
-      framing. Over a sweep that takes the payload from 65,545 B to 1,348 B, the other 12,872 to
-      12,902 B change by 30 bytes, so if the payload were free the packed file would still be
-      12,872 B and 2,104,320 / 12,872 = 163.5× is the highest ratio a <em>packed</em> archive of
-      this model with fp32 scales can reach. The qualifier is not decoration. The writer can also
-      deflate the packed stream (<code>--container deflate</code>) and store the scales and the
-      verbatim tensors in half precision (<code>--side-dtype fp16</code>, lossy, §5.30), and both
-      are files it writes today, so "the highest ratio" is a statement about one of six files
-      rather than about sparse archives. The same fourteen archives, written in three containers
-      crossed with both side precisions, are Table 122.
+      <strong>The ratio is the file, and the file is thirty files.</strong> Three parts of the
+      packed file do not move: 5,120 B of fp32 scales (1,280 channels × 4), 7,168 B of verbatim
+      tensors (the 1,792 biases and LayerNorm parameters this mode does not quantise) and 584–614
+      B of framing. Over a sweep that takes the payload from 65,545 B to 1,348 B, the other 12,872
+      to 12,902 B change by 30 bytes, so if the payload were free the packed file would still be
+      12,872 B and 2,104,320 / 12,872 = 163.5× is the highest ratio a <em>packed fp32 rANS</em>
+      archive of this model can reach. The qualifier is not decoration. The writer also deflates
+      the packed stream (<code>--container deflate</code>), stores the scales and the verbatim
+      tensors in half precision (<code>--side-dtype fp16</code>, lossy, §5.30), and codes the
+      symbol streams five ways: static rANS; Huffman, the default; Huffman with every symbol the
+      same width (<code>--flat</code>); Huffman with random-access checkpoints every 4,096 symbols
+      (the library's <code>checkpoint_every</code>); and both. Three containers × two precisions ×
+      five codings is thirty files, all written from the same fourteen artifacts, and 163.5× is a
+      statement about one of them. <code>--code-values</code> is not a sixth coding: it codes a
+      sparse layer's 8-bit value stream, and a ternary layer has none, so the artifact is byte for
+      byte unchanged.
     </p>
     <table>
-      <caption><strong>Table 122.</strong> The same fourteen archives in every file the codec
-      writes — its three containers crossed with both side precisions. <em>Floor</em> is the bytes
-      sparsity cannot touch: the additive non-payload for the packed and zip rows, and for the
-      deflated rows the same artifact serialised with its rANS streams emptied, because one zlib
+      <caption><strong>Table 122.</strong> The same fourteen archives in every file the writer can
+      produce from them — three containers × two side precisions × five codings, thirty files. The
+      codings are static rANS; Huffman, the default; Huffman with every symbol at the same width
+      (<code>--flat</code>); Huffman with random-access checkpoints every 4,096 symbols; and both.
+      <em>Floor</em> is the bytes sparsity cannot touch: for the packed and zip rows the file minus
+      its payload, its checkpoints and its side channels, and for the deflated rows the same
+      artifact serialised with every stream emptied and every checkpoint dropped, because one zlib
       stream holds payload and overhead together and cannot be subtracted. <em>Ceiling</em> is
-      2,104,320 B of fp32 divided by that floor. The bold row is the smallest file measured; the
-      containers are lossless, so the cosine is the same in all six.</caption>
+      2,104,320 B of fp32 divided by that floor. <em>File</em> is the archive at the sparsest stop,
+      99.82% sparsity; a dash is a file that never reaches that ratio at any of the fourteen stops.
+      The bold row is the smallest file measured. Cosine is 0.615041 in all thirty rows — the
+      containers and the codings are lossless, and fp16 moves it by at most
+      1.0 × 10<sup>−5</sup> anywhere on the sweep.</caption>
       <thead>
-        <tr><th>Container</th><th>Side channels</th><th>File at 99.82%</th><th>Floor</th>
-            <th>Ceiling</th><th>50× first at</th><th>100× first at</th><th>Cosine</th></tr>
+        <tr><th>Container</th><th>Side channels</th><th>Coding</th><th>Floor</th><th>Ceiling</th>
+            <th>File at 99.82%</th><th>50× first at</th><th>100× first at</th></tr>
       </thead>
       <tbody>
-        <tr><td>packed</td><td>fp32</td><td>14,231 B (147.87×)</td><td>12,872 B</td><td>163.5×</td><td>93.63%</td><td>98.83%</td><td>0.6150</td></tr>
-        <tr><td>deflate</td><td>fp32</td><td>11,338 B (185.60×)</td><td>9,865 B</td><td>213.3×</td><td>92.56%</td><td>98.21%</td><td>0.6150</td></tr>
-        <tr><td>zip</td><td>fp32</td><td>18,937 B (111.12×)</td><td>17,589 B</td><td>119.6×</td><td>95.64%</td><td>99.82%</td><td>0.6150</td></tr>
-        <tr><td>packed</td><td>fp16</td><td>8,115 B (259.31×)</td><td>6,755 B</td><td>311.5×</td><td>92.56%</td><td>97.44%</td><td>0.6150</td></tr>
-        <tr class="highlight"><td>deflate</td><td>fp16</td><td>6,401 B (328.75×)</td><td>4,933 B</td><td>426.6×</td><td>92.56%</td><td>97.44%</td><td>0.6150</td></tr>
-        <tr><td>zip</td><td>fp16</td><td>12,921 B (162.86×)</td><td>11,553 B</td><td>182.1×</td><td>92.56%</td><td>98.83%</td><td>0.6150</td></tr>
+        <tr><td>packed</td><td>fp32</td><td>rANS</td><td>12,872 B</td><td>163.5×</td><td>14,231 B (147.87×)</td><td>93.63%</td><td>98.83%</td></tr>
+        <tr><td>packed</td><td>fp32</td><td>Huffman</td><td>12,838 B</td><td>163.9×</td><td>78,520 B (26.80×)</td><td>—</td><td>—</td></tr>
+        <tr><td>packed</td><td>fp32</td><td>Huffman, flat</td><td>12,843 B</td><td>163.8×</td><td>143,930 B (14.62×)</td><td>—</td><td>—</td></tr>
+        <tr><td>packed</td><td>fp32</td><td>Huffman, checkpoints</td><td>12,882 B</td><td>163.4×</td><td>79,587 B (26.44×)</td><td>—</td><td>—</td></tr>
+        <tr><td>packed</td><td>fp32</td><td>Huffman, flat + checkpoints</td><td>12,889 B</td><td>163.3×</td><td>144,997 B (14.51×)</td><td>—</td><td>—</td></tr>
+        <tr><td>packed</td><td>fp16</td><td>rANS</td><td>6,755 B</td><td>311.5×</td><td>8,115 B (259.31×)</td><td>92.56%</td><td>97.44%</td></tr>
+        <tr><td>packed</td><td>fp16</td><td>Huffman</td><td>6,721 B</td><td>313.1×</td><td>72,403 B (29.06×)</td><td>—</td><td>—</td></tr>
+        <tr><td>packed</td><td>fp16</td><td>Huffman, flat</td><td>6,725 B</td><td>312.9×</td><td>137,810 B (15.27×)</td><td>—</td><td>—</td></tr>
+        <tr><td>packed</td><td>fp16</td><td>Huffman, checkpoints</td><td>6,758 B</td><td>311.4×</td><td>73,466 B (28.64×)</td><td>—</td><td>—</td></tr>
+        <tr><td>packed</td><td>fp16</td><td>Huffman, flat + checkpoints</td><td>6,769 B</td><td>310.9×</td><td>138,880 B (15.15×)</td><td>—</td><td>—</td></tr>
+        <tr><td>deflate</td><td>fp32</td><td>rANS</td><td>9,865 B</td><td>213.3×</td><td>11,338 B (185.60×)</td><td>92.56%</td><td>98.21%</td></tr>
+        <tr><td>deflate</td><td>fp32</td><td>Huffman</td><td>9,843 B</td><td>213.8×</td><td>12,188 B (172.66×)</td><td>95.64%</td><td>98.83%</td></tr>
+        <tr><td>deflate</td><td>fp32</td><td>Huffman, flat</td><td>9,845 B</td><td>213.7×</td><td>12,510 B (168.21×)</td><td>95.64%</td><td>98.83%</td></tr>
+        <tr><td>deflate</td><td>fp32</td><td>Huffman, checkpoints</td><td>9,843 B</td><td>213.8×</td><td>12,926 B (162.80×)</td><td>95.64%</td><td>98.83%</td></tr>
+        <tr><td>deflate</td><td>fp32</td><td>Huffman, flat + checkpoints</td><td>9,845 B</td><td>213.7×</td><td>13,142 B (160.12×)</td><td>95.64%</td><td>99.82%</td></tr>
+        <tr class="highlight"><td>deflate</td><td>fp16</td><td>rANS</td><td>4,933 B</td><td>426.6×</td><td>6,401 B (328.75×)</td><td>92.56%</td><td>97.44%</td></tr>
+        <tr><td>deflate</td><td>fp16</td><td>Huffman</td><td>4,897 B</td><td>429.7×</td><td>7,203 B (292.14×)</td><td>93.63%</td><td>98.21%</td></tr>
+        <tr><td>deflate</td><td>fp16</td><td>Huffman, flat</td><td>4,897 B</td><td>429.7×</td><td>7,459 B (282.12×)</td><td>93.63%</td><td>98.21%</td></tr>
+        <tr><td>deflate</td><td>fp16</td><td>Huffman, checkpoints</td><td>4,897 B</td><td>429.7×</td><td>7,901 B (266.34×)</td><td>93.63%</td><td>98.21%</td></tr>
+        <tr><td>deflate</td><td>fp16</td><td>Huffman, flat + checkpoints</td><td>4,897 B</td><td>429.7×</td><td>8,066 B (260.89×)</td><td>93.63%</td><td>98.21%</td></tr>
+        <tr><td>zip</td><td>fp32</td><td>rANS</td><td>17,589 B</td><td>119.6×</td><td>18,937 B (111.12×)</td><td>95.64%</td><td>99.82%</td></tr>
+        <tr><td>zip</td><td>fp32</td><td>Huffman</td><td>17,552 B</td><td>119.9×</td><td>83,257 B (25.27×)</td><td>—</td><td>—</td></tr>
+        <tr><td>zip</td><td>fp32</td><td>Huffman, flat</td><td>17,593 B</td><td>119.6×</td><td>148,665 B (14.15×)</td><td>—</td><td>—</td></tr>
+        <tr><td>zip</td><td>fp32</td><td>Huffman, checkpoints</td><td>18,310 B</td><td>114.9×</td><td>85,040 B (24.75×)</td><td>—</td><td>—</td></tr>
+        <tr><td>zip</td><td>fp32</td><td>Huffman, flat + checkpoints</td><td>18,352 B</td><td>114.7×</td><td>150,448 B (13.99×)</td><td>—</td><td>—</td></tr>
+        <tr><td>zip</td><td>fp16</td><td>rANS</td><td>11,553 B</td><td>182.1×</td><td>12,921 B (162.86×)</td><td>92.56%</td><td>98.83%</td></tr>
+        <tr><td>zip</td><td>fp16</td><td>Huffman</td><td>11,472 B</td><td>183.4×</td><td>77,177 B (27.27×)</td><td>—</td><td>—</td></tr>
+        <tr><td>zip</td><td>fp16</td><td>Huffman, flat</td><td>11,513 B</td><td>182.8×</td><td>142,585 B (14.76×)</td><td>—</td><td>—</td></tr>
+        <tr><td>zip</td><td>fp16</td><td>Huffman, checkpoints</td><td>12,230 B</td><td>172.1×</td><td>78,960 B (26.65×)</td><td>—</td><td>—</td></tr>
+        <tr><td>zip</td><td>fp16</td><td>Huffman, flat + checkpoints</td><td>12,272 B</td><td>171.5×</td><td>144,368 B (14.58×)</td><td>—</td><td>—</td></tr>
       </tbody>
     </table>
     <p>
       <strong>Deflate and half precision move the ceiling up.</strong> Deflate puts the payload and
-      the side channels through one zlib stream, which is why it saves 1.9% to 20.3% of the packed file at every stop
+      the side channels through one zlib stream, which is why it saves 1.9% to 20.3% of the packed rANS file at every stop
       and also why its floor cannot be subtracted: 12,872 B minus 1,348 B of payload is not what a
       deflated file keeps. Its floor is measured the way the ceiling is defined — by serialising
-      each artifact with its rANS streams emptied, which is what the file would be if the payload
-      cost nothing; those copies do not decode, and only their size is read. The smallest is
-      9,865 B, so 2,104,320 / 9,865 = 213.3×, and the measured ratio at 99.82% is 185.60×
-      (11,338 B) rather than 147.87×. Half precision halves the side channels to 2,560 B of scales
-      and 3,584 B of verbatim tensors — about 6,117 B off every file — for a packed floor of
+      each artifact with its streams emptied and its checkpoints dropped, which is what the file would
+      be if the payload cost nothing; those copies do not decode, and only their size is read. The
+      smallest of the rANS ones is 9,865 B, so 2,104,320 / 9,865 = 213.3×, and the measured ratio
+      at 99.82% is 185.60× (11,338 B) rather than 147.87×; the deflated Huffman files are
+      9,843–9,845 B, because their per-layer table is a code length per symbol rather than a
+      frequency per symbol. Half precision halves the side channels to 2,560 B of scales and
+      3,584 B of verbatim tensors — about 6,117 B off every file — for a packed rANS floor of
       6,755 B and a ceiling of 311.5×, and 259.31× at 99.82% (8,115 B); deflating that file leaves
       4,933 B and 426.6×, and 6,401 B / 328.75× measured.
     </p>
     <p>
       <strong>Zip moves it down.</strong> The third container is torch.save, which
-      <code>ModelCompressor</code> defaults to and <code>bat patch</code> writes: its floor is the
-      packed floor plus 4,717–4,854 B of per-tensor framing, 17,589 B, so it caps at 119.6×, and it
+      <code>ModelCompressor</code> defaults to and <code>bat patch</code> writes: its rANS floor is
+      the packed floor plus 4,717–4,854 B of per-tensor framing, 17,589 B, so it caps at 119.6×, and it
       is larger than the packed file at all fourteen stops — the container the codec defaults to is
       not the frame with the highest ceiling. With fp16 side channels it reaches 11,553 B and
-      182.1×, 12,921 B / 162.86× measured at 99.82%. The cosine does not separate the six files:
-      the containers are lossless, and fp16 moves the measured cosine by at most
-      1.0 × 10<sup>−5</sup> anywhere on the sweep. So the sentence this section first published
-      needs its scope — 163.5× holds for the packed file with fp32 scales, four of the other five
-      files beat it, up to 426.6×, and zip with fp32 scales caps below it at 119.6× — while the
-      arithmetic behind it holds for all six: the payload goes to zero and the file does not.
+      182.1×, 12,921 B / 162.86× measured at 99.82%. The cosine does not separate the thirty files:
+      the containers and the codings are lossless, so it reads 0.615041 in every row, and fp16
+      moves it by at most 1.0 × 10<sup>−5</sup> anywhere on the sweep. So the sentence this section
+      first published needs its scope — 163.5× holds for the packed fp32 rANS file, 22 of the
+      other 29 files beat it, up to 429.7×, and seven fall below it, the lowest at 114.7× — while
+      the arithmetic behind it holds for all thirty: the payload goes to zero and the file does
+      not.
+    </p>
+    <p>
+      <strong>The ceiling is the container's, not the coder's.</strong> Across the five codings the
+      packed fp32 floor moves between 12,838 and 12,889 B — 0.4% — because the only thing that
+      changes is the coding's own table: rANS writes one quantised frequency table per layer,
+      Huffman one code length per symbol, and the Huffman tables come to 34 B less, which is why
+      the highest of the five packed fp32 ceilings is 163.9× and belongs to a file whose payload is
+      <em>not</em> the ideal code. Deflating the stream or halving the side channels moves the same
+      floor by 3,007–6,117 B, which is what the other columns are for. The one structural change is
+      checkpoints: <code>torch.save</code> writes one entry per tensor, so adding a checkpoint
+      tensor to every layer costs 758 B of framing inside a zip at fp32 (677 B at fp16) while the
+      packed file pays 44 B — zip's ceiling falls from 119.6× to 114.9×, and to 114.7× with flat
+      codes, while fp16's falls from 182.1× to 172.1× and 171.5×.
+    </p>
+    <p>
+      <strong>A ceiling is not a reachable ratio.</strong> Only the rANS files approach theirs:
+      147.87× for packed fp32 and 328.75× for the deflated half-precision one. Every packed or zip
+      Huffman file in the table tops out below 30× — 26.85× for packed fp32 at τ = 0, 27.31× for
+      zip fp16 — because a prefix code charges at least one bit per weight whether or not the mask
+      has swallowed it, so the file barely moves across the sweep: 78,520 B at 99.82% sparsity
+      against 78,374 B with nothing dropped. The deflated Huffman rows do pass 50×, and only because
+      zlib is compressing a payload that is one bit per symbol: deflate takes up to 94.6% of the
+      packed Huffman file away against 1.1–21.1% of the rANS one. At the sparsest stop the ideal
+      code is worth 64,289 B (78,520 B against 14,231 B), and no choice of container or coding gets
+      it back.
     </p>
     <p>
       Section 6's largest row implies 1402.6× at 99.8% sparsity, which is 3.3× past the loosest
-      ceiling measured here (426.6×) and 4.3× past the smallest file (6,401 B, 328.75×), because
+      ceiling measured here (429.7×) and 4.3× past the smallest file (6,401 B, 328.75×), because
       it prices the pattern and the signs and stops where the file does not. In the packed frame
       the same comparison reads 8.6× past the ceiling and 9.5× past the measured file, the latter
       being 14,231 B — §5.47's substitution into a copy of the archive said 14,222 B and 147.96×,
@@ -7652,18 +7714,22 @@
       50× at 92.56% (52.30×, 87.14% is 38.17×) and 100× at 98.21% (106.38×), half precision reaches
       100× a stop earlier, at 97.44% (107.85×, 95.64% is 79.85×), and zip — paying its 4.7 kB of
       framing — does not reach 50× until 95.64% (56.60×) or 100× until the last stop, 99.82%
-      (111.12×). Quoting one window without its container is the same mistake as quoting one
-      ceiling.
+      (111.12×). The Huffman files move the windows the other way: packed and zip never reach 50×
+      at any of the fourteen stops, while the deflated ones reach it at 93.63–95.64% and 100× at
+      98.21–99.82%, because the deflater, not the coder, is doing the work. Quoting one window
+      without its container and coder is the same mistake as quoting one ceiling.
     </p>
     <p>
-      Limits. One model, one coder and one mask rule (magnitude against τ times the per-channel
+      Limits. One model, five codings and one mask rule (magnitude against τ times the per-channel
       maximum); cosine is over all tensors including the verbatim ones, as §5.47 reports it; the
-      payload is the same in all six files, so Table 121's two rate columns are its rows unchanged;
-      and the ceiling is a property of the model as much as of the format, because a smaller model
-      carries the same scales, biases and framing against a smaller fp32 total — on M<sub>train</sub>
-      the archive is 18,367 B at 96.32% sparsity for 16.17×, where the payload no longer sets the
-      size. The six floors are six measurements, not bounds on any format: the packed and zip rows
-      subtract exactly, the deflated two are the smallest payload-free files zlib produced, and an
+      payload is the same in the six rANS files and larger in the Huffman ones, so Table 121's two
+      rate columns are its rANS rows unchanged; checkpoints are stored every 4,096 symbols, the
+      interval §5.19 prices; and the ceiling is a property of the model as much as of the format,
+      because a smaller model carries the same scales, biases and framing against a smaller fp32
+      total — on M<sub>train</sub> the archive is 18,367 B at 96.32% sparsity for 16.17×, where the
+      payload no longer sets the size. The thirty floors are thirty measurements, not bounds on any
+      format: the packed and zip rows subtract exactly, the deflated ten are the smallest
+      payload-free files zlib produced, and an
       archive whose header shrank (§5.104) or whose biases were quantised would move them again.
       What survives is narrower than "the floor is wrong": the floor is right about the payload, and
       the measured payload meets it to within 1.5% at every threshold; it is silent about the rest of
