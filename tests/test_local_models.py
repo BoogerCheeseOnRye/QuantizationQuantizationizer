@@ -143,3 +143,15 @@ def test_the_loader_reproduces_the_526k_control(tmp_path):
                 for name, layer in report["layers"].items() if layer["kind"] == "ternary"}
     assert measured == expected
     assert report["sparsity"] == published["sparsity"]
+
+    # The shipped deflate container is byte-stable, so it is the number the README quotes
+    # and the one docs/data/control_526k.json records.
+    deflated, deflated_report, _ = code("ternary", 0.2, "deflate")
+    control = json.loads((ROOT / "docs" / "data" / "control_526k.json").read_text())
+    assert deflated == control["ternary"]["deflate"]
+    assert round(control["fp32_bytes"] / deflated, 4) == control["ternary"]["ratio"]
+    assert {name: layer["payload_bits"]
+            for name, layer in deflated_report["layers"].items()
+            if layer["kind"] == "ternary"} == control["ternary"]["payload_bits"]
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert f"{control['ternary']['ratio']:.2f}×" in readme

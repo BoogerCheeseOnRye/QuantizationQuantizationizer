@@ -90,9 +90,11 @@ bit-exactly. Ternary τ = 0.2 reproduces Table 18's per-layer payload bits exact
 the published 123,001 B in the same zip container: that container is a `torch.save`
 pickle whose storage ordering moves a percent between processes, so its byte count is the
 only part of this control that is not exact. The payload bits, the sparsity and the
-decode are, and the deflate container — now the shipped default — is byte-stable.
-`tests/test_local_models.py` holds both tolerance and exactness so a regression cannot
-hide in them.
+decode are, and the deflate container — now the shipped default — is byte-stable: it
+writes 113,384 B, 18.56×, recorded in [`docs/data/control_526k.json`](data/control_526k.json)
+by `scripts/control_526k.py`. `tests/test_local_models.py` holds both tolerance and
+exactness, and pins the README's deflate figure to that file, so a regression cannot hide
+in them.
 
 Nothing else here is a result. The day the machine returns, the first row written is this
 control on the new hardware, and the second is the lossless run on Llama-3.2-1B.

@@ -1,0 +1,36 @@
+{
+  "task": "the 526k MLP control in the shipped deflate container",
+  "generated_by": "scripts/control_526k.py",
+  "checkpoint": "test_model.pt",
+  "aliases": {},
+  "fp32_bytes": 2104320,
+  "tensors": 8,
+  "parameters": 526080,
+  "container_note": "Table 18 and results.json record this configuration in the zip container: 123,001 B, 17.11x. zip is a torch.save pickle whose storage ordering moves about a percent between processes; deflate has been the shipped default since section 5.49 and is byte-stable. The payload bits are identical in both.",
+  "lossless": {
+    "deflate": 1724100,
+    "ratio": 1.2205,
+    "exact": true
+  },
+  "ternary": {
+    "threshold": 0.2,
+    "scale": "mean",
+    "deflate": 113384,
+    "ratio": 18.5592,
+    "zip_published": 123001,
+    "zip_published_ratio": 17.108,
+    "bits_per_weight": 1.7301,
+    "sparsity": 0.21688461303710938,
+    "payload_bits": {
+      "layers.0.weight": 227504,
+      "layers.2.weight": 437816,
+      "layers.4.weight": 218664
+    },
+    "cosine_all": 0.954065
+  },
+  "machine": {
+    "python": "3.12.3",
+    "torch": "2.15.0+cpu",
+    "platform": "Linux-7.0.0-38-generic-x86_64-with-glibc2.39"
+  }
+}

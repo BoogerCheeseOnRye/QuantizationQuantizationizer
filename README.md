@@ -99,7 +99,7 @@ Full CLI, format and library reference: [docs/mechanics.md](docs/mechanics.md).
 
 | What | Ratio | Fidelity | Where |
 |---|---|---|---|
-| Ternary τ = 0.2 (526k MLP) | 17.11× | cosine 0.933 | paper §5.5, Table 18 |
+| Ternary τ = 0.2 (526k MLP) | 17.11× (zip); **18.56× (deflate, shipped)** | cosine 0.933 | paper §5.5, Table 18; [control](docs/data/control_526k.json) |
 | Codebook K = 16 | 7.66× | cosine 0.998 | paper §5.4 |
 | Sparse 0.95, full option stack | **57.78×** | cosine 0.378 | paper §5.30, Table 28 |
 | Trained GNN, packed container | 11.14× | cosine 0.72–0.95 | paper §5.15 |
@@ -142,7 +142,7 @@ the arithmetic was sound, the fidelity was not.
 
 | What was measured | Ratio | Fidelity | Reading |
 |---|---|---|---|
-| Best fidelity–rate compromise (synthetic MLP) | **17.11×** | cosine 0.933 | the honest headline |
+| Best fidelity–rate compromise (synthetic MLP) | **18.56×** (deflate; 17.11× zip) | cosine 0.933 | the honest headline |
 | Highest ratio before fidelity collapses | **25.33×** | cosine 0.866 | a quarter of the claim's low end |
 | Sparse-index mode, 99% of weights deleted | **71.21×** | cosine 0.172 | reaches the claim; the model is gone |
 | Real trained GNN, 225 tensors | **6.09–6.69×** | cosine 0.72–0.95 | 11.14× with the packed container |
