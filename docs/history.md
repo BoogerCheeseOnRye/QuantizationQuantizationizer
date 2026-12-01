@@ -21,8 +21,9 @@ unchanged; the options behind every new section are opt-in for exactly that reas
 
 [`docs/paper.html`](docs/paper.html) carries the authoritative per-version changelog
 ("Changes in this version") and a `v3` stamp in its header. The archive format is
-versioned separately (`version: 2` in every `.thebat`) and has not changed across any of
-these revisions.
+versioned separately: a Huffman archive is `version: 2` and keeps its bytes, and
+`--entropy rans` writes `version: 3` (§5.47), which a version-2 reader refuses rather than
+mis-decodes.
 
 **The split.** The measurement argument now has its own paper:
 [`docs/fidelity.html`](docs/fidelity.html) is *Part II* — "What Compression Fidelity

@@ -132,3 +132,14 @@ def test_foreign_file_is_rejected(tmp_path):
     torch.save({"format": "something-else"}, path)
     with pytest.raises(ValueError, match="not a the-bat archive"):
         ModelCompressor.load(path)
+
+
+def test_archive_versions_are_two_for_huffman_and_three_for_rans():
+    """The format's version field is 2 for Huffman and 3 for the rANS option, as documented."""
+    state = make_state()
+    huffman = ModelCompressor(entropy="huffman").compress(state)["artifact"]
+    rans = ModelCompressor(entropy="rans").compress(state)["artifact"]
+    assert huffman["version"] == ModelCompressor.VERSION == 2
+    assert rans["version"] == ModelCompressor.MAX_VERSION == 3
+    # The reader accepts both: the version-3 archive decompresses to the same keys.
+    assert set(ModelCompressor(entropy="rans").decompress(rans)) == set(state)

@@ -93,7 +93,8 @@
         new in <strong>v3</strong>, and every earlier table is unchanged byte for byte —
         the options behind them are opt-in precisely so that published numbers stay
         valid. Revision numbers here are revisions of this document; the archive format
-        has its own version field, which is 2 and independent of them.
+        has its own version field — 2 for Huffman archives, and 3 for the optional rANS
+        coder of §5.47 — independent of them.
       </p>
       <ul>
         <li><strong>Decode speed</strong> (§5.18): 2.1–2.4× faster, bit-identical to the
@@ -7396,7 +7397,7 @@
     </table>
     <p>
       The largest field is the one that describes nothing: the magic already says bat-edges, and a
-      version number that has never changed is 55 B in every file — half the header, and more than the
+      version number that has only ever read 2 or 3 is 55 B in every file — half the header, and more than the
       shape and the non-zero count together, which are the only two facts in it a reader cannot recover
       from the stream. The number that matters, though, is the share, and it is smallest archives that
       pay it: 101 B is 56% of the 4-to-16 decoder's 181 B, 35% of the 8-bit adder's 293 B, and 1.8% of

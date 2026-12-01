@@ -335,8 +335,8 @@ the zigzag magnitude, which is correct only for 0 and ±1, and no stream in the 
 Fixed, with no published size moving. `scripts/order_rows.py`.
 
 What is left is the container. The sixteen archives total **17,172 B**, of which **1,673 B** is header,
-and removing fields one at a time says what the bytes are: the format string and a version that has never
-changed cost **55 B a file** (880 over sixteen, half the header), the shape and non-zero count 23–29 B, the
+and removing fields one at a time says what the bytes are: the format string and a version that has only ever
+read 2 or 3 cost **55 B a file** (880 over sixteen, half the header), the shape and non-zero count 23–29 B, the
 tensor name 15 B, the magic 7 B, the stream length 1–2 B. A compact header — magic, one varint length, the
 stream — is **eight or nine bytes** and would take the sixteen archives to 15,642 B (**−8.91%**) and the
 nine machines from 13,755 to **12,890 B** (−6.29%). The share is what matters: 101 B is 56% of the smallest

@@ -887,6 +887,46 @@ def test_the_readme_counts_the_tests_it_has():
     assert int(match.group(1)) == int(collected.group(1))
 
 
+def test_the_docs_state_both_archive_versions():
+    """History claimed every archive was version 2; the rANS option writes version 3 (§5.47)."""
+    history = (ROOT / "docs" / "history.md").read_text(encoding="utf-8")
+    mechanics = (ROOT / "docs" / "mechanics.md").read_text(encoding="utf-8")
+    paper = PAPER.read_text(encoding="utf-8")
+    assert "`version: 2`" in history and "version: 3" in history
+    assert "in every `.thebat`" not in history
+    assert "2 for Huffman archives" in paper and "3 for the optional rANS" in paper
+    assert "version 2 is the Huffman format, 3 adds the" in mechanics
+    # Neither the version nor its history is called constant any more.
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    for text in (history, mechanics, paper, readme):
+        assert "version number that has never changed" not in text
+        assert "a version that has never" not in text
+        assert "a version that never changed" not in text
+
+
+def test_the_pages_count_the_archives_the_data_has():
+    """The survey's size belongs to the dataset; every page quotes it and nothing checked it."""
+    data = json.loads((PAPER.parent / "data" / "results.json").read_text(encoding="utf-8"))
+    runs, models = len(data["runs"]), len(data["models"])
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    measurements = (PAPER.parent / "measurements.md").read_text(encoding="utf-8")
+    index = (PAPER.parent / "index.html").read_text(encoding="utf-8")
+    assert f"{runs} archives" in readme
+    assert f"{runs} archives" in measurements
+    assert f"{runs} archives" in index
+    assert f"all {runs} archives" in PAPER.read_text(encoding="utf-8")
+    assert f"{runs} archives ({models} models × {runs // models} configurations)" in PAPER.read_text(
+        encoding="utf-8")
+    assert ("two models" if models == 2 else f"{models} models") in readme
+
+
+def test_the_index_names_the_torch_version_the_data_ran_on():
+    """A version stamp on the dashboard page comes from the environment that produced the data."""
+    data = json.loads((PAPER.parent / "data" / "results.json").read_text(encoding="utf-8"))
+    short = ".".join(data["environment"]["torch"].split("+")[0].split(".")[:2])
+    assert f"Torch {short}" in (PAPER.parent / "index.html").read_text(encoding="utf-8")
+
+
 def test_the_layout_cost_matches_what_a_header_change_would_buy():
     """§5.49: the layout is a real share of a small archive, and the redundant fields are not."""
     import json
