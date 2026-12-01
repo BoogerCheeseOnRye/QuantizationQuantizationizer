@@ -850,3 +850,12 @@ and keeps only the open items.
   a stream that does not change. The share is the story: 56% of the 4-to-16 decoder's 181 B, 35% of the
   8-bit adder's 293 B, 1.8% of the unrolled clock's 5,873 B. Not taken, because it moves every size
   §5.99–§5.103 report. Data: `docs/data/header_cost.json`.
+- **§5.105** — The 289-byte floor is 263 bytes and a deflater that costs 26. §5.93's floor taken apart
+  byte by byte: **229 B** of compressed header, 16 B of tensor, 15 B of deflate magic, 14 B of packed
+  magic, 11 B of zlib growth and a 4 B length. Fields, by removal: config **81 B** (68 of it seven options
+  a ternary archive never consults), the layer's duplicated shape and dtype 17 B, format string and
+  version 14 B, tensor order 9 B, mode 2 B — 123 B, 43% of the floor. The container is the surprise: the
+  same artifact written packed is **263 B** and loads, so 26 B of the 289 is a deflater that at that size
+  enlarges the file. Across eleven artifacts deflate wins 6 and loses 5, worth −51 to +23 B on trained
+  weights and −9,061 B on a 256 × 256 diagonal, so 289 B is the default container's floor, not the
+  format's. Data: `docs/data/floor_fields.json`.

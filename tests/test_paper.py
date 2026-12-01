@@ -3549,3 +3549,53 @@ def test_the_header_measured_field_by_field():
     section = section.split("<h2>")[0]
     for text in ("Table 117", "Table 118", "8.91%", "1,673", "12,890", "55 B", "56%"):
         assert text in section, text
+
+
+def test_the_floor_itemised_and_the_container_choice():
+    """§5.105: the 289 B floor is 263 B of file plus 26 B of container, and both containers load."""
+    payload = json.loads((PAPER.parent / "data" / "floor_fields.json").read_text(
+        encoding="utf-8"))
+
+    # Every byte of the floor archive is one of the six parts.
+    floor = payload["floor"]
+    assert floor["deflated"] == 289 and floor["packed"] == 263
+    assert sum(floor["layout"].values()) == 289
+    assert floor["layout"]["compressed header"] == 229
+    assert floor["layout"]["tensor bytes"] == 16
+    assert floor["layout"]["deflate magic"] == 15
+    assert floor["layout"]["zlib's own growth"] == 11
+    assert floor["header_bytes"] == 229
+
+    # The fields add up to the 123 B the section calls removable.
+    costs = {entry["field"]: entry["deflated_saved"] for entry in payload["field_costs"]}
+    assert costs["config, all eight keys"] == 81
+    assert costs["seven config keys a ternary archive never consults"] == 68
+    assert costs["format string and version"] == 14
+    assert costs["shape and dtype together"] == 17
+    assert costs["tensor order"] == 9
+    assert costs["the top-level mode"] == 2
+    removable = (costs["config, all eight keys"] + costs["shape and dtype together"]
+                 + costs["format string and version"] + costs["tensor order"]
+                 + costs["the top-level mode"])
+    assert removable == 123
+
+    # Both containers write a file the loader reads, and the packed one is the smaller at the floor.
+    round_trip = payload["container_round_trip"]
+    assert round_trip["packed"]["bytes"] == 263 and round_trip["packed"]["signs_exact"]
+    assert round_trip["deflate"]["bytes"] == 289 and round_trip["deflate"]["signs_exact"]
+
+    # The container difference is content, not size: two tensors of 131,072 parameters,
+    # one where deflate wins by 15 B and one where it loses by 23 B.
+    containers = payload["containers"]
+    assert len(containers) == 11
+    assert payload["deflate_wins"] == 6 and payload["deflate_loses"] == 5
+    same_size = {point["name"]: point["difference"] for point in containers
+                 if point["parameters"] == 131072}
+    assert sorted(same_size.values()) == [-15, 23]
+    assert min(point["difference"] for point in containers) == -9061
+    assert max(point["difference"] for point in containers) == 26
+
+    section = PAPER.read_text(encoding="utf-8").split("5.105 The 289-byte floor")[1]
+    section = section.split("<h2>")[0]
+    for text in ("Table 119", "Table 120", "263", "26", "79.2%", "123 B", "0.15%", "−9,061"):
+        assert text in section, text

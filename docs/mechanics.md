@@ -342,6 +342,16 @@ stream — is **eight or nine bytes** and would take the sixteen archives to 15,
 nine machines from 13,755 to **12,890 B** (−6.29%). The share is what matters: 101 B is 56% of the smallest
 archive and 1.8% of the largest, the same per-file shape §5.93 measured in the codec. It is not taken,
 because it would move every size §5.99–§5.103 report. `scripts/header_cost.py`.
+
+The codec's own floor takes apart the same way. The 289 B of §5.93 is a 15-byte deflate magic, a
+14-byte packed magic, a 4-byte length, a **229 B compressed header**, 16 B of tensor and 11 B by which
+zlib grew the 263-byte packed file. Inside the header, removing fields says what they cost: the config
+**81 B** (68 of it seven options a ternary archive never consults), the layer's duplicated shape and
+dtype 17 B, the format string and version 14 B, the tensor order 9 B, the mode 2 B — 123 B that a format
+change could drop, and does not, for the reason above. The container is already a choice: the same
+artifact written packed is **263 B** and loads, so 289 B is the deflate container's floor, not the
+format's. Deflate wins on 6 of 11 artifacts and loses on 5, worth −51 to +23 B on trained weights and
+−9,061 B on a 256 × 256 diagonal. `scripts/floor_fields.py`.
 `recovery.py` trains after decompression through a plain `loss_fn(state)` callback:
 
 ```python

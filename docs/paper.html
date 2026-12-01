@@ -6519,7 +6519,8 @@
       that stands for a 289 B container plus per-row metadata the model does not carry separately.
       The measurement also settles a smaller question the sweep left open: an archive with nothing in
       it is 289 B, so no netlist in this paper is paying less than that, and the 460 B decoder is
-      within 171 B of the floor.
+      within 171 B of the floor. §5.105 takes those 289 B apart: they are 263 B in the packed
+      container, and the other 26 B is a deflater that buys nothing at that size.
       <code>python scripts/price_floor.py</code> reproduces the table and both refits. Data:
       <code>docs/data/price_floor.json</code>.
     </p>
@@ -7417,6 +7418,93 @@
       and should expect to renumber. <code>python scripts/header_cost.py</code> reproduces both tables.
     </p>
 
+    <h2>5.105 The 289-byte floor is 263 bytes and a deflater that costs 26</h2>
+    <p>
+      §5.93 measured the floor as a size — one weight in a one-row tensor, 289 B — and used it as the
+      fixed term of the price. The file can be taken apart instead. The deflate container is a
+      fifteen-byte magic and a zlib stream over the packed artifact, which is a fourteen-byte magic, a
+      four-byte length, a zlib-compressed JSON header and the tensor bytes at the end, so every byte of
+      the floor is either a field or a payload.
+    </p>
+    <table>
+      <caption><strong>Table 119.</strong> Where the 289 bytes of the floor archive are. The magics and
+      the four-byte length are read out of the file, the header's length comes from that length field,
+      the tensor bytes are what remains, and the last row is the difference between the 263-byte packed
+      file and the zlib stream written around it.</caption>
+      <thead>
+        <tr><th>part</th><th>bytes</th><th>share</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>compressed header</td><td>229</td><td>79.2%</td></tr>
+        <tr><td>deflate magic</td><td>15</td><td>5.2%</td></tr>
+        <tr><td>tensor bytes</td><td>16</td><td>5.5%</td></tr>
+        <tr><td>packed magic</td><td>14</td><td>4.8%</td></tr>
+        <tr><td>zlib's own growth</td><td>11</td><td>3.8%</td></tr>
+        <tr><td>header length</td><td>4</td><td>1.4%</td></tr>
+      </tbody>
+    </table>
+    <p>
+      229 of the 289 bytes are header and 16 are the tensor: in the smallest archive the payload is
+      5.5% of the file. Removing fields from a copy of the artifact and writing the file again says what
+      the header holds. The config costs 81 B, and 68 of those are seven options a ternary archive never
+      consults — threshold, codebook size, block size, prune ratio, sparsity, scale and dtype-aware. The
+      layer's shape and dtype cost 17 B, and both are already in the tensor record beside them. The
+      format string and the version cost 14 B, the tensor order 9, and the top-level mode 2, which the
+      config repeats. Those fields together are 123 B, 43% of the floor.
+    </p>
+    <p>
+      26 of the 289 are the container itself, and at that size it buys nothing: the same artifact
+      written packed is 263 B, and the loader reads it, because the first bytes decide which container
+      it is holding — both containers round-trip the floor tensor with its signs intact. Eleven of the
+      26 are zlib's own growth, since the deflate stream is larger than the 263-byte file it wraps, and
+      fifteen are its magic.
+    </p>
+    <table>
+      <caption><strong>Table 120.</strong> Both containers over eleven artifacts, each one a written
+      file. <em>difference</em> is deflate minus packed, so a negative number is a deflate win; the first
+      eight are the empty-to-256-row shapes of Table 103 and the last three are trained weights from
+      <code>test_model.pt</code>, ternarised at threshold zero.</caption>
+      <thead>
+        <tr><th>artifact</th><th>parameters</th><th>packed</th><th>deflate</th><th>difference</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>one row, one weight</td><td>4</td><td>263</td><td>289</td><td>+26</td></tr>
+        <tr><td>one row, four weights</td><td>4</td><td>263</td><td>289</td><td>+26</td></tr>
+        <tr><td>eight rows, eight weights</td><td>64</td><td>359</td><td>371</td><td>+12</td></tr>
+        <tr><td>eight rows, one weight</td><td>64</td><td>358</td><td>373</td><td>+15</td></tr>
+        <tr><td>64 rows, 64 weights</td><td>4,096</td><td>1,098</td><td>404</td><td>−694</td></tr>
+        <tr><td>64 rows, one weight</td><td>4,096</td><td>1,096</td><td>385</td><td>−711</td></tr>
+        <tr><td>64 rows, no weights</td><td>4,096</td><td>1,094</td><td>376</td><td>−718</td></tr>
+        <tr><td>256 rows, 256 weights</td><td>65,536</td><td>9,553</td><td>492</td><td>−9,061</td></tr>
+        <tr><td>layers.0.weight, 512 × 256</td><td>131,072</td><td>18,768</td><td>18,753</td>
+        <td>−15</td></tr>
+        <tr><td>layers.2.weight, 512 × 512</td><td>262,144</td><td>35,152</td><td>35,101</td>
+        <td>−51</td></tr>
+        <tr><td>layers.4.weight, 256 × 512</td><td>131,072</td><td>17,743</td><td>17,766</td>
+        <td>+23</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Which container is cheaper is not a question of size. Deflate wins on 6 of these eleven artifacts
+      and loses on 5, and the sign is not monotone in parameters: −9,061 B on the 256 × 256 diagonal,
+      whose ternary is 99% zeros; −51 B on the 512 × 512 trained weight; and +23 B on the 256 × 512
+      trained weight, which has the same parameter count as the first trained weight and the opposite
+      answer. Across the three trained tensors the container is worth between −51 and +23 B, 0.15% of
+      the file, so the default is right there — a trained ternary is dense enough that deflate finds
+      little. On the sparse shapes it is decisive, and at the floor it is a 9% loss.
+    </p>
+    <p>
+      The honest version of §5.93's number is therefore narrower than it read: 289 B is the deflate
+      container's floor, and the format's floor is 263 B. The fields that could go — the config, the
+      duplicated shape and dtype, the format string and version, the tensor order, the mode — come to
+      123 B, and dropping them would move every size the previous fifteen sections report, which is
+      §5.104's reason for leaving the edge header alone. The container is a different case: it is
+      already an option on the shipped writer, both choices already load, and a caller archive near the
+      floor can take the 26 B today. Every price in this paper that begins at 289 B is quoting the
+      default container rather than the minimum.
+      <code>python scripts/floor_fields.py</code> reproduces both tables.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -7464,7 +7552,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 119.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 121.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -7552,11 +7640,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 119).
+      rule and the same coder (Table 121).
     </p>
     <table>
       <caption>
-        <strong>Table 120.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 122.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -7603,12 +7691,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 120 edits
+      an edit is representable only if it crosses a rounding boundary. Table 122 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 121.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 123.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the
