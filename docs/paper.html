@@ -7066,7 +7066,8 @@
       header, then the raw stream's length, then a ratio that falls as
       <span class="math">1.147 − 0.196 × log₁₀ raw</span>, fitted on the nine machines. Applied to all
       eighteen circuits it is within 18.15% everywhere — mean −5.28%, held out on the nine circuits
-      −9.98% with the same worst — against §5.100's −23.29% held out and −45.78% worst. The
+      −9.98% with the same worst, though two of those nine are in the fit and §5.102
+      removes them — against §5.100's −23.29% held out and −45.78% worst. The
       improvement did not come from adding a term about circuits. It came from writing down what the
       deflater is actually given.
     </p>
@@ -7078,6 +7079,118 @@
       does establish is that §5.100's residual was not a circuit property at all — it was the
       deflater's, and the two populations differed in how many bytes they handed it.
       <code>python scripts/price_deflate.py</code> reproduces both tables.
+    </p>
+
+    <h2>5.102 The correction, and the content term that makes the price worse</h2>
+    <p>
+      §5.101 fitted its ratio on the nine machines and then reported the error over eighteen archives,
+      calling nine of them held out. Two of those nine are machines: the 8-bit adder and the 4-bit
+      multiplier appear in both families, byte for byte, because both builders produce them — Tables
+      110 and 112 agree to the byte. A price fitted on an archive cannot be held out on it. The honest
+      split puts seven machines in the fit and seven circuits in the test, and the sixteen distinct
+      archives are listed in Table 113.
+    </p>
+    <table>
+      <caption><strong>Table 113.</strong> The sixteen distinct archives as the price sees them.
+      <em>role</em> says whether the archive was in the fit, held out, or built by both families and
+      therefore in neither test; <em>raw</em> is the undeflated stream, <em>H₁</em> and <em>H₀</em> its
+      order-1 and order-0 entropies in bits per byte, and the last two columns are the deflated stream
+      and the archive on disk. Every archive is written through <code>netlist_edges.py</code>, read
+      back and compared to its matrix.</caption>
+      <thead>
+        <tr><th>archive</th><th>role</th><th>raw</th><th>H₁</th><th>H₀</th><th>deflated</th>
+        <th>archive</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>shift-and-add machine</td><td>fit</td><td>418</td><td>2.08</td><td>4.52</td>
+        <td>277</td><td>381</td></tr>
+        <tr><td>bit counter</td><td>fit</td><td>343</td><td>1.90</td><td>4.47</td><td>241</td>
+        <td>344</td></tr>
+        <tr><td>program-as-data interpreter</td><td>fit</td><td>1,436</td><td>2.53</td><td>4.75</td>
+        <td>780</td><td>885</td></tr>
+        <tr><td>machine with memory</td><td>fit</td><td>3,444</td><td>2.63</td><td>4.83</td>
+        <td>1,470</td><td>1,576</td></tr>
+        <tr><td>clock unrolled five times</td><td>fit</td><td>14,936</td><td>2.87</td><td>5.34</td>
+        <td>5,765</td><td>5,873</td></tr>
+        <tr><td>self-written instruction</td><td>fit</td><td>4,121</td><td>2.72</td><td>4.89</td>
+        <td>1,740</td><td>1,846</td></tr>
+        <tr><td>countdown loop</td><td>fit</td><td>4,303</td><td>2.74</td><td>4.89</td>
+        <td>1,823</td><td>1,929</td></tr>
+        <tr><td>8-bit adder</td><td>both</td><td>290</td><td>1.63</td><td>4.30</td><td>190</td>
+        <td>293</td></tr>
+        <tr><td>4-bit multiplier</td><td>both</td><td>1,106</td><td>2.24</td><td>4.32</td>
+        <td>523</td><td>628</td></tr>
+        <tr><td>16-bit adder</td><td>held out</td><td>680</td><td>2.01</td><td>4.37</td><td>356</td>
+        <td>461</td></tr>
+        <tr><td>24-bit adder</td><td>held out</td><td>1,042</td><td>2.18</td><td>4.47</td>
+        <td>505</td><td>610</td></tr>
+        <tr><td>6-bit multiplier</td><td>held out</td><td>2,925</td><td>2.65</td><td>4.55</td>
+        <td>1,158</td><td>1,264</td></tr>
+        <tr><td>12-bit incrementer</td><td>held out</td><td>239</td><td>1.34</td><td>4.58</td>
+        <td>157</td><td>260</td></tr>
+        <tr><td>16-bit incrementer</td><td>held out</td><td>335</td><td>1.40</td><td>4.75</td>
+        <td>209</td><td>312</td></tr>
+        <tr><td>8-bit barrel shifter</td><td>held out</td><td>469</td><td>1.76</td><td>4.24</td>
+        <td>225</td><td>329</td></tr>
+        <tr><td>4-to-16 decoder</td><td>held out</td><td>127</td><td>2.02</td><td>2.79</td><td>80</td>
+        <td>181</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Refitted without the two shared archives, §5.101's form is
+      <span class="math">109 + raw × (1.209 − 0.210 log₁₀ raw)</span> — the same shape, steeper — and on
+      the seven circuits no fit has seen it misses by 14.84% on mean and 25.38% at worst, the barrel
+      shifter again. In §5.101's own denominator, which divided by the prediction, that is −12.69% mean
+      and −20.24% worst against the −9.98% and −18.15% that section reported. The published held-out
+      figure was two points optimistic, and all seven errors carry the same sign: the line reads high on
+      circuits.
+    </p>
+    <table>
+      <caption><strong>Table 114.</strong> Four prices, each fitted on the seven machines and tested on
+      the seven circuits that no fit contains: the archive floor plus the raw length times a rate. Error
+      is predicted against measured, so a positive mean says the price reads high; the mean of the
+      absolute error keeps the two signs apart, and the last column is the largest absolute error.</caption>
+      <thead>
+        <tr><th>price</th><th>fitted</th><th>mean</th><th>mean |error|</th><th>worst</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>109 + raw × (1.209 − 0.210 log₁₀ raw)</td><td>a, b</td><td>+14.84%</td>
+        <td>14.84%</td><td>25.38%</td></tr>
+        <tr><td>109 + raw × H₁ / 8</td><td>nothing</td><td>−33.74%</td><td>33.74%</td><td>46.30%</td></tr>
+        <tr><td>109 + raw × (1.377 − 0.347 H₁)</td><td>a, b</td><td>+23.96%</td>
+        <td>23.96%</td><td>42.18%</td></tr>
+        <tr><td>109 + raw × (2.387 − 0.390 H₀)</td><td>a, b</td><td>+25.81%</td>
+        <td>28.90%</td><td>51.40%</td></tr>
+      </tbody>
+    </table>
+    <p>
+      §5.101 ended by saying the residual is content rather than length. The content the encoder already
+      holds is the raw stream's histogram, and §5.95 built the order-1 floor from exactly that. As a
+      price with nothing fitted, <span class="math">109 + raw × H₁/8</span> lands 33.74% low on mean and
+      46.3% low at worst (16-bit incrementer): it is a floor, and it behaves like one — the finding
+      §5.95 stated and §5.96 could not reach with a coder either. Fitting the rate to the seven machines
+      does not rescue it. The line <span class="math">109 + raw × (1.377 − 0.347 H₁)</span> misses by
+      23.96% on mean and 42.18% at worst (the shifter), and order-0 is worse than both at 25.81% mean
+      and 51.4% worst (6-bit multiplier). The fitted coefficient on H₁ is negative, which is not a claim
+      about entropy: in this set H₁ rises with stream length, 1.63 bits per byte on the shortest machine
+      stream and 2.87 on the longest, so the entropy term carries what the length term already carried,
+      backwards.
+    </p>
+    <p>
+      What a histogram misses is repetition, and that can be checked against §5.97's matcher. On each of
+      the nine circuits the deflated stream is 19.6% (6-bit multiplier) to 292.5% (12-bit incrementer)
+      larger than the order-1 rate applied to the raw length, and that excess falls as matched tokens
+      rise: r = −0.80 over the nine, on a set small enough that one circuit could move it. A price that
+      reads the matcher has to run it, and §5.97's greedy matcher is itself a coder that lost to deflate
+      by 22.7%, so pricing with it is compressing twice.
+    </p>
+    <p>
+      The quotable price therefore stays the length line, at the corrected 25.38% worst — 20.24% in
+      §5.101's denominator — and it should be quoted as an estimate with a one-sided bias rather than as
+      a model of deflate. What the section settles is narrower than what §5.101 hoped: two archives are
+      removed from the test set that had no business being in it, and the obvious content term is
+      measured and rejected instead of left as a suggestion.
+      <code>python scripts/price_entropy.py</code> reproduces both tables.
     </p>
 
     <h2>6. The rate floor, and the one measurement that got past it</h2>
@@ -7127,7 +7240,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 113.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 115.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -7215,11 +7328,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 113).
+      rule and the same coder (Table 115).
     </p>
     <table>
       <caption>
-        <strong>Table 114.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 116.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -7266,12 +7379,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 114 edits
+      an edit is representable only if it crosses a rounding boundary. Table 116 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 115.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 117.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

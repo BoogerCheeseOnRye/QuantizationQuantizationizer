@@ -1,0 +1,768 @@
+{
+  "task": "the price corrected for overlap, and priced from the stream's own entropy",
+  "floor_bytes": 109,
+  "shared_archives": [
+    "4-bit multiplier",
+    "8-bit adder"
+  ],
+  "forms": {
+    "A": {
+      "fit": {
+        "a": 1.209,
+        "b": -0.2104
+      },
+      "form": "header + raw \u00d7 (a + b \u00d7 log10 raw)",
+      "held_out": 14.84,
+      "held_out_worst": 25.38,
+      "held_out_mape": 14.84,
+      "against_prediction_mean": -12.69,
+      "against_prediction_worst": 20.24,
+      "points": [
+        {
+          "name": "16-bit adder",
+          "bytes": 461,
+          "predicted": 525.9,
+          "percent": 14.09,
+          "against_prediction": -12.35
+        },
+        {
+          "name": "24-bit adder",
+          "bytes": 610,
+          "predicted": 707.3,
+          "percent": 15.95,
+          "against_prediction": -13.75
+        },
+        {
+          "name": "6-bit multiplier",
+          "bytes": 1264,
+          "predicted": 1512.6,
+          "percent": 19.67,
+          "against_prediction": -16.44
+        },
+        {
+          "name": "12-bit incrementer",
+          "bytes": 260,
+          "predicted": 278.4,
+          "percent": 7.07,
+          "against_prediction": -6.6
+        },
+        {
+          "name": "16-bit incrementer",
+          "bytes": 312,
+          "predicted": 336.1,
+          "percent": 7.72,
+          "against_prediction": -7.16
+        },
+        {
+          "name": "8-bit barrel shifter",
+          "bytes": 329,
+          "predicted": 412.5,
+          "percent": 25.38,
+          "against_prediction": -20.24
+        },
+        {
+          "name": "4-to-16 decoder",
+          "bytes": 181,
+          "predicted": 206.3,
+          "percent": 14.0,
+          "against_prediction": -12.28
+        }
+      ]
+    },
+    "B": {
+      "fit": {},
+      "form": "header + raw \u00d7 H1 / 8",
+      "held_out": -33.74,
+      "held_out_worst": 46.3,
+      "held_out_mape": 33.74,
+      "against_prediction_mean": 54.48,
+      "against_prediction_worst": 86.22,
+      "points": [
+        {
+          "name": "16-bit adder",
+          "bytes": 461,
+          "predicted": 279.7,
+          "percent": -39.32,
+          "against_prediction": 64.81
+        },
+        {
+          "name": "24-bit adder",
+          "bytes": 610,
+          "predicted": 392.7,
+          "percent": -35.62,
+          "against_prediction": 55.34
+        },
+        {
+          "name": "6-bit multiplier",
+          "bytes": 1264,
+          "predicted": 1077.3,
+          "percent": -14.77,
+          "against_prediction": 17.33
+        },
+        {
+          "name": "12-bit incrementer",
+          "bytes": 260,
+          "predicted": 149.1,
+          "percent": -42.65,
+          "against_prediction": 74.35
+        },
+        {
+          "name": "16-bit incrementer",
+          "bytes": 312,
+          "predicted": 167.5,
+          "percent": -46.3,
+          "against_prediction": 86.22
+        },
+        {
+          "name": "8-bit barrel shifter",
+          "bytes": 329,
+          "predicted": 212.2,
+          "percent": -35.49,
+          "against_prediction": 55.02
+        },
+        {
+          "name": "4-to-16 decoder",
+          "bytes": 181,
+          "predicted": 141.1,
+          "percent": -22.05,
+          "against_prediction": 28.28
+        }
+      ]
+    },
+    "C": {
+      "fit": {
+        "a": 1.3767,
+        "b": -0.3474
+      },
+      "form": "header + raw \u00d7 (a + b \u00d7 H1)",
+      "held_out": 23.96,
+      "held_out_worst": 42.18,
+      "held_out_mape": 23.96,
+      "against_prediction_mean": -18.77,
+      "against_prediction_worst": 29.67,
+      "points": [
+        {
+          "name": "16-bit adder",
+          "bytes": 461,
+          "predicted": 570.7,
+          "percent": 23.79,
+          "against_prediction": -19.22
+        },
+        {
+          "name": "24-bit adder",
+          "bytes": 610,
+          "predicted": 755.0,
+          "percent": 23.77,
+          "against_prediction": -19.21
+        },
+        {
+          "name": "6-bit multiplier",
+          "bytes": 1264,
+          "predicted": 1444.5,
+          "percent": 14.28,
+          "against_prediction": -12.5
+        },
+        {
+          "name": "12-bit incrementer",
+          "bytes": 260,
+          "predicted": 326.5,
+          "percent": 25.58,
+          "against_prediction": -20.37
+        },
+        {
+          "name": "16-bit incrementer",
+          "bytes": 312,
+          "predicted": 407.5,
+          "percent": 30.6,
+          "against_prediction": -23.43
+        },
+        {
+          "name": "8-bit barrel shifter",
+          "bytes": 329,
+          "predicted": 467.8,
+          "percent": 42.18,
+          "against_prediction": -29.67
+        },
+        {
+          "name": "4-to-16 decoder",
+          "bytes": 181,
+          "predicted": 194.6,
+          "percent": 7.54,
+          "against_prediction": -7.01
+        }
+      ]
+    },
+    "E": {
+      "fit": {
+        "a": 2.3868,
+        "b": -0.3901
+      },
+      "form": "header + raw \u00d7 (a + b \u00d7 H0)",
+      "held_out": 25.81,
+      "held_out_worst": 51.4,
+      "held_out_mape": 28.9,
+      "against_prediction_mean": -17.79,
+      "against_prediction_worst": 33.95,
+      "points": [
+        {
+          "name": "16-bit adder",
+          "bytes": 461,
+          "predicted": 572.5,
+          "percent": 24.18,
+          "against_prediction": -19.47
+        },
+        {
+          "name": "24-bit adder",
+          "bytes": 610,
+          "predicted": 779.6,
+          "percent": 27.81,
+          "against_prediction": -21.76
+        },
+        {
+          "name": "6-bit multiplier",
+          "bytes": 1264,
+          "predicted": 1900.3,
+          "percent": 50.34,
+          "against_prediction": -33.49
+        },
+        {
+          "name": "12-bit incrementer",
+          "bytes": 260,
+          "predicted": 252.2,
+          "percent": -3.0,
+          "against_prediction": 3.1
+        },
+        {
+          "name": "16-bit incrementer",
+          "bytes": 312,
+          "predicted": 287.6,
+          "percent": -7.82,
+          "against_prediction": 8.48
+        },
+        {
+          "name": "8-bit barrel shifter",
+          "bytes": 329,
+          "predicted": 453.3,
+          "percent": 37.77,
+          "against_prediction": -27.41
+        },
+        {
+          "name": "4-to-16 decoder",
+          "bytes": 181,
+          "predicted": 274.0,
+          "percent": 51.4,
+          "against_prediction": -33.95
+        }
+      ]
+    }
+  },
+  "both_directions": {
+    "A": {
+      "mean_percent": 8.67,
+      "worst_percent": 25.38,
+      "mean_absolute_percent": 10.33,
+      "points": [
+        {
+          "name": "8-bit adder",
+          "bytes": 293,
+          "predicted": 309.4,
+          "percent": 5.59,
+          "against_prediction": -5.3
+        },
+        {
+          "name": "4-bit multiplier",
+          "bytes": 628,
+          "predicted": 738.0,
+          "percent": 17.52,
+          "against_prediction": -14.91
+        },
+        {
+          "name": "shift-and-add machine",
+          "bytes": 381,
+          "predicted": 383.9,
+          "percent": 0.76,
+          "against_prediction": -0.75
+        },
+        {
+          "name": "bit counter",
+          "bytes": 344,
+          "predicted": 340.8,
+          "percent": -0.94,
+          "against_prediction": 0.95
+        },
+        {
+          "name": "program-as-data interpreter",
+          "bytes": 885,
+          "predicted": 891.4,
+          "percent": 0.73,
+          "against_prediction": -0.72
+        },
+        {
+          "name": "machine with memory",
+          "bytes": 1576,
+          "predicted": 1710.3,
+          "percent": 8.52,
+          "against_prediction": -7.85
+        },
+        {
+          "name": "clock unrolled five times",
+          "bytes": 5873,
+          "predicted": 5051.6,
+          "percent": -13.99,
+          "against_prediction": 16.26
+        },
+        {
+          "name": "self-written instruction",
+          "bytes": 1846,
+          "predicted": 1957.5,
+          "percent": 6.04,
+          "against_prediction": -5.7
+        },
+        {
+          "name": "countdown loop",
+          "bytes": 1929,
+          "predicted": 2022.1,
+          "percent": 4.83,
+          "against_prediction": -4.61
+        },
+        {
+          "name": "8-bit adder",
+          "bytes": 293,
+          "predicted": 309.4,
+          "percent": 5.59,
+          "against_prediction": -5.3
+        },
+        {
+          "name": "16-bit adder",
+          "bytes": 461,
+          "predicted": 525.9,
+          "percent": 14.09,
+          "against_prediction": -12.35
+        },
+        {
+          "name": "24-bit adder",
+          "bytes": 610,
+          "predicted": 707.3,
+          "percent": 15.95,
+          "against_prediction": -13.75
+        },
+        {
+          "name": "4-bit multiplier",
+          "bytes": 628,
+          "predicted": 738.0,
+          "percent": 17.52,
+          "against_prediction": -14.91
+        },
+        {
+          "name": "6-bit multiplier",
+          "bytes": 1264,
+          "predicted": 1512.6,
+          "percent": 19.67,
+          "against_prediction": -16.44
+        },
+        {
+          "name": "12-bit incrementer",
+          "bytes": 260,
+          "predicted": 278.4,
+          "percent": 7.07,
+          "against_prediction": -6.6
+        },
+        {
+          "name": "16-bit incrementer",
+          "bytes": 312,
+          "predicted": 336.1,
+          "percent": 7.72,
+          "against_prediction": -7.16
+        },
+        {
+          "name": "8-bit barrel shifter",
+          "bytes": 329,
+          "predicted": 412.5,
+          "percent": 25.38,
+          "against_prediction": -20.24
+        },
+        {
+          "name": "4-to-16 decoder",
+          "bytes": 181,
+          "predicted": 206.3,
+          "percent": 14.0,
+          "against_prediction": -12.28
+        }
+      ]
+    },
+    "C": {
+      "mean_percent": 14.1,
+      "worst_percent": 42.18,
+      "mean_absolute_percent": 15.05,
+      "points": [
+        {
+          "name": "8-bit adder",
+          "bytes": 293,
+          "predicted": 343.6,
+          "percent": 17.27,
+          "against_prediction": -14.73
+        },
+        {
+          "name": "4-bit multiplier",
+          "bytes": 628,
+          "predicted": 770.8,
+          "percent": 22.74,
+          "against_prediction": -18.53
+        },
+        {
+          "name": "shift-and-add machine",
+          "bytes": 381,
+          "predicted": 382.2,
+          "percent": 0.32,
+          "against_prediction": -0.32
+        },
+        {
+          "name": "bit counter",
+          "bytes": 344,
+          "predicted": 354.3,
+          "percent": 2.98,
+          "against_prediction": -2.9
+        },
+        {
+          "name": "program-as-data interpreter",
+          "bytes": 885,
+          "predicted": 821.5,
+          "percent": -7.18,
+          "against_prediction": 7.73
+        },
+        {
+          "name": "machine with memory",
+          "bytes": 1576,
+          "predicted": 1708.7,
+          "percent": 8.42,
+          "against_prediction": -7.76
+        },
+        {
+          "name": "clock unrolled five times",
+          "bytes": 5873,
+          "predicted": 5792.8,
+          "percent": -1.37,
+          "against_prediction": 1.38
+        },
+        {
+          "name": "self-written instruction",
+          "bytes": 1846,
+          "predicted": 1889.0,
+          "percent": 2.33,
+          "against_prediction": -2.27
+        },
+        {
+          "name": "countdown loop",
+          "bytes": 1929,
+          "predicted": 1939.2,
+          "percent": 0.53,
+          "against_prediction": -0.52
+        },
+        {
+          "name": "8-bit adder",
+          "bytes": 293,
+          "predicted": 343.6,
+          "percent": 17.27,
+          "against_prediction": -14.73
+        },
+        {
+          "name": "16-bit adder",
+          "bytes": 461,
+          "predicted": 570.7,
+          "percent": 23.79,
+          "against_prediction": -19.22
+        },
+        {
+          "name": "24-bit adder",
+          "bytes": 610,
+          "predicted": 755.0,
+          "percent": 23.77,
+          "against_prediction": -19.21
+        },
+        {
+          "name": "4-bit multiplier",
+          "bytes": 628,
+          "predicted": 770.8,
+          "percent": 22.74,
+          "against_prediction": -18.53
+        },
+        {
+          "name": "6-bit multiplier",
+          "bytes": 1264,
+          "predicted": 1444.5,
+          "percent": 14.28,
+          "against_prediction": -12.5
+        },
+        {
+          "name": "12-bit incrementer",
+          "bytes": 260,
+          "predicted": 326.5,
+          "percent": 25.58,
+          "against_prediction": -20.37
+        },
+        {
+          "name": "16-bit incrementer",
+          "bytes": 312,
+          "predicted": 407.5,
+          "percent": 30.6,
+          "against_prediction": -23.43
+        },
+        {
+          "name": "8-bit barrel shifter",
+          "bytes": 329,
+          "predicted": 467.8,
+          "percent": 42.18,
+          "against_prediction": -29.67
+        },
+        {
+          "name": "4-to-16 decoder",
+          "bytes": 181,
+          "predicted": 194.6,
+          "percent": 7.54,
+          "against_prediction": -7.01
+        }
+      ]
+    }
+  },
+  "matcher_correlation": {
+    "r": -0.799,
+    "points": 9
+  },
+  "archives": [
+    {
+      "name": "8-bit adder",
+      "family": "machine",
+      "connections": 166,
+      "rows": 53,
+      "raw": 290,
+      "deflated": 190,
+      "bytes": 293,
+      "entropy1": 1.634,
+      "entropy0": 4.2958,
+      "entropy_price": 168,
+      "deflate_over_floor_percent": 222.03
+    },
+    {
+      "name": "4-bit multiplier",
+      "family": "machine",
+      "connections": 562,
+      "rows": 191,
+      "raw": 1106,
+      "deflated": 523,
+      "bytes": 628,
+      "entropy1": 2.2402,
+      "entropy0": 4.3216,
+      "entropy_price": 419,
+      "deflate_over_floor_percent": 68.71
+    },
+    {
+      "name": "shift-and-add machine",
+      "family": "machine",
+      "connections": 228,
+      "rows": 81,
+      "raw": 418,
+      "deflated": 277,
+      "bytes": 381,
+      "entropy1": 2.0811,
+      "entropy0": 4.5194,
+      "entropy_price": 218,
+      "deflate_over_floor_percent": 154.13
+    },
+    {
+      "name": "bit counter",
+      "family": "machine",
+      "connections": 183,
+      "rows": 69,
+      "raw": 343,
+      "deflated": 241,
+      "bytes": 344,
+      "entropy1": 1.9044,
+      "entropy0": 4.4655,
+      "entropy_price": 191,
+      "deflate_over_floor_percent": 193.9
+    },
+    {
+      "name": "program-as-data interpreter",
+      "family": "machine",
+      "connections": 705,
+      "rows": 263,
+      "raw": 1436,
+      "deflated": 780,
+      "bytes": 885,
+      "entropy1": 2.5345,
+      "entropy0": 4.749,
+      "entropy_price": 564,
+      "deflate_over_floor_percent": 71.43
+    },
+    {
+      "name": "machine with memory",
+      "family": "machine",
+      "connections": 1478,
+      "rows": 530,
+      "raw": 3444,
+      "deflated": 1470,
+      "bytes": 1576,
+      "entropy1": 2.6257,
+      "entropy0": 4.8302,
+      "entropy_price": 1239,
+      "deflate_over_floor_percent": 30.09
+    },
+    {
+      "name": "clock unrolled five times",
+      "family": "machine",
+      "connections": 6914,
+      "rows": 2414,
+      "raw": 14936,
+      "deflated": 5765,
+      "bytes": 5873,
+      "entropy1": 2.8673,
+      "entropy0": 5.3357,
+      "entropy_price": 5462,
+      "deflate_over_floor_percent": 7.7
+    },
+    {
+      "name": "self-written instruction",
+      "family": "machine",
+      "connections": 1748,
+      "rows": 630,
+      "raw": 4121,
+      "deflated": 1740,
+      "bytes": 1846,
+      "entropy1": 2.7194,
+      "entropy0": 4.892,
+      "entropy_price": 1510,
+      "deflate_over_floor_percent": 24.2
+    },
+    {
+      "name": "countdown loop",
+      "family": "machine",
+      "connections": 1820,
+      "rows": 658,
+      "raw": 4303,
+      "deflated": 1823,
+      "bytes": 1929,
+      "entropy1": 2.7384,
+      "entropy0": 4.8921,
+      "entropy_price": 1582,
+      "deflate_over_floor_percent": 23.76
+    },
+    {
+      "name": "8-bit adder",
+      "family": "circuit",
+      "connections": 166,
+      "rows": 53,
+      "raw": 290,
+      "deflated": 190,
+      "bytes": 293,
+      "entropy1": 1.634,
+      "entropy0": 4.2958,
+      "entropy_price": 168,
+      "deflate_over_floor_percent": 222.03
+    },
+    {
+      "name": "16-bit adder",
+      "family": "circuit",
+      "connections": 342,
+      "rows": 109,
+      "raw": 680,
+      "deflated": 356,
+      "bytes": 461,
+      "entropy1": 2.0085,
+      "entropy0": 4.3711,
+      "entropy_price": 280,
+      "deflate_over_floor_percent": 108.19
+    },
+    {
+      "name": "24-bit adder",
+      "family": "circuit",
+      "connections": 518,
+      "rows": 165,
+      "raw": 1042,
+      "deflated": 505,
+      "bytes": 610,
+      "entropy1": 2.1781,
+      "entropy0": 4.4685,
+      "entropy_price": 393,
+      "deflate_over_floor_percent": 77.82
+    },
+    {
+      "name": "4-bit multiplier",
+      "family": "circuit",
+      "connections": 562,
+      "rows": 191,
+      "raw": 1106,
+      "deflated": 523,
+      "bytes": 628,
+      "entropy1": 2.2402,
+      "entropy0": 4.3216,
+      "entropy_price": 419,
+      "deflate_over_floor_percent": 68.71
+    },
+    {
+      "name": "6-bit multiplier",
+      "family": "circuit",
+      "connections": 1414,
+      "rows": 477,
+      "raw": 2925,
+      "deflated": 1158,
+      "bytes": 1264,
+      "entropy1": 2.6484,
+      "entropy0": 4.5484,
+      "entropy_price": 1077,
+      "deflate_over_floor_percent": 19.63
+    },
+    {
+      "name": "12-bit incrementer",
+      "family": "circuit",
+      "connections": 133,
+      "rows": 45,
+      "raw": 239,
+      "deflated": 157,
+      "bytes": 260,
+      "entropy1": 1.343,
+      "entropy0": 4.5825,
+      "entropy_price": 149,
+      "deflate_over_floor_percent": 292.5
+    },
+    {
+      "name": "16-bit incrementer",
+      "family": "circuit",
+      "connections": 181,
+      "rows": 61,
+      "raw": 335,
+      "deflated": 209,
+      "bytes": 312,
+      "entropy1": 1.3981,
+      "entropy0": 4.7516,
+      "entropy_price": 168,
+      "deflate_over_floor_percent": 254.24
+    },
+    {
+      "name": "8-bit barrel shifter",
+      "family": "circuit",
+      "connections": 241,
+      "rows": 97,
+      "raw": 469,
+      "deflated": 225,
+      "bytes": 329,
+      "entropy1": 1.7608,
+      "entropy0": 4.2367,
+      "entropy_price": 212,
+      "deflate_over_floor_percent": 118.45
+    },
+    {
+      "name": "4-to-16 decoder",
+      "family": "circuit",
+      "connections": 84,
+      "rows": 20,
+      "raw": 127,
+      "deflated": 80,
+      "bytes": 181,
+      "entropy1": 2.0216,
+      "entropy0": 2.7871,
+      "entropy_price": 141,
+      "deflate_over_floor_percent": 150.0
+    }
+  ],
+  "note": "every archive written through netlist_edges.py, read back and compared to its matrix; H1 and H0 are the raw stream's order-1 and order-0 entropies in bits per byte; percent is predicted against measured, so positive means the price is high"
+}

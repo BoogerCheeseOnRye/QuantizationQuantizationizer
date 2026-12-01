@@ -3398,3 +3398,65 @@ def test_the_width_sweep_and_the_byte_split():
     for text in ("Table 111", "Table 112", "3 B", "128 times", "101 to 108",
                  "1.147 − 0.196", "18.15%", "withdrawn"):
         assert text in section, text
+    # §5.102 removes the two archives this fit had already seen; the number above is what §5.101
+    # published, not a held-out result, and is kept here because that section reports it.
+
+
+def test_the_corrected_price_and_the_entropy_term():
+    """§5.102: the fit loses the two shared archives, and entropy makes the price worse."""
+    payload = json.loads((PAPER.parent / "data" / "price_entropy.json").read_text(
+        encoding="utf-8"))
+
+    # Sixteen distinct archives, two of them built by both families.
+    archives = payload["archives"]
+    assert len(archives) == 18
+    assert len({point["name"] for point in archives}) == 16
+    assert payload["shared_archives"] == ["4-bit multiplier", "8-bit adder"]
+    assert payload["floor_bytes"] == 109
+
+    # The unfitted price is the floor plus the order-1 rate applied to the raw length.
+    for point in archives:
+        assert point["entropy_price"] == round(
+            payload["floor_bytes"] + point["raw"] * point["entropy1"] / 8), point["name"]
+        assert point["family"] in ("machine", "circuit")
+
+    # Refit §5.101's form on seven machines and recompute the held-out errors from the archives.
+    fit = [point for point in archives if point["family"] == "machine"
+           and point["name"] not in payload["shared_archives"]]
+    held = [point for point in archives if point["family"] == "circuit"
+            and point["name"] not in payload["shared_archives"]]
+    assert len(fit) == 7 and len(held) == 7
+    xs = [math.log10(point["raw"]) for point in fit]
+    ys = [point["deflated"] / point["raw"] for point in fit]
+    mean_x, mean_y = sum(xs) / len(xs), sum(ys) / len(ys)
+    slope = (sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys))
+             / sum((x - mean_x) ** 2 for x in xs))
+    intercept = mean_y - slope * mean_x
+    assert abs(intercept - payload["forms"]["A"]["fit"]["a"]) < 0.001
+    assert abs(slope - payload["forms"]["A"]["fit"]["b"]) < 0.001
+    errors = [100 * (payload["floor_bytes"]
+                     + point["raw"] * (intercept + slope * math.log10(point["raw"]))
+                     - point["bytes"]) / point["bytes"] for point in held]
+    assert max(abs(error) for error in errors) < 26
+    assert min(errors) > 0
+    assert abs(sum(errors) / len(errors) - payload["forms"]["A"]["held_out"]) < 0.05
+
+    # Every content term is worse than the length line, and the unfitted one is a floor.
+    forms = payload["forms"]
+    assert forms["A"]["held_out_worst"] < forms["C"]["held_out_worst"]
+    assert forms["C"]["held_out_worst"] < forms["E"]["held_out_worst"]
+    assert forms["B"]["held_out"] < -30
+    assert forms["C"]["fit"]["b"] < 0 and forms["E"]["fit"]["b"] < 0
+    assert payload["matcher_correlation"]["r"] < -0.7
+    assert payload["matcher_correlation"]["points"] == 9
+
+    # H₁ rises with the length of the machine streams, which is why the entropy term re-carries it.
+    machine_entropy = sorted(point["entropy1"] for point in archives
+                             if point["family"] == "machine")
+    assert machine_entropy[0] < 1.7 and machine_entropy[-1] > 2.8
+
+    section = PAPER.read_text(encoding="utf-8").split("5.102 The correction")[1]
+    section = section.split("<h2>")[0]
+    for text in ("Table 113", "Table 114", "25.38%", "−33.74%", "42.18%", "−0.80",
+                 "1.209", "corrected"):
+        assert text in section, text

@@ -818,3 +818,14 @@ and keeps only the open items.
   stream 80–5,765 B, ratio 0.703 on the bit counter down to 0.386 on the clock, falling with stream
   length. Pricing header + raw × (1.147 − 0.196 log₁₀ raw) lands within **18.15%** of all eighteen,
   held out −9.98% against §5.100's −23.29%. Data: `docs/data/price_deflate.json`.
+- **§5.102** — The correction, and the content term that makes the price worse. §5.101's held-out
+  nine contained two archives its fit had seen: the 8-bit adder and the 4-bit multiplier are built by
+  both families, byte for byte. Refitted on the seven machines the circuits do not contain, the same
+  form — **109 + raw × (1.209 − 0.210 log₁₀ raw)** — misses the seven unseen circuits by **25.38%**
+  worst (barrel shifter; −20.24% in §5.101's denominator) and 14.84% mean, all seven one-signed. The
+  term §5.101 said was missing does not help: the order-1 entropy as a rate with nothing fitted lands
+  **33.74%** low (−46.3% worst) because it is a floor, fitted it is 23.96% (42.18% worst), and order-0
+  is 25.81% (51.4%); H₁ rises with length here, 1.63–2.87 bits/byte, so the entropy term only
+  re-carries length. Deflate stands **19.6–292.5%** above the order-1 rate and that excess falls as
+  matches rise, **r = −0.80** over nine, so pricing a matcher means running one. The quotable price
+  stays the length line at 25.38% worst. Data: `docs/data/price_entropy.json`.

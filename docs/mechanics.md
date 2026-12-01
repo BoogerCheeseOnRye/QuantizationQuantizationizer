@@ -313,6 +313,16 @@ constant) and deflate. Its ratio is not a circuit property: 0.703 on the bit cou
 clock, falling with the length of the stream it is given. So a price in raw stream length — header plus
 raw × (1.147 − 0.196 log₁₀ raw), fitted on the machines — is within **18.15%** of all eighteen and
 −9.98% held out. Reproduce with `scripts/price_deflate.py`.
+
+That held-out figure is too kind: two of its nine circuits, the 8-bit adder and the 4-bit multiplier,
+are also machines and were in the fit. Refitting on the seven machines the circuits do not contain
+puts the same form (109 + raw × (1.209 − 0.210 log₁₀ raw)) **25.38%** worst on the seven circuits no
+fit has seen, all seven one-signed. The content term §5.101 asked for does not help — the order-1
+entropy as a rate with nothing fitted is **33.74%** low because it is a floor, fitted it is 23.96%,
+order-0 25.81%, and H₁ rises with stream length in this set (1.63–2.87 bits/byte) so the entropy term
+only re-carries length. Deflate runs **19.6–292.5%** above the order-1 rate and the excess falls as
+matched tokens rise (**r = −0.80**), so a price that reads the matcher has to run one.
+`scripts/price_entropy.py`.
 `recovery.py` trains after decompression through a plain `loss_fn(state)` callback:
 
 ```python

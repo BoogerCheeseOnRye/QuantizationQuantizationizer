@@ -40,6 +40,7 @@
 #   ./scripts/local.sh edges               the edge writer against the archive, §5.99 (~10 s)
 #   ./scripts/local.sh priceedges          the edge format's price, held out, §5.100 (~10 s)
 #   ./scripts/local.sh deflate             the width sweep and byte split, §5.101 (~10 s)
+#   ./scripts/local.sh entropyprice        the corrected price and the entropy term, §5.102 (~10 s)
 #   ./scripts/local.sh memory             a machine with memory, §5.85 (~30 s)
 #   ./scripts/local.sh all                test, then conv at seeds 0 1 2, then entropy
 #   ./scripts/local.sh drives             which disks are mounted and writable (start here
@@ -828,6 +829,11 @@ job_deflate() {
   run deflate "$REPO" "$PYTHON" scripts/price_deflate.py
 }
 
+job_entropyprice() {
+  need_venv
+  run entropyprice "$REPO" "$PYTHON" scripts/price_entropy.py
+}
+
 job_memory() {
   need_venv
   run memory "$REPO" "$PYTHON" scripts/gate_memory.py
@@ -964,6 +970,7 @@ case "$JOB" in
   edges) preflight; job_edges ;;
   priceedges) preflight; job_priceedges ;;
   deflate) preflight; job_deflate ;;
+  entropyprice) preflight; job_entropyprice ;;
   memory) preflight; job_memory ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;
