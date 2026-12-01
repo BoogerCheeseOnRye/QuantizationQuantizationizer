@@ -43,8 +43,11 @@ same test as the first row.
   archive against the checkpoint in the same pass. **Unrun** — no PPL is recorded until a
   checkpoint is pointed at it, and the ids come from the model's own tokenizer outside the
   harness. The forward is the Llama family as Hugging Face names it (RMSNorm, RoPE, GQA,
-  optional q/k/v biases, SwiGLU, tied or untied head), checked only against a tiny
-  synthetic state in `tests/test_perplexity.py`.
+  optional q/k/v biases, SwiGLU, tied or untied head). It is checked against transformers
+  5.24.1 on SmolLM2-135M: both score 20.110476 over 2,046 predicted tokens, a delta of
+  7.5e-7% (`docs/data/perplexity_check.json`, written by `scripts/check_perplexity.py`).
+  That check earned its keep at once — the first version rotated interleaved pairs instead
+  of Llama's half-split rotation and scored 1,596.8 on the same ids.
 - A control run on the 526k MLP has to reproduce the paper's known lossless and ternary
   ratios on the new machine before any 1B number is trusted.
 

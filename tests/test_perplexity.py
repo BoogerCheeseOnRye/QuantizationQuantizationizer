@@ -103,7 +103,19 @@ def test_the_logit_block_size_does_not_change_the_score():
     large, count_again, _ = perplexity(state, tokens(16), config, context=8, logit_block=7)
 
     assert count == count_again
-    assert abs(small - large) < 1e-6
+    # A different block shape reassociates the projection's float sum; the score must not move.
+    assert abs(small - large) / small < 1e-5
+
+
+def test_the_reference_check_is_recorded():
+    """The harness matched transformers on a real checkpoint; the record is in docs/data."""
+    data = json.loads((ROOT / "docs" / "data" / "perplexity_check.json").read_text())
+
+    assert data["model"] == "HuggingFaceTB/SmolLM2-135M"
+    assert abs(data["reference_ppl"] - data["harness_ppl"]) / data["reference_ppl"] < 1e-5
+    assert data["predicted_tokens"]["reference"] == data["predicted_tokens"]["harness"]
+    page = (ROOT / "docs" / "local-models.md").read_text(encoding="utf-8")
+    assert f"{data['reference_ppl']:.6f}" in page
 
 
 def test_tokens_load_from_npy_and_json(tmp_path):

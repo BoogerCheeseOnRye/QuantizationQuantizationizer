@@ -113,11 +113,16 @@ def rope_tables(length, head_dim, theta, device, dtype):
 
 
 def apply_rope(x, cos, sin):
-    """x is [length, heads, head_dim]; rotate consecutive pairs."""
-    first, second = x[..., 0::2], x[..., 1::2]
+    """x is [length, heads, head_dim]; rotate the two halves, as HF's Llama does.
+
+    The interleaved (GPT-NeoX) layout rotates consecutive pairs instead and scores
+    plausible-looking nonsense on a Llama checkpoint, which is why the harness is checked
+    against transformers before it is trusted.
+    """
+    half = x.shape[-1] // 2
+    first, second = x[..., :half], x[..., half:]
     cos, sin = cos[:, None, :], sin[:, None, :]
-    return torch.stack((first * cos - second * sin, first * sin + second * cos),
-                       dim=-1).flatten(-2)
+    return torch.cat((first * cos - second * sin, first * sin + second * cos), dim=-1)
 
 
 def forward_hidden(state, config, tokens, device):
