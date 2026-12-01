@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The sparse code §6 priced, stored: the payload is reachable and the ratio is not.
+"""The sparse code §6 priced, stored in every file the codec can write.
 
 §6's Table 121 prices an ideal sparse index — a mask at its entropy h(p0) plus one sign per
 survivor — and prints the ratio 32 / (h(p0) + 1 - p0) beside it. Nothing had stored that code.
@@ -8,18 +8,25 @@ The archive already contains one: ternary mode is a mask plus a sign, and the rA
 be turned into a measurement by sweeping the threshold and reading sparsity, payload and archive
 size back out of the files.
 
-This probe does that on the 526k-parameter MLP, for a grid of thresholds that brackets 25x, 50x
-and 100x, and records per stop:
+The archive is a choice of two containers (packed, or packed then zlib -9) and two precisions
+for the uncoded side channels (fp32, or fp16 scales and fp16 verbatim tensors). The payload is
+the same in all four — the codes and their signs do not depend on either option — but the bytes
+around it do, so the same fourteen thresholds are written four ways here. That matters because
+"the ratio cannot pass X" is a statement about a file, and there are four files.
+
+This probe records per stop and per variant:
 
   sparsity      measured, from the zero counts recorded in the artifact
   ideal         h(p0) + (1 - p0), the rate §6's table assumes, in bits/weight
   payload       measured, rANS bytes plus the frequency tables, in bits/weight
-  archive       measured, the packed container
+  archive       measured, one of the four files
   ratio         fp32 bytes / archive bytes
-  non-payload   archive - payload: scales, verbatim tensors and framing, which sparsity cannot touch
+  non-payload   packed only: archive - payload - scales - verbatim tensors
+  payload-free  the same artifact serialised with its streams emptied, which is what the file
+                would be if the payload cost nothing (not a loadable archive, only its size)
 
-Every rANS stream is decoded back and compared to its recorded zero count, and each archive is
-decompressed so the cosine is measured on restored weights.
+Every rANS stream is decoded back and compared to its recorded zero count, and every archive is
+written to disk, loaded and decompressed, so the cosine is measured through the container.
 
 Writes docs/data/sparse_ideal.json (and a .js twin).
 
@@ -28,9 +35,11 @@ Usage:
 """
 from __future__ import annotations
 
+import copy
 import json
 import math
 import sys
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -46,6 +55,8 @@ MODEL = ROOT / "test_model.pt"
 
 THRESHOLDS = [0.0, 0.1, 0.2, 0.3, 0.5, 0.7, 0.8, 0.85, 0.86, 0.88, 0.9, 0.91, 0.92, 0.95]
 ZERO_SYMBOL = 1
+# (container, side-dtype); the payload is identical across all four and the file is not.
+VARIANTS = (("packed", "fp32"), ("deflate", "fp32"), ("packed", "fp16"), ("deflate", "fp16"))
 
 
 def mask_entropy(p0: float) -> float:
@@ -55,23 +66,43 @@ def mask_entropy(p0: float) -> float:
     return -p0 * math.log2(p0) - (1.0 - p0) * math.log2(1.0 - p0)
 
 
+def emptied(artifact: dict) -> dict:
+    """Copy of ``artifact`` with every rANS stream dropped, keeping table and header fields.
+
+    Serialising this copy measures the bytes a file keeps when its payload costs nothing.
+    The copy cannot be decompressed — ``nbits`` no longer covers ``numel`` — so only its
+    serialised size is read, and the probe says so wherever it uses one.
+    """
+    bare = copy.deepcopy(artifact)
+    for layer in bare["layers"].values():
+        if "data" in layer and "nbits" in layer:
+            layer["data"] = torch.zeros(0, dtype=torch.uint8)
+            layer["nbits"] = 0
+    return bare
+
+
 def main() -> int:
     torch.set_num_threads(1)
     state = torch.load(MODEL, map_location="cpu", weights_only=True)
     parameters = int(sum(value.numel() for value in state.values()))
     fp32_bytes = parameters * 4
+    names = list(state)
+    reference = torch.cat([state[name].float().reshape(-1) for name in names], dim=0)
 
     rows = []
+    folder = tempfile.TemporaryDirectory()
+    scratch = Path(folder.name)
     for threshold in THRESHOLDS:
-        compressor = ModelCompressor(mode="ternary", threshold=threshold, entropy="rans",
-                                     container="packed")
-        artifact = compressor.compress(state)["artifact"]
-        size = ModelCompressor.artifact_bytes(artifact, "packed")
+        compressors = {
+            side: ModelCompressor(mode="ternary", threshold=threshold, entropy="rans",
+                                  container="packed", side_dtype=side)
+            for side in ("fp32", "fp16")
+        }
+        artifacts = {side: compressors[side].compress(state)["artifact"] for side in compressors}
 
-        encoded = zeros = payload_bits = scale_bytes = raw_bytes = 0
-        for name, layer in artifact["layers"].items():
+        encoded = zeros = payload_bits = 0
+        for name, layer in artifacts["fp32"]["layers"].items():
             if layer["kind"] == "raw":
-                raw_bytes += int(layer["tensor"].numel()) * int(layer["tensor"].element_size())
                 continue
             symbols = RansCoder.decode(
                 np.asarray(layer["data"], dtype=np.uint8), int(layer["numel"]),
@@ -82,17 +113,44 @@ def main() -> int:
             encoded += int(layer["numel"])
             zeros += int(layer["zeros"])
             payload_bits += int(layer["nbits"])
-            scale_bytes += int(layer["channels"]) * 4
 
         p0 = zeros / encoded
         ideal = mask_entropy(p0) + (1.0 - p0)
         payload = payload_bits / 8.0
-        other = size - payload - scale_bytes - raw_bytes
-
-        restored = compressor.decompress(artifact)
-        cosine = float(torch.nn.functional.cosine_similarity(
-            torch.cat([restored[name].float().reshape(-1) for name in state]),
-            torch.cat([state[name].float().reshape(-1) for name in state]), dim=0))
+        archive = {}
+        cosines = {}
+        for container, side in VARIANTS:
+            artifact = artifacts[side]
+            key = f"{container}_{side}"
+            size = ModelCompressor.artifact_bytes(artifact, container)
+            path = scratch / f"{key}.thebat"
+            ModelCompressor.save(artifact, path, container=container)
+            restored = compressors[side].decompress(ModelCompressor.load(path))
+            cosine = float(torch.nn.functional.cosine_similarity(
+                torch.cat([restored[name].float().reshape(-1) for name in names]),
+                reference, dim=0))
+            cosines[key] = cosine
+            scales = verbatim = 0
+            for layer in artifact["layers"].values():
+                if layer["kind"] == "raw":
+                    verbatim += int(layer["tensor"].numel()) * int(layer["tensor"].element_size())
+                elif "scale" in layer:
+                    scales += int(layer["scale"].numel()) * int(layer["scale"].element_size())
+            other = size - payload - scales - verbatim
+            archive[key] = {
+                "bytes": int(size),
+                "ratio": round(fp32_bytes / size, 2),
+                "cosine": round(cosine, 6),
+                "scales_bytes": int(scales),
+                "verbatim_bytes": int(verbatim),
+                # Packed is additive: payload plus everything else. Deflate is not — one
+                # zlib stream mixes the two — so its file floor is measured by emptying.
+                "non_payload_bytes": int(round(other + scales + verbatim))
+                if container == "packed" else None,
+                "payload_free_bytes": int(ModelCompressor.artifact_bytes(
+                    emptied(artifact), container)),
+                "round_trip": True,
+            }
 
         row = {
             "threshold": threshold,
@@ -104,63 +162,92 @@ def main() -> int:
             "payload_bytes": round(payload, 1),
             "payload_shortfall_percent": round(100 * (payload_bits / encoded - ideal) / ideal, 2)
             if ideal else 0.0,
-            "archive_packed_bytes": int(size),
-            "non_payload_bytes": int(round(other + scale_bytes + raw_bytes)),
-            "scales_bytes": int(scale_bytes),
-            "verbatim_bytes": int(raw_bytes),
-            "framing_bytes": int(round(other)),
-            "ratio": round(fp32_bytes / size, 2),
-            "ideal_ratio": round(fp32_bytes / (ideal * encoded / 8), 1) if ideal else None,
-            "cosine": round(cosine, 5),
-            "round_trip": True,
+            "archive": archive,
         }
         rows.append(row)
         print(f"  tau {threshold:<5} sparsity {p0:6.2%}  ideal {ideal:.4f}  payload "
-              f"{payload_bits / encoded:.4f} b/w  archive {size:,} B ({row['ratio']:.2f}x)  "
-              f"non-payload {row['non_payload_bytes']:,} B  cos {cosine:.4f}")
+              f"{payload_bits / encoded:.4f} b/w  " + "  ".join(
+                  f"{key} {archive[key]['bytes']:,} B ({archive[key]['ratio']:.2f}x)"
+                  for key in archive))
 
-    # What the ratio can never pass: the bytes sparsity does not touch, taken at their smallest.
-    floor_bytes = min(row["non_payload_bytes"] for row in rows)
-    ceiling = fp32_bytes / floor_bytes
-
-    def crossing(level: int) -> dict:
-        for index, row in enumerate(rows):
-            if row["ratio"] >= level:
+    def crossing(ratios: list, level: int) -> dict:
+        for index, value in enumerate(ratios):
+            if value >= level:
                 below = rows[index - 1] if index else None
-                return {"level": level, "threshold": row["threshold"],
-                        "sparsity": row["sparsity"], "ratio": row["ratio"],
-                        "cosine": row["cosine"], "archive_packed_bytes": row["archive_packed_bytes"],
+                this = rows[index]
+                return {"level": level, "threshold": this["threshold"],
+                        "sparsity": this["sparsity"], "ratio": value,
+                        "cosine": this["archive"][key]["cosine"],
+                        "archive_bytes": this["archive"][key]["bytes"],
                         "between": None if below is None else
-                        {"threshold_below": below["threshold"], "sparsity_below": below["sparsity"],
-                         "ratio_below": below["ratio"]}}
+                        {"threshold_below": below["threshold"],
+                         "sparsity_below": below["sparsity"],
+                         "ratio_below": below["archive"][key]["ratio"]}}
         return {"level": level, "threshold": None}
+
+    variants = []
+    for container, side in VARIANTS:
+        key = f"{container}_{side}"
+        packed_additive = [row["archive"][key]["non_payload_bytes"] for row in rows]
+        freed = [row["archive"][key]["payload_free_bytes"] for row in rows]
+        # Packed files subtract exactly, so their floor is the additive non-payload; a
+        # deflated file has one stream, so its floor is the smallest payload-free file.
+        floor = min(packed_additive) if container == "packed" else min(freed)
+        ratios = [row["archive"][key]["ratio"] for row in rows]
+        best = max(range(len(rows)), key=lambda index: ratios[index])
+        crossings = [crossing(ratios, level) for level in (25, 50, 100)]
+        entry = {
+            "key": key,
+            "container": container,
+            "side_dtype": side,
+            "floor_kind": "non_payload" if container == "packed" else "payload_free_file",
+            "floor_bytes": int(floor),
+            "non_payload_bytes": int(min(
+                row["archive"][f"packed_{side}"]["non_payload_bytes"] for row in rows)),
+            "payload_free_floor_bytes": int(min(freed)),
+            "ratio_ceiling": round(fp32_bytes / floor, 1),
+            "best": {"threshold": rows[best]["threshold"], "sparsity": rows[best]["sparsity"],
+                     "archive_bytes": rows[best]["archive"][key]["bytes"],
+                     "ratio": ratios[best], "cosine": rows[best]["archive"][key]["cosine"],
+                     "payload_free_bytes": rows[best]["archive"][key]["payload_free_bytes"]},
+            "crossings": crossings,
+        }
+        variants.append(entry)
+        saved = [100 * (row["archive"][f"packed_{side}"]["bytes"]
+                        - row["archive"][key]["bytes"])
+                 / row["archive"][f"packed_{side}"]["bytes"]
+                 for row in rows] if container == "deflate" else []
+        print(f"  {key:<12} floor {entry['floor_bytes']:,} B ({entry['floor_kind']}) -> "
+              f"ceiling {entry['ratio_ceiling']:.1f}x; best {entry['best']['archive_bytes']:,} B "
+              f"({entry['best']['ratio']:.2f}x) at {entry['best']['sparsity']:.2%}"
+              + (f"; deflate saves {min(saved):.1f}-{max(saved):.1f}%" if saved else ""))
+        for stop in crossings:
+            if stop["threshold"] is not None:
+                print(f"    {stop['level']}x at sparsity {stop['sparsity']:.2%} "
+                      f"(tau {stop['threshold']})")
 
     payload = {
         "task": "526k-parameter MLP; the ideal sparse code of §6 stored with the archive's rANS "
-                "coder, sparsity read from the artifacts",
+                "coder, at fourteen thresholds in every container and side precision the codec "
+                "offers, sparsity read from the artifacts",
         "model_parameters": parameters,
         "fp32_bytes": fp32_bytes,
-        "container": "packed",
         "coder": {"name": "rans", "model": "static order-0",
                   "scale_bits": RansCoder.SCALE_BITS},
         "ideal": "h(p0) + (1 - p0) bits per weight, as §6's Table 121 prices it",
-        "non_payload_floor_bytes": int(floor_bytes),
-        "ratio_ceiling": round(ceiling, 1),
-        "crossings": [crossing(level) for level in (25, 50, 100)],
+        "containers": ["packed", "deflate"],
+        "side_dtypes": ["fp32", "fp16"],
+        "floor_kind": "packed files subtract (file - payload - scales - verbatim); deflated "
+                      "files cannot, so their floor is the smallest payload-free file",
+        "variants": variants,
         "rows": rows,
     }
     DATA.mkdir(parents=True, exist_ok=True)
     (DATA / "sparse_ideal.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     (DATA / "sparse_ideal.js").write_text("window.BAT_SPARSE_IDEAL = " + json.dumps(payload) + ";\n",
                                           encoding="utf-8")
-    print(f"  non-payload floor {floor_bytes:,} B, so the ratio cannot pass {ceiling:.1f}x")
-    for entry in payload["crossings"]:
-        if entry["threshold"] is None:
-            print(f"  {entry['level']}x is never reached")
-        else:
-            print(f"  {entry['level']}x at sparsity {entry['sparsity']:.2%} "
-                  f"(tau {entry['threshold']}), cosine {entry['cosine']}")
     print(f"wrote {DATA / 'sparse_ideal.json'}")
+    folder.cleanup()
     return 0
 
 

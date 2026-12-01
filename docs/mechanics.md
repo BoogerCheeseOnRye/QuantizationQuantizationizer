@@ -449,7 +449,11 @@ Coverage includes:
   from the artifact's own zero counts, every rANS stream decoded and compared to them, and every
   archive decompressed; the payload meets h(p0) + (1 − p0) within 1.5% at fourteen thresholds, the
   12,872 B that are not payload move by 30 B across the same sweep, so 2,104,320 / 12,872 = 163.5×
-  bounds every ratio the section quotes, and 50× lands between 92.56% and 93.63% sparsity (§5.106)
+  bounds the packed fp32 file's ratio, and 50× lands between 92.56% and 93.63% sparsity there. The
+  same archives are also written deflated and with fp16 side channels: packed files subtract their
+  floor, deflated files cannot (one zlib stream), so the deflated floor is the smallest artifact
+  serialised with its rANS streams emptied — 9,865 and 4,933 B — and the four ceilings are 163.5×,
+  213.3×, 311.5× and 426.6× (§5.106)
 - docs integrity: pages, assets and the generated dataset are present and
   internally consistent; paper tables are numbered in reading order and every row
   has a cell for every column

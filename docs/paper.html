@@ -7525,11 +7525,13 @@
     </p>
     <table>
       <caption><strong>Table 121.</strong> The ideal sparse code stored: a mask at its entropy and
-      one sign per survivor, at fourteen thresholds on the 526k-parameter MLP. <em>Ideal</em> is
-      h(p<sub>0</sub>) + (1 − p<sub>0</sub>) at the measured sparsity, <em>payload</em> is the
-      measured rANS stream plus its frequency tables, and <em>non-payload</em> is every other byte
-      in the file — per-channel scales, verbatim tensors and framing — which no threshold touches.
-      The two bold rows are the first stops above 50× and 100×.</caption>
+      one sign per survivor, at fourteen thresholds on the 526k-parameter MLP, written packed with
+      fp32 scales — the file the rest of the paper quotes; the same archives in the other three
+      files the codec writes are Table 122. <em>Ideal</em> is h(p<sub>0</sub>) + (1 − p<sub>0</sub>)
+      at the measured sparsity, <em>payload</em> is the measured rANS stream plus its frequency
+      tables, and <em>non-payload</em> is every other byte in the file — per-channel scales,
+      verbatim tensors and framing — which no threshold touches. The two bold rows are the first
+      stops above 50× and 100×.</caption>
       <thead>
         <tr><th>τ</th><th>Sparsity</th><th>Ideal bits/weight</th><th>Payload bits/weight</th>
             <th>Archive (ratio)</th><th>Non-payload</th><th>Cosine</th></tr>
@@ -7564,23 +7566,71 @@
       gap-coded positions and the per-layer tables, not the index.
     </p>
     <p>
-      <strong>The ratio is the file.</strong> Three parts of the file do not move: 5,120 B of fp32
-      scales (1,280 channels × 4), 7,168 B of verbatim tensors (the 1,792 biases and LayerNorm
-      parameters this mode does not quantise) and 584–614 B of framing. Over a sweep that takes the
-      payload from 65,545 B to 1,348 B, the other 12,872 to 12,902 B change by 30 bytes. That is a
-      ceiling: if the payload were free the file would still be 12,872 B, so 2,104,320 / 12,872 =
-      163.5× is the highest ratio any sparse archive of this model can reach. The measured best is
-      147.87× at 99.82% sparsity, 14,231 B — §5.47's substitution into a copy of the archive said
-      14,222 B and 147.96×, and the 9 B are the frequency tables the format writes and the copy did
-      not. Section 6's largest row implies 1402.6× at 99.8% sparsity, 8.6× past the ceiling and 9.5×
-      past the measured file, because it prices the pattern and the signs and stops where the file
-      does not.
+      <strong>The ratio is the file, and the file is four files.</strong> Three parts of the packed
+      file do not move: 5,120 B of fp32 scales (1,280 channels × 4), 7,168 B of verbatim tensors
+      (the 1,792 biases and LayerNorm parameters this mode does not quantise) and 584–614 B of
+      framing. Over a sweep that takes the payload from 65,545 B to 1,348 B, the other 12,872 to
+      12,902 B change by 30 bytes, so if the payload were free the packed file would still be
+      12,872 B and 2,104,320 / 12,872 = 163.5× is the highest ratio a <em>packed</em> archive of
+      this model with fp32 scales can reach. The qualifier is not decoration. The writer can also
+      deflate the packed stream (<code>--container deflate</code>) and store the scales and the
+      verbatim tensors in half precision (<code>--side-dtype fp16</code>, lossy, §5.30), and both
+      are files it writes today, so "the highest ratio" is a statement about one of four files
+      rather than about sparse archives. The same fourteen archives written all four ways are
+      Table 122.
+    </p>
+    <table>
+      <caption><strong>Table 122.</strong> The same fourteen archives in every file the codec
+      writes. <em>Floor</em> is the bytes sparsity cannot touch: the additive non-payload for the
+      packed rows, and for the deflated rows the same artifact serialised with its rANS streams
+      emptied, because one zlib stream holds payload and overhead together and cannot be
+      subtracted. <em>Ceiling</em> is 2,104,320 B of fp32 divided by that floor. The bold row is the
+      smallest file measured; the container is lossless, so the cosine is the same in all four.
+      </caption>
+      <thead>
+        <tr><th>Container</th><th>Side channels</th><th>File at 99.82%</th><th>Floor</th>
+            <th>Ceiling</th><th>50× first at</th><th>100× first at</th><th>Cosine</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>packed</td><td>fp32</td><td>14,231 B (147.87×)</td><td>12,872 B</td><td>163.5×</td><td>93.63%</td><td>98.83%</td><td>0.6150</td></tr>
+        <tr><td>deflate</td><td>fp32</td><td>11,338 B (185.60×)</td><td>9,865 B</td><td>213.3×</td><td>92.56%</td><td>98.21%</td><td>0.6150</td></tr>
+        <tr><td>packed</td><td>fp16</td><td>8,115 B (259.31×)</td><td>6,755 B</td><td>311.5×</td><td>92.56%</td><td>97.44%</td><td>0.6150</td></tr>
+        <tr class="highlight"><td>deflate</td><td>fp16</td><td>6,401 B (328.75×)</td><td>4,933 B</td><td>426.6×</td><td>92.56%</td><td>97.44%</td><td>0.6150</td></tr>
+      </tbody>
+    </table>
+    <p>
+      <strong>Two options move the ceiling.</strong> Deflate puts the payload and the side channels
+      through one zlib stream, which is why it saves 1.9% to 20.3% of the packed file at every stop
+      and also why its floor cannot be subtracted: 12,872 B minus 1,348 B of payload is not what a
+      deflated file keeps. Its floor is measured the way the ceiling is defined — by serialising
+      each artifact with its rANS streams emptied, which is what the file would be if the payload
+      cost nothing; those copies do not decode, and only their size is read. The smallest is
+      9,865 B, so 2,104,320 / 9,865 = 213.3×, and the measured ratio at 99.82% is 185.60×
+      (11,338 B) rather than 147.87×. Half precision halves the side channels to 2,560 B of scales
+      and 3,584 B of verbatim tensors — about 6,117 B off every file — for a packed floor of
+      6,755 B and a ceiling of 311.5×, and 259.31× at 99.82% (8,115 B); deflating that file leaves
+      4,933 B and 426.6×, and 6,401 B / 328.75× measured. The cosine does not separate them: both
+      containers are lossless, and fp16 moves the measured cosine by at most 1.0 × 10<sup>−5</sup>
+      anywhere on the sweep. So the sentence this section first published needs its scope — 163.5×
+      holds for the packed file with fp32 scales, and the other three files the codec writes beat
+      it, from 213.3× to 426.6× — while the arithmetic behind it holds for all four: the payload
+      goes to zero and the file does not.
+    </p>
+    <p>
+      Section 6's largest row implies 1402.6× at 99.8% sparsity, which is 3.3× past the loosest
+      ceiling measured here (426.6×) and 4.3× past the smallest file (6,401 B, 328.75×), because
+      it prices the pattern and the signs and stops where the file does not. In the packed frame
+      the same comparison reads 8.6× past the ceiling and 9.5× past the measured file, the latter
+      being 14,231 B — §5.47's substitution into a copy of the archive said 14,222 B and 147.96×,
+      and the 9 B are the frequency tables the format writes and the copy did not.
     </p>
     <p>
       <strong>The two sentences, measured.</strong> "50× requires at least 91% sparsity even with an
-      ideal pattern code" is short by about two points: the last stop below 50× is 92.56% at 49.37×
+      ideal pattern code" is short by about two points for the packed file: the last stop below 50×
+      is 92.56% at 49.37×
       and the first above it is 93.63% at 53.60×, a window of 1.1 points. The gap is arithmetic once
-      the 12,872 B are counted — at 91% the table's rate would be 0.526 bits per weight, 34,504 B
+      the packed file's 12,872 B are counted — at 91% the table's rate would be 0.526 bits per
+      weight, 34,504 B
       of payload, which with the measured non-payload is 44.4×, not 50×. "100× requires at least
       95%" is short by nearly four: 98.21% gives 93.83× and 98.83% gives 107.40×, and at 95.64% —
       where the table would have placed 100× — the file measures 64.81× at cosine 0.655. The sweep
@@ -7588,14 +7638,21 @@
       sparsity. It begins at 26.83× with nothing dropped, falls to 18.02× at 32.61% because the mask
       and the signs cost more than the zeros save, and only returns to its starting ratio at 76.26%.
       On this model a sparse archive is worse than plain ternary until about 78% of the weights are
-      gone.
+      gone. The windows move with the file rather than with the sparsity: a deflated archive reaches
+      50× at 92.56% (52.30×, 87.14% is 38.17×) and 100× at 98.21% (106.38×), and half precision
+      reaches 100× a stop earlier, at 97.44% (107.85×, 95.64% is 79.85×). Quoting one window without
+      its container is the same mistake as quoting one ceiling.
     </p>
     <p>
       Limits. One model, one coder and one mask rule (magnitude against τ times the per-channel
-      maximum); cosine is over all tensors including the verbatim ones, as §5.47 reports it; and the
-      ceiling is a property of the model as much as of the format, because a smaller model carries
-      the same scales, biases and framing against a smaller fp32 total — on M<sub>train</sub> the
-      archive is 18,367 B at 96.32% sparsity for 16.17×, where the payload no longer sets the size.
+      maximum); cosine is over all tensors including the verbatim ones, as §5.47 reports it; the
+      payload is the same in all four files, so Table 121's two rate columns are its rows unchanged;
+      and the ceiling is a property of the model as much as of the format, because a smaller model
+      carries the same scales, biases and framing against a smaller fp32 total — on M<sub>train</sub>
+      the archive is 18,367 B at 96.32% sparsity for 16.17×, where the payload no longer sets the
+      size. The four floors are four measurements, not bounds on any format: the packed two subtract
+      exactly, the deflated two are the smallest payload-free files zlib produced, and an archive
+      whose header shrank (§5.104) or whose biases were quantised would move them again.
       What survives is narrower than "the floor is wrong": the floor is right about the payload, and
       the measured payload meets it to within 1.5% at every threshold; it is silent about the rest of
       the file, so the implied-ratio column of Section 6's table is a payload ratio and not a size.
@@ -7650,7 +7707,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 122.</strong> Ideal sparse-index rate versus sparsity, and the measured
+      <caption><strong>Table 123.</strong> Ideal sparse-index rate versus sparsity, and the measured
       fidelity at the nearest configuration. Payload only: nothing in this table prices the scales,
       verbatim tensors and framing a file also carries, and §5.106 measures what those do to the
       ratio.</caption>
@@ -7670,8 +7727,10 @@
     <p>
       50× requires at least 91% sparsity even with an ideal pattern code; 100× requires
       at least 95%. §5.106 stores that code and measures both sentences: the payload lands on the
-      ideal rate, but the file's other 12,872 B do not move with sparsity, so 50× sits between
-      92.56% and 93.63% sparsity and 100× between 98.21% and 98.83%. In the measured regime where sparsity reaches 96.3%, cosine is
+      ideal rate, but the packed file's other 12,872 B do not move with sparsity, so 50× sits between
+      92.56% and 93.63% sparsity and 100× between 98.21% and 98.83% in that file — Table 122 shows
+      the deflated and half-precision files lowering that floor to 9,865 / 6,755 / 4,933 B without
+      removing it. In the measured regime where sparsity reaches 96.3%, cosine is
       0.512 and RMSE is 0.046 — the model has lost roughly half its signal. The
       original claim is therefore not wrong about arithmetic; it is wrong about what
       the arithmetic leaves behind. Recovering a usable model at that sparsity requires
@@ -7743,11 +7802,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 122).
+      rule and the same coder (Table 123).
     </p>
     <table>
       <caption>
-        <strong>Table 123.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 124.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -7794,12 +7853,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 123 edits
+      an edit is representable only if it crosses a rounding boundary. Table 124 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 124.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 125.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

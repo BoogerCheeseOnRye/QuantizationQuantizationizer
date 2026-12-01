@@ -1,51 +1,242 @@
 {
-  "task": "526k-parameter MLP; the ideal sparse code of \u00a76 stored with the archive's rANS coder, sparsity read from the artifacts",
+  "task": "526k-parameter MLP; the ideal sparse code of \u00a76 stored with the archive's rANS coder, at fourteen thresholds in every container and side precision the codec offers, sparsity read from the artifacts",
   "model_parameters": 526080,
   "fp32_bytes": 2104320,
-  "container": "packed",
   "coder": {
     "name": "rans",
     "model": "static order-0",
     "scale_bits": 12
   },
   "ideal": "h(p0) + (1 - p0) bits per weight, as \u00a76's Table 121 prices it",
-  "non_payload_floor_bytes": 12872,
-  "ratio_ceiling": 163.5,
-  "crossings": [
+  "containers": [
+    "packed",
+    "deflate"
+  ],
+  "side_dtypes": [
+    "fp32",
+    "fp16"
+  ],
+  "floor_kind": "packed files subtract (file - payload - scales - verbatim); deflated files cannot, so their floor is the smallest payload-free file",
+  "variants": [
     {
-      "level": 25,
-      "threshold": 0.0,
-      "sparsity": 0.0,
-      "ratio": 26.83,
-      "cosine": 0.91889,
-      "archive_packed_bytes": 78417,
-      "between": null
+      "key": "packed_fp32",
+      "container": "packed",
+      "side_dtype": "fp32",
+      "floor_kind": "non_payload",
+      "floor_bytes": 12872,
+      "non_payload_bytes": 12872,
+      "payload_free_floor_bytes": 12839,
+      "ratio_ceiling": 163.5,
+      "best": {
+        "threshold": 0.95,
+        "sparsity": 0.99821,
+        "archive_bytes": 14231,
+        "ratio": 147.87,
+        "cosine": 0.615041,
+        "payload_free_bytes": 12855
+      },
+      "crossings": [
+        {
+          "level": 25,
+          "threshold": 0.0,
+          "sparsity": 0.0,
+          "ratio": 26.83,
+          "cosine": 0.918887,
+          "archive_bytes": 78417,
+          "between": null
+        },
+        {
+          "level": 50,
+          "threshold": 0.86,
+          "sparsity": 0.93634,
+          "ratio": 53.6,
+          "cosine": 0.674447,
+          "archive_bytes": 39260,
+          "between": {
+            "threshold_below": 0.85,
+            "sparsity_below": 0.92563,
+            "ratio_below": 49.37
+          }
+        },
+        {
+          "level": 100,
+          "threshold": 0.92,
+          "sparsity": 0.98827,
+          "ratio": 107.4,
+          "cosine": 0.624413,
+          "archive_bytes": 19593,
+          "between": {
+            "threshold_below": 0.91,
+            "sparsity_below": 0.98208,
+            "ratio_below": 93.83
+          }
+        }
+      ]
     },
     {
-      "level": 50,
-      "threshold": 0.86,
-      "sparsity": 0.93634,
-      "ratio": 53.6,
-      "cosine": 0.67445,
-      "archive_packed_bytes": 39260,
-      "between": {
-        "threshold_below": 0.85,
-        "sparsity_below": 0.92563,
-        "ratio_below": 49.37
-      }
+      "key": "deflate_fp32",
+      "container": "deflate",
+      "side_dtype": "fp32",
+      "floor_kind": "payload_free_file",
+      "floor_bytes": 9865,
+      "non_payload_bytes": 12872,
+      "payload_free_floor_bytes": 9865,
+      "ratio_ceiling": 213.3,
+      "best": {
+        "threshold": 0.95,
+        "sparsity": 0.99821,
+        "archive_bytes": 11338,
+        "ratio": 185.6,
+        "cosine": 0.615041,
+        "payload_free_bytes": 9879
+      },
+      "crossings": [
+        {
+          "level": 25,
+          "threshold": 0.0,
+          "sparsity": 0.0,
+          "ratio": 27.62,
+          "cosine": 0.918887,
+          "archive_bytes": 76194,
+          "between": null
+        },
+        {
+          "level": 50,
+          "threshold": 0.85,
+          "sparsity": 0.92563,
+          "ratio": 52.3,
+          "cosine": 0.684753,
+          "archive_bytes": 40237,
+          "between": {
+            "threshold_below": 0.8,
+            "sparsity_below": 0.87144,
+            "ratio_below": 38.17
+          }
+        },
+        {
+          "level": 100,
+          "threshold": 0.91,
+          "sparsity": 0.98208,
+          "ratio": 106.38,
+          "cosine": 0.630311,
+          "archive_bytes": 19782,
+          "between": {
+            "threshold_below": 0.9,
+            "sparsity_below": 0.97443,
+            "ratio_below": 91.19
+          }
+        }
+      ]
     },
     {
-      "level": 100,
-      "threshold": 0.92,
-      "sparsity": 0.98827,
-      "ratio": 107.4,
-      "cosine": 0.62441,
-      "archive_packed_bytes": 19593,
-      "between": {
-        "threshold_below": 0.91,
-        "sparsity_below": 0.98208,
-        "ratio_below": 93.83
-      }
+      "key": "packed_fp16",
+      "container": "packed",
+      "side_dtype": "fp16",
+      "floor_kind": "non_payload",
+      "floor_bytes": 6755,
+      "non_payload_bytes": 6755,
+      "payload_free_floor_bytes": 6724,
+      "ratio_ceiling": 311.5,
+      "best": {
+        "threshold": 0.95,
+        "sparsity": 0.99821,
+        "archive_bytes": 8115,
+        "ratio": 259.31,
+        "cosine": 0.615041,
+        "payload_free_bytes": 6737
+      },
+      "crossings": [
+        {
+          "level": 25,
+          "threshold": 0.0,
+          "sparsity": 0.0,
+          "ratio": 29.11,
+          "cosine": 0.918893,
+          "archive_bytes": 72300,
+          "between": null
+        },
+        {
+          "level": 50,
+          "threshold": 0.85,
+          "sparsity": 0.92563,
+          "ratio": 57.65,
+          "cosine": 0.684753,
+          "archive_bytes": 36499,
+          "between": {
+            "threshold_below": 0.8,
+            "sparsity_below": 0.87144,
+            "ratio_below": 40.96
+          }
+        },
+        {
+          "level": 100,
+          "threshold": 0.9,
+          "sparsity": 0.97443,
+          "ratio": 107.85,
+          "cosine": 0.637543,
+          "archive_bytes": 19511,
+          "between": {
+            "threshold_below": 0.88,
+            "sparsity_below": 0.95641,
+            "ratio_below": 79.85
+          }
+        }
+      ]
+    },
+    {
+      "key": "deflate_fp16",
+      "container": "deflate",
+      "side_dtype": "fp16",
+      "floor_kind": "payload_free_file",
+      "floor_bytes": 4933,
+      "non_payload_bytes": 6755,
+      "payload_free_floor_bytes": 4933,
+      "ratio_ceiling": 426.6,
+      "best": {
+        "threshold": 0.95,
+        "sparsity": 0.99821,
+        "archive_bytes": 6401,
+        "ratio": 328.75,
+        "cosine": 0.615041,
+        "payload_free_bytes": 4946
+      },
+      "crossings": [
+        {
+          "level": 25,
+          "threshold": 0.0,
+          "sparsity": 0.0,
+          "ratio": 29.6,
+          "cosine": 0.918893,
+          "archive_bytes": 71092,
+          "between": null
+        },
+        {
+          "level": 50,
+          "threshold": 0.85,
+          "sparsity": 0.92563,
+          "ratio": 59.8,
+          "cosine": 0.684753,
+          "archive_bytes": 35187,
+          "between": {
+            "threshold_below": 0.8,
+            "sparsity_below": 0.87144,
+            "ratio_below": 42.04
+          }
+        },
+        {
+          "level": 100,
+          "threshold": 0.9,
+          "sparsity": 0.97443,
+          "ratio": 116.36,
+          "cosine": 0.637543,
+          "archive_bytes": 18084,
+          "between": {
+            "threshold_below": 0.88,
+            "sparsity_below": 0.95641,
+            "ratio_below": 84.28
+          }
+        }
+      ]
     }
   ],
   "rows": [
@@ -58,15 +249,48 @@
       "ideal_payload_bytes": 65536.0,
       "payload_bytes": 65545.0,
       "payload_shortfall_percent": 0.01,
-      "archive_packed_bytes": 78417,
-      "non_payload_bytes": 12872,
-      "scales_bytes": 5120,
-      "verbatim_bytes": 7168,
-      "framing_bytes": 584,
-      "ratio": 26.83,
-      "ideal_ratio": 32.1,
-      "cosine": 0.91889,
-      "round_trip": true
+      "archive": {
+        "packed_fp32": {
+          "bytes": 78417,
+          "ratio": 26.83,
+          "cosine": 0.918887,
+          "scales_bytes": 5120,
+          "verbatim_bytes": 7168,
+          "non_payload_bytes": 12872,
+          "payload_free_bytes": 12839,
+          "round_trip": true
+        },
+        "deflate_fp32": {
+          "bytes": 76194,
+          "ratio": 27.62,
+          "cosine": 0.918887,
+          "scales_bytes": 5120,
+          "verbatim_bytes": 7168,
+          "non_payload_bytes": null,
+          "payload_free_bytes": 9865,
+          "round_trip": true
+        },
+        "packed_fp16": {
+          "bytes": 72300,
+          "ratio": 29.11,
+          "cosine": 0.918893,
+          "scales_bytes": 2560,
+          "verbatim_bytes": 3584,
+          "non_payload_bytes": 6755,
+          "payload_free_bytes": 6724,
+          "round_trip": true
+        },
+        "deflate_fp16": {
+          "bytes": 71092,
+          "ratio": 29.6,
+          "cosine": 0.918893,
+          "scales_bytes": 2560,
+          "verbatim_bytes": 3584,
+          "non_payload_bytes": null,
+          "payload_free_bytes": 4933,
+          "round_trip": true
+        }
+      }
     },
     {
       "threshold": 0.1,
@@ -77,15 +301,48 @@
       "ideal_payload_bytes": 90875.1,
       "payload_bytes": 90882.0,
       "payload_shortfall_percent": 0.01,
-      "archive_packed_bytes": 103781,
-      "non_payload_bytes": 12899,
-      "scales_bytes": 5120,
-      "verbatim_bytes": 7168,
-      "framing_bytes": 611,
-      "ratio": 20.28,
-      "ideal_ratio": 23.2,
-      "cosine": 0.94172,
-      "round_trip": true
+      "archive": {
+        "packed_fp32": {
+          "bytes": 103781,
+          "ratio": 20.28,
+          "cosine": 0.941715,
+          "scales_bytes": 5120,
+          "verbatim_bytes": 7168,
+          "non_payload_bytes": 12899,
+          "payload_free_bytes": 12858,
+          "round_trip": true
+        },
+        "deflate_fp32": {
+          "bytes": 101535,
+          "ratio": 20.73,
+          "cosine": 0.941715,
+          "scales_bytes": 5120,
+          "verbatim_bytes": 7168,
+          "non_payload_bytes": null,
+          "payload_free_bytes": 9884,
+          "round_trip": true
+        },
+        "packed_fp16": {
+          "bytes": 97663,
+          "ratio": 21.55,
+          "cosine": 0.941725,
+          "scales_bytes": 2560,
+          "verbatim_bytes": 3584,
+          "non_payload_bytes": 6781,
+          "payload_free_bytes": 6742,
+          "round_trip": true
+        },
+        "deflate_fp16": {
+          "bytes": 96459,
+          "ratio": 21.82,
+          "cosine": 0.941725,
+          "scales_bytes": 2560,
+          "verbatim_bytes": 3584,
+          "non_payload_bytes": null,
+          "payload_free_bytes": 4952,
+          "round_trip": true
+        }
+      }
     },
     {
       "threshold": 0.2,
@@ -96,15 +353,48 @@
       "ideal_payload_bytes": 100765.1,
       "payload_bytes": 100770.0,
       "payload_shortfall_percent": 0.0,
-      "archive_packed_bytes": 113669,
-      "non_payload_bytes": 12899,
-      "scales_bytes": 5120,
-      "verbatim_bytes": 7168,
-      "framing_bytes": 611,
-      "ratio": 18.51,
-      "ideal_ratio": 20.9,
-      "cosine": 0.95406,
-      "round_trip": true
+      "archive": {
+        "packed_fp32": {
+          "bytes": 113669,
+          "ratio": 18.51,
+          "cosine": 0.954064,
+          "scales_bytes": 5120,
+          "verbatim_bytes": 7168,
+          "non_payload_bytes": 12899,
+          "payload_free_bytes": 12855,
+          "round_trip": true
+        },
+        "deflate_fp32": {
+          "bytes": 111468,
+          "ratio": 18.88,
+          "cosine": 0.954064,
+          "scales_bytes": 5120,
+          "verbatim_bytes": 7168,
+          "non_payload_bytes": null,
+          "payload_free_bytes": 9886,
+          "round_trip": true
+        },
+        "packed_fp16": {
+          "bytes": 107553,
+          "ratio": 19.57,
+          "cosine": 0.95407,
+          "scales_bytes": 2560,
+          "verbatim_bytes": 3584,
+          "non_payload_bytes": 6783,
+          "payload_free_bytes": 6740,
+          "round_trip": true
+        },
+        "deflate_fp16": {
+          "bytes": 106357,
+          "ratio": 19.79,
+          "cosine": 0.95407,
+          "scales_bytes": 2560,
+          "verbatim_bytes": 3584,
+          "non_payload_bytes": null,
+          "payload_free_bytes": 4957,
+          "round_trip": true
+        }
+      }
     },
     {
       "threshold": 0.3,
@@ -115,15 +405,48 @@
       "ideal_payload_bytes": 103860.9,
       "payload_bytes": 103862.0,
       "payload_shortfall_percent": 0.0,
-      "archive_packed_bytes": 116757,
-      "non_payload_bytes": 12895,
-      "scales_bytes": 5120,
-      "verbatim_bytes": 7168,
-      "framing_bytes": 607,
-      "ratio": 18.02,
-      "ideal_ratio": 20.3,
-      "cosine": 0.95507,
-      "round_trip": true
+      "archive": {
+        "packed_fp32": {
+          "bytes": 116757,
+          "ratio": 18.02,
+          "cosine": 0.955067,
+          "scales_bytes": 5120,
+          "verbatim_bytes": 7168,
+          "non_payload_bytes": 12895,
+          "payload_free_bytes": 12857,
+          "round_trip": true
+        },
+        "deflate_fp32": {
+          "bytes": 114548,
+          "ratio": 18.37,
+          "cosine": 0.955067,
+          "scales_bytes": 5120,
+          "verbatim_bytes": 7168,
+          "non_payload_bytes": null,
+          "payload_free_bytes": 9886,
+          "round_trip": true
+        },
+        "packed_fp16": {
+          "bytes": 110645,
+          "ratio": 19.02,
+          "cosine": 0.955071,
+          "scales_bytes": 2560,
+          "verbatim_bytes": 3584,
+          "non_payload_bytes": 6783,
+          "payload_free_bytes": 6741,
+          "round_trip": true
+        },
+        "deflate_fp16": {
+          "bytes": 109446,
+          "ratio": 19.23,
+          "cosine": 0.955071,
+          "scales_bytes": 2560,
+          "verbatim_bytes": 3584,
+          "non_payload_bytes": null,
+          "payload_free_bytes": 4952,
+          "round_trip": true
+        }
+      }
     },
     {
       "threshold": 0.5,
@@ -134,15 +457,48 @@
       "ideal_payload_bytes": 95102.5,
       "payload_bytes": 95091.0,
       "payload_shortfall_percent": -0.01,
-      "archive_packed_bytes": 107992,
-      "non_payload_bytes": 12901,
-      "scales_bytes": 5120,
-      "verbatim_bytes": 7168,
-      "framing_bytes": 613,
-      "ratio": 19.49,
-      "ideal_ratio": 22.1,
-      "cosine": 0.91787,
-      "round_trip": true
+      "archive": {
+        "packed_fp32": {
+          "bytes": 107992,
+          "ratio": 19.49,
+          "cosine": 0.917871,
+          "scales_bytes": 5120,
+          "verbatim_bytes": 7168,
+          "non_payload_bytes": 12901,
+          "payload_free_bytes": 12859,
+          "round_trip": true
+        },
+        "deflate_fp32": {
+          "bytes": 105763,
+          "ratio": 19.9,
+          "cosine": 0.917871,
+          "scales_bytes": 5120,
+          "verbatim_bytes": 7168,
+          "non_payload_bytes": null,
+          "payload_free_bytes": 9890,
+          "round_trip": true
+        },
+        "packed_fp16": {
+          "bytes": 101878,
+          "ratio": 20.66,
+          "cosine": 0.917869,
+          "scales_bytes": 2560,
+          "verbatim_bytes": 3584,
+          "non_payload_bytes": 6787,
+          "payload_free_bytes": 6742,
+          "round_trip": true
+        },
+        "deflate_fp16": {
+          "bytes": 100672,
+          "ratio": 20.9,
+          "cosine": 0.917869,
+          "scales_bytes": 2560,
+          "verbatim_bytes": 3584,
+          "non_payload_bytes": null,
+          "payload_free_bytes": 4954,
+          "round_trip": true
+        }
+      }
     },
     {
       "threshold": 0.7,
@@ -153,15 +509,48 @@
       "ideal_payload_bytes": 67372.9,
       "payload_bytes": 67330.0,
       "payload_shortfall_percent": -0.06,
-      "archive_packed_bytes": 80232,
-      "non_payload_bytes": 12902,
-      "scales_bytes": 5120,
-      "verbatim_bytes": 7168,
-      "framing_bytes": 614,
-      "ratio": 26.23,
-      "ideal_ratio": 31.2,
-      "cosine": 0.81578,
-      "round_trip": true
+      "archive": {
+        "packed_fp32": {
+          "bytes": 80232,
+          "ratio": 26.23,
+          "cosine": 0.815779,
+          "scales_bytes": 5120,
+          "verbatim_bytes": 7168,
+          "non_payload_bytes": 12902,
+          "payload_free_bytes": 12861,
+          "round_trip": true
+        },
+        "deflate_fp32": {
+          "bytes": 78007,
+          "ratio": 26.98,
+          "cosine": 0.815779,
+          "scales_bytes": 5120,
+          "verbatim_bytes": 7168,
+          "non_payload_bytes": null,
+          "payload_free_bytes": 9891,
+          "round_trip": true
+        },
+        "packed_fp16": {
+          "bytes": 74113,
+          "ratio": 28.39,
+          "cosine": 0.815782,
+          "scales_bytes": 2560,
+          "verbatim_bytes": 3584,
+          "non_payload_bytes": 6783,
+          "payload_free_bytes": 6742,
+          "round_trip": true
+        },
+        "deflate_fp16": {
+          "bytes": 72900,
+          "ratio": 28.87,
+          "cosine": 0.815782,
+          "scales_bytes": 2560,
+          "verbatim_bytes": 3584,
+          "non_payload_bytes": null,
+          "payload_free_bytes": 4954,
+          "round_trip": true
+        }
+      }
     },
     {
       "threshold": 0.8,
@@ -172,15 +561,48 @@
       "ideal_payload_bytes": 44698.6,
       "payload_bytes": 44594.0,
       "payload_shortfall_percent": -0.23,
-      "archive_packed_bytes": 57495,
-      "non_payload_bytes": 12901,
-      "scales_bytes": 5120,
-      "verbatim_bytes": 7168,
-      "framing_bytes": 613,
-      "ratio": 36.6,
-      "ideal_ratio": 47.1,
-      "cosine": 0.73425,
-      "round_trip": true
+      "archive": {
+        "packed_fp32": {
+          "bytes": 57495,
+          "ratio": 36.6,
+          "cosine": 0.734253,
+          "scales_bytes": 5120,
+          "verbatim_bytes": 7168,
+          "non_payload_bytes": 12901,
+          "payload_free_bytes": 12860,
+          "round_trip": true
+        },
+        "deflate_fp32": {
+          "bytes": 55130,
+          "ratio": 38.17,
+          "cosine": 0.734253,
+          "scales_bytes": 5120,
+          "verbatim_bytes": 7168,
+          "non_payload_bytes": null,
+          "payload_free_bytes": 9891,
+          "round_trip": true
+        },
+        "packed_fp16": {
+          "bytes": 51378,
+          "ratio": 40.96,
+          "cosine": 0.734253,
+          "scales_bytes": 2560,
+          "verbatim_bytes": 3584,
+          "non_payload_bytes": 6784,
+          "payload_free_bytes": 6743,
+          "round_trip": true
+        },
+        "deflate_fp16": {
+          "bytes": 50055,
+          "ratio": 42.04,
+          "cosine": 0.734253,
+          "scales_bytes": 2560,
+          "verbatim_bytes": 3584,
+          "non_payload_bytes": null,
+          "payload_free_bytes": 4957,
+          "round_trip": true
+        }
+      }
     },
     {
       "threshold": 0.85,
@@ -191,15 +613,48 @@
       "ideal_payload_bytes": 29911.2,
       "payload_bytes": 29720.0,
       "payload_shortfall_percent": -0.64,
-      "archive_packed_bytes": 42621,
-      "non_payload_bytes": 12901,
-      "scales_bytes": 5120,
-      "verbatim_bytes": 7168,
-      "framing_bytes": 613,
-      "ratio": 49.37,
-      "ideal_ratio": 70.4,
-      "cosine": 0.68475,
-      "round_trip": true
+      "archive": {
+        "packed_fp32": {
+          "bytes": 42621,
+          "ratio": 49.37,
+          "cosine": 0.684753,
+          "scales_bytes": 5120,
+          "verbatim_bytes": 7168,
+          "non_payload_bytes": 12901,
+          "payload_free_bytes": 12860,
+          "round_trip": true
+        },
+        "deflate_fp32": {
+          "bytes": 40237,
+          "ratio": 52.3,
+          "cosine": 0.684753,
+          "scales_bytes": 5120,
+          "verbatim_bytes": 7168,
+          "non_payload_bytes": null,
+          "payload_free_bytes": 9893,
+          "round_trip": true
+        },
+        "packed_fp16": {
+          "bytes": 36499,
+          "ratio": 57.65,
+          "cosine": 0.684753,
+          "scales_bytes": 2560,
+          "verbatim_bytes": 3584,
+          "non_payload_bytes": 6779,
+          "payload_free_bytes": 6744,
+          "round_trip": true
+        },
+        "deflate_fp16": {
+          "bytes": 35187,
+          "ratio": 59.8,
+          "cosine": 0.684753,
+          "scales_bytes": 2560,
+          "verbatim_bytes": 3584,
+          "non_payload_bytes": null,
+          "payload_free_bytes": 4955,
+          "round_trip": true
+        }
+      }
     },
     {
       "threshold": 0.86,
@@ -210,15 +665,48 @@
       "ideal_payload_bytes": 26571.9,
       "payload_bytes": 26363.0,
       "payload_shortfall_percent": -0.79,
-      "archive_packed_bytes": 39260,
-      "non_payload_bytes": 12897,
-      "scales_bytes": 5120,
-      "verbatim_bytes": 7168,
-      "framing_bytes": 609,
-      "ratio": 53.6,
-      "ideal_ratio": 79.2,
-      "cosine": 0.67445,
-      "round_trip": true
+      "archive": {
+        "packed_fp32": {
+          "bytes": 39260,
+          "ratio": 53.6,
+          "cosine": 0.674447,
+          "scales_bytes": 5120,
+          "verbatim_bytes": 7168,
+          "non_payload_bytes": 12897,
+          "payload_free_bytes": 12860,
+          "round_trip": true
+        },
+        "deflate_fp32": {
+          "bytes": 36875,
+          "ratio": 57.07,
+          "cosine": 0.674447,
+          "scales_bytes": 5120,
+          "verbatim_bytes": 7168,
+          "non_payload_bytes": null,
+          "payload_free_bytes": 9893,
+          "round_trip": true
+        },
+        "packed_fp16": {
+          "bytes": 33144,
+          "ratio": 63.49,
+          "cosine": 0.674447,
+          "scales_bytes": 2560,
+          "verbatim_bytes": 3584,
+          "non_payload_bytes": 6781,
+          "payload_free_bytes": 6742,
+          "round_trip": true
+        },
+        "deflate_fp16": {
+          "bytes": 31791,
+          "ratio": 66.19,
+          "cosine": 0.674447,
+          "scales_bytes": 2560,
+          "verbatim_bytes": 3584,
+          "non_payload_bytes": null,
+          "payload_free_bytes": 4955,
+          "round_trip": true
+        }
+      }
     },
     {
       "threshold": 0.88,
@@ -229,15 +717,48 @@
       "ideal_payload_bytes": 19799.1,
       "payload_bytes": 19573.0,
       "payload_shortfall_percent": -1.14,
-      "archive_packed_bytes": 32471,
-      "non_payload_bytes": 12898,
-      "scales_bytes": 5120,
-      "verbatim_bytes": 7168,
-      "framing_bytes": 610,
-      "ratio": 64.81,
-      "ideal_ratio": 106.3,
-      "cosine": 0.65497,
-      "round_trip": true
+      "archive": {
+        "packed_fp32": {
+          "bytes": 32471,
+          "ratio": 64.81,
+          "cosine": 0.654971,
+          "scales_bytes": 5120,
+          "verbatim_bytes": 7168,
+          "non_payload_bytes": 12898,
+          "payload_free_bytes": 12859,
+          "round_trip": true
+        },
+        "deflate_fp32": {
+          "bytes": 30011,
+          "ratio": 70.12,
+          "cosine": 0.654971,
+          "scales_bytes": 5120,
+          "verbatim_bytes": 7168,
+          "non_payload_bytes": null,
+          "payload_free_bytes": 9892,
+          "round_trip": true
+        },
+        "packed_fp16": {
+          "bytes": 26353,
+          "ratio": 79.85,
+          "cosine": 0.654971,
+          "scales_bytes": 2560,
+          "verbatim_bytes": 3584,
+          "non_payload_bytes": 6780,
+          "payload_free_bytes": 6743,
+          "round_trip": true
+        },
+        "deflate_fp16": {
+          "bytes": 24969,
+          "ratio": 84.28,
+          "cosine": 0.654971,
+          "scales_bytes": 2560,
+          "verbatim_bytes": 3584,
+          "non_payload_bytes": null,
+          "payload_free_bytes": 4947,
+          "round_trip": true
+        }
+      }
     },
     {
       "threshold": 0.9,
@@ -248,15 +769,48 @@
       "ideal_payload_bytes": 12927.5,
       "payload_bytes": 12737.0,
       "payload_shortfall_percent": -1.47,
-      "archive_packed_bytes": 25630,
-      "non_payload_bytes": 12893,
-      "scales_bytes": 5120,
-      "verbatim_bytes": 7168,
-      "framing_bytes": 605,
-      "ratio": 82.1,
-      "ideal_ratio": 162.8,
-      "cosine": 0.63754,
-      "round_trip": true
+      "archive": {
+        "packed_fp32": {
+          "bytes": 25630,
+          "ratio": 82.1,
+          "cosine": 0.637543,
+          "scales_bytes": 5120,
+          "verbatim_bytes": 7168,
+          "non_payload_bytes": 12893,
+          "payload_free_bytes": 12857,
+          "round_trip": true
+        },
+        "deflate_fp32": {
+          "bytes": 23075,
+          "ratio": 91.19,
+          "cosine": 0.637543,
+          "scales_bytes": 5120,
+          "verbatim_bytes": 7168,
+          "non_payload_bytes": null,
+          "payload_free_bytes": 9889,
+          "round_trip": true
+        },
+        "packed_fp16": {
+          "bytes": 19511,
+          "ratio": 107.85,
+          "cosine": 0.637543,
+          "scales_bytes": 2560,
+          "verbatim_bytes": 3584,
+          "non_payload_bytes": 6774,
+          "payload_free_bytes": 6739,
+          "round_trip": true
+        },
+        "deflate_fp16": {
+          "bytes": 18084,
+          "ratio": 116.36,
+          "cosine": 0.637543,
+          "scales_bytes": 2560,
+          "verbatim_bytes": 3584,
+          "non_payload_bytes": null,
+          "payload_free_bytes": 4951,
+          "round_trip": true
+        }
+      }
     },
     {
       "threshold": 0.91,
@@ -267,15 +821,48 @@
       "ideal_payload_bytes": 9669.2,
       "payload_bytes": 9529.0,
       "payload_shortfall_percent": -1.45,
-      "archive_packed_bytes": 22426,
-      "non_payload_bytes": 12897,
-      "scales_bytes": 5120,
-      "verbatim_bytes": 7168,
-      "framing_bytes": 609,
-      "ratio": 93.83,
-      "ideal_ratio": 217.6,
-      "cosine": 0.63031,
-      "round_trip": true
+      "archive": {
+        "packed_fp32": {
+          "bytes": 22426,
+          "ratio": 93.83,
+          "cosine": 0.630311,
+          "scales_bytes": 5120,
+          "verbatim_bytes": 7168,
+          "non_payload_bytes": 12897,
+          "payload_free_bytes": 12858,
+          "round_trip": true
+        },
+        "deflate_fp32": {
+          "bytes": 19782,
+          "ratio": 106.38,
+          "cosine": 0.630311,
+          "scales_bytes": 5120,
+          "verbatim_bytes": 7168,
+          "non_payload_bytes": null,
+          "payload_free_bytes": 9888,
+          "round_trip": true
+        },
+        "packed_fp16": {
+          "bytes": 16304,
+          "ratio": 129.07,
+          "cosine": 0.630311,
+          "scales_bytes": 2560,
+          "verbatim_bytes": 3584,
+          "non_payload_bytes": 6775,
+          "payload_free_bytes": 6742,
+          "round_trip": true
+        },
+        "deflate_fp16": {
+          "bytes": 14798,
+          "ratio": 142.2,
+          "cosine": 0.630311,
+          "scales_bytes": 2560,
+          "verbatim_bytes": 3584,
+          "non_payload_bytes": null,
+          "payload_free_bytes": 4948,
+          "round_trip": true
+        }
+      }
     },
     {
       "threshold": 0.92,
@@ -286,15 +873,48 @@
       "ideal_payload_bytes": 6800.8,
       "payload_bytes": 6700.0,
       "payload_shortfall_percent": -1.48,
-      "archive_packed_bytes": 19593,
-      "non_payload_bytes": 12893,
-      "scales_bytes": 5120,
-      "verbatim_bytes": 7168,
-      "framing_bytes": 605,
-      "ratio": 107.4,
-      "ideal_ratio": 309.4,
-      "cosine": 0.62441,
-      "round_trip": true
+      "archive": {
+        "packed_fp32": {
+          "bytes": 19593,
+          "ratio": 107.4,
+          "cosine": 0.624413,
+          "scales_bytes": 5120,
+          "verbatim_bytes": 7168,
+          "non_payload_bytes": 12893,
+          "payload_free_bytes": 12860,
+          "round_trip": true
+        },
+        "deflate_fp32": {
+          "bytes": 16915,
+          "ratio": 124.41,
+          "cosine": 0.624413,
+          "scales_bytes": 5120,
+          "verbatim_bytes": 7168,
+          "non_payload_bytes": null,
+          "payload_free_bytes": 9891,
+          "round_trip": true
+        },
+        "packed_fp16": {
+          "bytes": 13473,
+          "ratio": 156.19,
+          "cosine": 0.624414,
+          "scales_bytes": 2560,
+          "verbatim_bytes": 3584,
+          "non_payload_bytes": 6773,
+          "payload_free_bytes": 6741,
+          "round_trip": true
+        },
+        "deflate_fp16": {
+          "bytes": 11911,
+          "ratio": 176.67,
+          "cosine": 0.624414,
+          "scales_bytes": 2560,
+          "verbatim_bytes": 3584,
+          "non_payload_bytes": null,
+          "payload_free_bytes": 4949,
+          "round_trip": true
+        }
+      }
     },
     {
       "threshold": 0.95,
@@ -305,15 +925,48 @@
       "ideal_payload_bytes": 1353.8,
       "payload_bytes": 1348.0,
       "payload_shortfall_percent": -0.43,
-      "archive_packed_bytes": 14231,
-      "non_payload_bytes": 12883,
-      "scales_bytes": 5120,
-      "verbatim_bytes": 7168,
-      "framing_bytes": 595,
-      "ratio": 147.87,
-      "ideal_ratio": 1554.4,
-      "cosine": 0.61504,
-      "round_trip": true
+      "archive": {
+        "packed_fp32": {
+          "bytes": 14231,
+          "ratio": 147.87,
+          "cosine": 0.615041,
+          "scales_bytes": 5120,
+          "verbatim_bytes": 7168,
+          "non_payload_bytes": 12883,
+          "payload_free_bytes": 12855,
+          "round_trip": true
+        },
+        "deflate_fp32": {
+          "bytes": 11338,
+          "ratio": 185.6,
+          "cosine": 0.615041,
+          "scales_bytes": 5120,
+          "verbatim_bytes": 7168,
+          "non_payload_bytes": null,
+          "payload_free_bytes": 9879,
+          "round_trip": true
+        },
+        "packed_fp16": {
+          "bytes": 8115,
+          "ratio": 259.31,
+          "cosine": 0.615041,
+          "scales_bytes": 2560,
+          "verbatim_bytes": 3584,
+          "non_payload_bytes": 6767,
+          "payload_free_bytes": 6737,
+          "round_trip": true
+        },
+        "deflate_fp16": {
+          "bytes": 6401,
+          "ratio": 328.75,
+          "cosine": 0.615041,
+          "scales_bytes": 2560,
+          "verbatim_bytes": 3584,
+          "non_payload_bytes": null,
+          "payload_free_bytes": 4946,
+          "round_trip": true
+        }
+      }
     }
   ]
 }

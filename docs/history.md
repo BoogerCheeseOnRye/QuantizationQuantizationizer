@@ -867,9 +867,15 @@ and keeps only the open items.
   10.84% sparsity, **0.0206** against 0.0207 at 99.82%) and sits *below* it at the sparse end, where
   the surviving signs cost 0.89 bits each rather than the full bit the term assumes. The ratio does
   not follow: 5,120 B of scales, 7,168 B of verbatim tensors and ~600 B of framing never move, so a
-  free payload would still leave 12,872 B and the ceiling is **163.5×**. The best measured is
-  **147.87×** at 99.82% sparsity (14,231 B), 9.5× short of the 1402.6× the table implied there and
-  8.6× inside its own overhead-free ceiling. Measured, **50× needs 92.56–93.63% sparsity** rather
-  than 91% and **100× needs 98.21–98.83%** rather than 95%, and the ratio is U-shaped: 26.83× with
+  free payload would still leave 12,872 B, so a **packed file with fp32 scales** cannot pass
+  **163.5×** — the scope the first commit's "any sparse archive" overreached. The same fourteen
+  archives written deflated, with fp16 side channels, or both, have floors of 9,865 / 6,755 /
+  4,933 B and ceilings of **213.3× / 311.5× / 426.6×**, the last measuring **6,401 B (328.75×)**
+  at 99.82% (Table 122). The best packed ratio is **147.87×** at 99.82% sparsity (14,231 B), 9.5×
+  short of the 1402.6× the table implied there and 8.6× inside its own overhead-free ceiling —
+  4.3× and 3.3× against the loosest file. Measured in the packed file, **50× needs 92.56–93.63%
+  sparsity** rather than 91% and **100× needs 98.21–98.83%** rather than 95% (deflated: 87.14–
+  92.56% and 97.44–98.21%; half precision puts 100× at 95.64–97.44%), and the ratio is U-shaped:
+  26.83× with
   nothing dropped, 18.02× at 32.61%, back to 26.23× only at 76.26%. Data:
   `docs/data/sparse_ideal.json`.

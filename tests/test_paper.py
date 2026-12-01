@@ -3552,50 +3552,93 @@ def test_the_header_measured_field_by_field():
 
 
 def test_the_ideal_sparse_code_and_where_the_ratio_stops():
-    """§5.106: the payload meets the ideal, the non-payload sets the ceiling, 50× misses 91%."""
+    """§5.106: the payload meets the ideal, and the ceiling belongs to one of four files."""
     payload = json.loads((PAPER.parent / "data" / "sparse_ideal.json").read_text(
         encoding="utf-8"))
     rows = payload["rows"]
     assert len(rows) == 14
 
-    # Sparsity is what the artifact records; the ideal rate has to follow from it, and every
-    # file has to be its payload plus the bytes no threshold touches.
+    # Sparsity is what the artifact records; the ideal rate has to follow from it, both packed
+    # files have to be their payload plus the bytes no threshold touches, and every file has to
+    # survive its own container.
     for row in rows:
         p0 = row["sparsity"]
         entropy = 0.0 if p0 <= 0.0 or p0 >= 1.0 else (
             -p0 * math.log2(p0) - (1 - p0) * math.log2(1 - p0))
         assert abs(row["ideal_bits_per_weight"] - (entropy + 1 - p0)) < 1e-3
-        assert row["round_trip"] is True
-        assert abs(row["archive_packed_bytes"]
-                   - (row["payload_bytes"] + row["non_payload_bytes"])) <= 1
-        assert row["scales_bytes"] == 5120 and row["verbatim_bytes"] == 7168
+        for file in row["archive"].values():
+            assert file["round_trip"] is True
+        packed = row["archive"]["packed_fp32"]
+        assert packed["scales_bytes"] == 5120 and packed["verbatim_bytes"] == 7168
+        assert abs(packed["bytes"] - (row["payload_bytes"] + packed["non_payload_bytes"])) <= 1
+        # Half precision halves both side channels and changes nothing in the payload.
+        half = row["archive"]["packed_fp16"]
+        assert half["scales_bytes"] == 2560 and half["verbatim_bytes"] == 3584
+        assert abs(half["bytes"] - (row["payload_bytes"] + half["non_payload_bytes"])) <= 1
+        for side in ("fp32", "fp16"):
+            assert row["archive"][f"deflate_{side}"]["bytes"] \
+                < row["archive"][f"packed_{side}"]["bytes"]
 
     # The measured payload meets the ideal at every stop, and sits under it at the sparse end.
     assert max(abs(row["payload_shortfall_percent"]) for row in rows) < 2.0
     assert rows[-1]["payload_bits_per_weight"] < rows[-1]["ideal_bits_per_weight"]
 
-    # The bytes sparsity cannot touch move by 30 B and set the ceiling.
-    spread = [row["non_payload_bytes"] for row in rows]
+    # The bytes sparsity cannot touch, and the ceiling each of the four files sets.
+    spread = [row["archive"]["packed_fp32"]["non_payload_bytes"] for row in rows]
     assert min(spread) == 12872 and max(spread) - min(spread) == 30
-    assert payload["ratio_ceiling"] == 163.5
-    assert rows[-1]["archive_packed_bytes"] == 14231 and rows[-1]["ratio"] == 147.87
+    assert [entry["key"] for entry in payload["variants"]] == [
+        "packed_fp32", "deflate_fp32", "packed_fp16", "deflate_fp16"]
+    floors = {entry["key"]: (entry["floor_bytes"], entry["ratio_ceiling"])
+              for entry in payload["variants"]}
+    assert floors == {"packed_fp32": (12872, 163.5), "deflate_fp32": (9865, 213.3),
+                      "packed_fp16": (6755, 311.5), "deflate_fp16": (4933, 426.6)}
+    for entry in payload["variants"]:
+        if entry["container"] == "packed":
+            assert entry["floor_kind"] == "non_payload"
+            assert entry["floor_bytes"] == min(
+                row["archive"][entry["key"]]["non_payload_bytes"] for row in rows)
+        else:
+            # One zlib stream cannot be subtracted, so the floor is the payload-free file.
+            assert entry["floor_kind"] == "payload_free_file"
+            assert entry["floor_bytes"] == min(
+                row["archive"][entry["key"]]["payload_free_bytes"] for row in rows)
+        assert abs(entry["floor_bytes"] * entry["ratio_ceiling"] - payload["fp32_bytes"]) \
+            < 0.005 * payload["fp32_bytes"]
+
+    # Every file's best stop is the sparsest one, and the smallest file is the deflated half one.
+    bests = {entry["key"]: (entry["best"]["archive_bytes"], entry["best"]["ratio"])
+             for entry in payload["variants"]}
+    assert bests == {"packed_fp32": (14231, 147.87), "deflate_fp32": (11338, 185.6),
+                     "packed_fp16": (8115, 259.31), "deflate_fp16": (6401, 328.75)}
+    assert all(entry["best"]["sparsity"] == 0.99821 for entry in payload["variants"])
+
+    # The windows move with the container as well as with the sparsity.
+    windows = {(entry["key"], stop["level"]): stop["sparsity"]
+               for entry in payload["variants"] for stop in entry["crossings"]}
+    assert windows[("packed_fp32", 50)] == 0.93634
+    assert windows[("packed_fp32", 100)] == 0.98827
+    assert windows[("deflate_fp32", 50)] == 0.92563
+    assert windows[("deflate_fp32", 100)] == 0.98208
+    assert windows[("packed_fp16", 100)] == 0.97443
+    assert windows[("deflate_fp16", 100)] == 0.97443
 
     # The ratio is not monotone: 26.83× with nothing dropped, 18.02× at a third, 26.23× at three
     # quarters, and the sparse rows only start paying past that.
-    assert [row["ratio"] for row in rows[:5]] == [26.83, 20.28, 18.51, 18.02, 19.49]
-    assert rows[5]["ratio"] == 26.23 and rows[5]["sparsity"] == 0.76262
+    ratios = [row["archive"]["packed_fp32"]["ratio"] for row in rows]
+    assert ratios[:5] == [26.83, 20.28, 18.51, 18.02, 19.49]
+    assert ratios[5] == 26.23 and rows[5]["sparsity"] == 0.76262
 
-    # 50× and 100× land where the measured file puts them, not where the payload-only table did.
-    crossings = {entry["level"]: entry for entry in payload["crossings"]}
-    assert crossings[50]["sparsity"] == 0.93634
-    assert crossings[50]["between"]["sparsity_below"] == 0.92563
-    assert crossings[100]["sparsity"] == 0.98827
-    assert crossings[100]["between"]["sparsity_below"] == 0.98208
+    # A container is lossless and fp16 is not, but it moves the measured cosine by under 1e-5.
+    for row in rows:
+        files = row["archive"]
+        assert files["deflate_fp32"]["cosine"] == files["packed_fp32"]["cosine"]
+        assert abs(files["packed_fp16"]["cosine"] - files["packed_fp32"]["cosine"]) <= 1.1e-5
 
     section = PAPER.read_text(encoding="utf-8").split("5.106 The ideal sparse code")[1]
     section = section.split("<h2>")[0]
-    for text in ("Table 121", "1.3867", "12,872", "163.5×", "147.87", "92.56%",
-                 "93.63%", "98.21%", "98.83%", "44.4×", "18,367"):
+    for text in ("Table 121", "Table 122", "1.3867", "12,872", "163.5×", "213.3×",
+                 "311.5×", "426.6×", "147.87", "185.60", "328.75", "9,865", "4,933",
+                 "92.56%", "93.63%", "98.21%", "98.83%", "44.4×", "18,367"):
         assert text in section, text
 
 
