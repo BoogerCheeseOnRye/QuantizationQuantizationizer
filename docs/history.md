@@ -774,3 +774,11 @@ and keeps only the open items.
   structure deflate misses is most of the gap. The bound charges no model, so it is optimistic; a
   hand-written order-1 range coder failed its round trip and no coded size is reported. Data:
   `docs/data/netlist_context.json`.
+- **§5.96** — The bound collected, and it loses. A textbook 32-bit interval coder with an adaptive
+  order-1 model now round-trips every stream (plus random bytes, a 500-byte run of zeros, and seeds
+  chosen to break it) and spends **5,115 B** against deflate's 3,390 — **50.9% worse**, on all nine
+  circuits, at **2.53× its own order-1 bound**. So §5.95's 4.44× is a floor nothing reached, and the
+  quotable gap is the measured **2.65×** against a deflated edge list (1.76× against this coder). The
+  loss is not adaptation cost — the coder falls furthest behind (1.65×) on the 6-bit multiplier, the
+  circuit that repeats itself most, where deflate's matches pay and a one-byte context cannot. Data:
+  `docs/data/netlist_coded.json`.

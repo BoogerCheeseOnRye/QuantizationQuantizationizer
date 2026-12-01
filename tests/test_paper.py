@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -3130,4 +3131,44 @@ def test_the_sparse_stream_has_a_floor_and_the_archive_is_far_above_it():
     section = PAPER.read_text(encoding="utf-8").split("5.95 The sparse stream")[1]
     section = section.split("<h2>")[0]
     for text in ("Table 105", "2,022 B", "4.44", "1.68", "0.555"):
+        assert text in section, text
+
+
+def test_the_order_one_coder_round_trips_and_still_loses_to_deflate():
+    """§5.96: the coder works, is measured, and is behind deflate on every circuit."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from netlist_coded import decode_bytes, encode_bytes
+
+    # The coder itself: skewed data shrinks, incompressible data expands, both survive.
+    for stream in (b"", b"\x07", bytes(range(20)), bytes([3] * 300),
+                   bytes([0, 1, 1, 2] * 50), bytes(range(256))):
+        coded = encode_bytes(stream)
+        assert decode_bytes(coded, len(stream)) == stream
+    assert len(encode_bytes(bytes([3] * 300))) < 300
+    assert len(encode_bytes(bytes(range(256)))) > 256
+
+    payload = json.loads((PAPER.parent / "data" / "netlist_coded.json").read_text(
+        encoding="utf-8"))
+    circuits = payload["circuits"]
+    assert len(circuits) == 9
+    assert all(circuit["round_trip"] for circuit in circuits)
+    assert [circuit["coded_bytes"] for circuit in circuits] == [
+        237, 509, 748, 778, 1906, 201, 273, 357, 106]
+    # It loses everywhere, and the loss is widest on the circuit that repeats itself most.
+    assert all(circuit["coded_bytes"] > circuit["deflated_bytes"] for circuit in circuits)
+    worst = max(circuits, key=lambda circuit: circuit["coded_over_deflate"])
+    assert worst["name"] == "6-bit multiplier"
+    assert abs(worst["coded_over_deflate"] - 1.649) < 0.01
+    totals = payload["totals"]
+    assert totals["coded_bytes"] == 5115 and totals["deflated_bytes"] == 3390
+    assert totals["coded_bytes"] == sum(circuit["coded_bytes"] for circuit in circuits)
+    assert abs(payload["coded_over_floor"] - 2.53) < 0.005
+    assert abs(payload["coded_above_deflate_percent"] - 50.9) < 0.05
+    assert abs(payload["archive_over_coded"] - 1.756) < 0.005
+    assert round(totals["coded_bytes"] / totals["connections"], 3) == 1.405
+    assert round(totals["archive"] / totals["deflated_bytes"], 2) == 2.65
+
+    section = PAPER.read_text(encoding="utf-8").split("5.96 The bound was not reachable")[1]
+    section = section.split("<h2>")[0]
+    for text in ("Table 106", "5,115", "50.9%", "2.53", "2.65×"):
         assert text in section, text

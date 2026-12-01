@@ -6656,6 +6656,73 @@
       <code>docs/data/netlist_context.json</code>.
     </p>
 
+    <h2>5.96 The bound was not reachable: an order-1 coder loses to deflate</h2>
+    <p>
+      §5.95 reported a floor and no coded size, because the coder written for it desynchronised. The
+      coder is written now and it round-trips: the textbook interval-subdivision coder — 32-bit
+      low/high, bit output with underflow counting, so there is no carry to mishandle — driving an
+      adaptive order-1 model with one frequency table per previous byte and nothing transmitted.
+      Every stream is decoded back and compared byte for byte, and it survives cases built to break
+      it: random bytes expand by one byte in 300, a run of 500 zeros shrinks to 87, and every one of
+      the nine circuits returns identical bytes. Both directions of all nine streams take 0.2 s, so
+      speed is not what limits the model.
+    </p>
+    <table>
+      <caption><strong>Table 106.</strong> The order-1 arithmetic coder against the deflated edge list
+      of §5.94 and the archive, on the same nine circuits. <em>coded</em> is the adaptive coder's
+      output; the last column is the coder over deflate, so a number above 1 means the coder lost.
+      All three are lossless.</caption>
+      <thead>
+        <tr><th>circuit</th><th>connections</th><th>coded</th><th>deflate</th><th>archive</th>
+        <th>coded ÷ deflate</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>8-bit adder</td><td>166</td><td>237</td><td>189</td><td>620</td><td>1.25</td></tr>
+        <tr><td>16-bit adder</td><td>342</td><td>509</td><td>356</td><td>897</td><td>1.43</td></tr>
+        <tr><td>24-bit adder</td><td>518</td><td>748</td><td>502</td><td>1,164</td><td>1.49</td></tr>
+        <tr><td>4-bit multiplier</td><td>562</td><td>778</td><td>520</td><td>1,264</td><td>1.50</td></tr>
+        <tr><td>6-bit multiplier</td><td>1,414</td><td>1,906</td><td>1,156</td><td>2,605</td><td>1.65</td></tr>
+        <tr><td>12-bit incrementer</td><td>133</td><td>201</td><td>156</td><td>566</td><td>1.29</td></tr>
+        <tr><td>16-bit incrementer</td><td>181</td><td>273</td><td>208</td><td>641</td><td>1.31</td></tr>
+        <tr><td>8-bit barrel shifter</td><td>241</td><td>357</td><td>224</td><td>763</td><td>1.59</td></tr>
+        <tr><td>4-to-16 decoder</td><td>84</td><td>106</td><td>79</td><td>460</td><td>1.34</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The coder loses on all nine. It spends 5,115 B where deflate spends 3,390, 50.9% more, or
+      1.405 B per connection against 0.931; and it lands at 2.53 times its own order-1 bound, which is
+      the part that matters. §5.95's 4.44× is a bound that no coder in this paper reached, and
+      presenting it beside a measured size was a mistake of the kind this arc keeps making: a bound
+      drawn as if it were an achievement. The number to quote is the measured one — the archive is
+      2.65× the deflated edge list — with the 4.44× available only as "above a floor nothing here
+      reached".
+    </p>
+    <p>
+      Why the coder loses is not adaptation cost, because that explanation predicts the wrong
+      ordering. If the model were paying to learn 256 tables from short streams, its disadvantage
+      would be largest on the 126-byte decoder and smallest on the 2,922-byte multiplier. It is the
+      other way round: 1.34 on the decoder, 1.65 on the multiplier, wider where there is more data to
+      learn from. What deflate has is matches — a schoolbook multiplier repeats its partial-product
+      rows, and a repeated row is a long run of identical bytes that an order-1 model cannot see
+      because it looks exactly one byte back. The multiplier is the circuit that repeats itself most
+      and the one where the coder falls furthest behind.
+    </p>
+    <p>
+      Three numbers now describe the same archive, and they are not interchangeable. Against the
+      deflated edge list it is 2.65× (measured, §5.94); against this coder 1.76× (measured, here,
+      2.466 against 1.405 B per connection); against the order-1 entropy of the stream 4.44× (a bound,
+      §5.95). In order of honesty they are quotable in reverse: the bound is the only one nothing had
+      to reach.
+    </p>
+    <p>
+      Limits. One model order, no match model, no mixing, no context beyond the previous byte — a PPM
+      or an LZ-plus-order-1 hybrid would land somewhere between 2,022 and 3,390 B, and the archive's
+      distance from it is not measured here. The coder is about 120 lines, deliberately plain, and its
+      50.9% deficit is a property of the model, not of the implementation's speed.
+      <code>python scripts/netlist_coded.py</code> reproduces the table and asserts every round trip.
+      Data: <code>docs/data/netlist_coded.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -6703,7 +6770,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 106.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 107.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -6791,11 +6858,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 107).
+      rule and the same coder (Table 108).
     </p>
     <table>
       <caption>
-        <strong>Table 107.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 108.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -6842,12 +6909,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 108 edits
+      an edit is representable only if it crosses a rounding boundary. Table 109 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 108.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 109.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

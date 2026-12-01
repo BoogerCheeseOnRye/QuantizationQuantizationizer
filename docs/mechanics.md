@@ -268,6 +268,14 @@ floor and the archive's 8,980 B is 4.44× (2.70–14.42× per circuit). The boun
 and charges no model — a real order-1 coder must pay for 256 contexts — so no coded figure is
 claimed; the arc's correction is therefore "4.4× above the sparse floor" rather than §5.94's 1.9×
 against one deflated strawman. `scripts/netlist_context.py`.
+
+Collecting that bound does not help the sparse case as much as the bound suggests. A textbook 32-bit
+interval coder with an adaptive order-1 model round-trips every stream and spends 5,115 B against
+deflate's 3,390 (50.9% worse, 1.405 against 0.931 B per connection) — 2.53× its own bound — because
+deflate matches repeated rows that a one-byte context cannot see. Three numbers describe the same
+archive and are not interchangeable: **2.65×** a deflated edge list (measured), **1.76×** the coded
+edge list (measured), **4.44×** the stream's order-1 entropy (a bound). Quote the first.
+`scripts/netlist_coded.py`.
 `recovery.py` trains after decompression through a plain `loss_fn(state)` callback:
 
 ```python
