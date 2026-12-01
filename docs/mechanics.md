@@ -276,6 +276,12 @@ deflate matches repeated rows that a one-byte context cannot see. Three numbers 
 archive and are not interchangeable: **2.65×** a deflated edge list (measured), **1.76×** the coded
 edge list (measured), **4.44×** the stream's order-1 entropy (a bound). Quote the first.
 `scripts/netlist_coded.py`.
+
+Composing matches with context does not beat the mature matcher: greedy LZ77 (32 KiB window, chain 32,
+min match 4) plus that coder in three streams spends 4,160 B, 18.7% below the pure coder and 22.7%
+above deflate, ahead on none of the nine. It does measure the repetition §5.96 inferred — 9.7% to
+35.1% of tokens are matches, peaking on the 6-bit multiplier — so the diagnosis holds while the
+implementation loses. `scripts/netlist_hybrid.py`.
 `recovery.py` trains after decompression through a plain `loss_fn(state)` callback:
 
 ```python

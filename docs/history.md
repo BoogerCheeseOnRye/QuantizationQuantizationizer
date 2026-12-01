@@ -782,3 +782,9 @@ and keeps only the open items.
   loss is not adaptation cost — the coder falls furthest behind (1.65×) on the 6-bit multiplier, the
   circuit that repeats itself most, where deflate's matches pay and a one-byte context cannot. Data:
   `docs/data/netlist_coded.json`.
+- **§5.97** — Composing the two mechanisms. Greedy LZ77 (32 KiB window, chain 32, lazy parsing absent)
+  plus §5.96's coder, three streams and every round trip asserted: **4,160 B**, 18.7% below the pure
+  coder and **22.7% above deflate**, ahead on 0 of 9. The mechanism was right and the matcher is not
+  good enough. What it does settle is §5.96's inference — match fractions run **9.7–35.1%** of tokens
+  and peak on the 6-bit multiplier, exactly where the pure coder fell furthest behind. Data:
+  `docs/data/netlist_hybrid.json`.

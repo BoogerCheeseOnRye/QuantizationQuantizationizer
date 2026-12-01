@@ -3172,3 +3172,49 @@ def test_the_order_one_coder_round_trips_and_still_loses_to_deflate():
     section = section.split("<h2>")[0]
     for text in ("Table 106", "5,115", "50.9%", "2.53", "2.65×"):
         assert text in section, text
+
+
+def test_the_hybrid_beats_both_coders_and_still_loses_to_deflate():
+    """§5.97: matches plus context helps, and the composed coder is still behind zlib."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from netlist_hybrid import lz77, round_trip, unlz77
+
+    for stream in (b"", b"abcd", b"abcabcabcabc", bytes([5] * 400), bytes(range(120))):
+        literals, packed, matches, tokens = lz77(stream)
+        assert unlz77(literals, packed, matches, tokens) == stream
+        assert round_trip(stream)["tokens"] == tokens
+
+    payload = json.loads((PAPER.parent / "data" / "netlist_hybrid.json").read_text(
+        encoding="utf-8"))
+    circuits = payload["circuits"]
+    assert len(circuits) == 9
+    assert all(circuit["round_trip"] for circuit in circuits)
+    assert [circuit["hybrid_bytes"] for circuit in circuits] == [
+        226, 438, 628, 649, 1425, 180, 232, 274, 108]
+    totals = payload["totals"]
+    assert totals["hybrid_bytes"] == 4160
+    assert totals["hybrid_bytes"] == sum(circuit["hybrid_bytes"] for circuit in circuits)
+    # It beats the pure coder on eight of nine and deflate on none: on the 126-byte decoder the
+    # token map costs more than the matches save (108 against 106).
+    ahead = [circuit["name"] for circuit in circuits
+             if circuit["hybrid_bytes"] < circuit["coded_bytes"]]
+    assert len(ahead) == 8 and "4-to-16 decoder" not in ahead
+    decoder = [circuit for circuit in circuits if circuit["name"] == "4-to-16 decoder"][0]
+    assert decoder["hybrid_bytes"] > decoder["coded_bytes"]
+    assert not any(circuit["hybrid_bytes"] < circuit["deflated_bytes"] for circuit in circuits)
+    assert payload["beats_deflate"] == 0
+    assert abs(payload["below_coded_percent"] - 18.7) < 0.05
+    assert abs(payload["below_deflate_percent"] + 22.7) < 0.05
+    assert round(totals["hybrid_bytes"] / totals["connections"], 3) == 1.143
+    assert abs(payload["archive_over_hybrid"] - 2.16) < 0.01
+    # The repetition peaks where the pure coder was worst.
+    peak = max(circuits, key=lambda circuit: circuit["match_fraction"])
+    assert peak["name"] == "6-bit multiplier"
+    assert abs(peak["match_fraction"] - 0.351) < 0.002
+    lowest = min(circuits, key=lambda circuit: circuit["match_fraction"])
+    assert lowest["name"] == "4-to-16 decoder"
+
+    section = PAPER.read_text(encoding="utf-8").split("5.97 Composing the two mechanisms")[1]
+    section = section.split("<h2>")[0]
+    for text in ("Table 107", "4,160 B", "18.7%", "22.7%", "35.1%"):
+        assert text in section, text

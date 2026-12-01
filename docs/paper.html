@@ -6723,6 +6723,82 @@
       Data: <code>docs/data/netlist_coded.json</code>.
     </p>
 
+    <h2>5.97 Composing the two mechanisms helps, and still loses to deflate</h2>
+    <p>
+      §5.96 ended on a specific claim: the stream wants matches and context, deflate having one and
+      the order-1 coder the other. That is testable by composing them, which is what a real
+      compressor does. Greedy LZ77 over a 32 KiB window, hash chains capped at 32 candidates and a
+      minimum match of four, splits the edge list into three streams — the literal bytes, a
+      one-bit-per-token map of which tokens are matches, and the match lengths and distances as
+      varints — and each stream goes to the adaptive order-1 coder of §5.96. The decoder walks the
+      map, and every stream and every reconstruction is compared to its input.
+    </p>
+    <table>
+      <caption><strong>Table 107.</strong> LZ77 plus the order-1 coder against deflate, the pure
+      coder and the archive, on the same nine circuits. <em>match %</em> is the fraction of tokens
+      that are back-references rather than literals, which is the repetition §5.96 could only infer.
+      All four sizes are lossless.</caption>
+      <thead>
+        <tr><th>circuit</th><th>connections</th><th>hybrid</th><th>deflate</th><th>order-1</th>
+        <th>archive</th><th>match %</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>8-bit adder</td><td>166</td><td>226</td><td>189</td><td>237</td><td>620</td>
+          <td>14.3</td></tr>
+        <tr><td>16-bit adder</td><td>342</td><td>438</td><td>356</td><td>509</td><td>897</td>
+          <td>23.2</td></tr>
+        <tr><td>24-bit adder</td><td>518</td><td>628</td><td>502</td><td>748</td><td>1,164</td>
+          <td>24.4</td></tr>
+        <tr><td>4-bit multiplier</td><td>562</td><td>649</td><td>520</td><td>778</td><td>1,264</td>
+          <td>28.8</td></tr>
+        <tr><td>6-bit multiplier</td><td>1,414</td><td>1,425</td><td>1,156</td><td>1,906</td>
+          <td>2,605</td><td>35.1</td></tr>
+        <tr><td>12-bit incrementer</td><td>133</td><td>180</td><td>156</td><td>201</td><td>566</td>
+          <td>12.4</td></tr>
+        <tr><td>16-bit incrementer</td><td>181</td><td>232</td><td>208</td><td>273</td><td>641</td>
+          <td>18.1</td></tr>
+        <tr><td>8-bit barrel shifter</td><td>241</td><td>274</td><td>224</td><td>357</td><td>763</td>
+          <td>20.0</td></tr>
+        <tr><td>4-to-16 decoder</td><td>84</td><td>108</td><td>79</td><td>106</td><td>460</td>
+          <td>9.7</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The composition helps and does not win. It spends 4,160 B, 18.7% less than the pure order-1
+      coder's 5,115, and 22.7% more than deflate's 3,390, on none of the nine circuits coming out
+      ahead — 1.143 B per connection against deflate's 0.931 and the archive's 2.466. Against the
+      pure coder it wins on eight of nine; on the 126-byte decoder the token map costs more than the
+      matches save, 108 B against 106. The hypothesis was right about the mechanism and the
+      implementation is not good enough: zlib matches with
+      lazy parsing over long hash chains and codes lengths and distances with its own tuned tables,
+      while this matcher takes the first good match greedily and splits its output into three small
+      streams, each paying a cold adaptive model.
+    </p>
+    <p>
+      What the section does settle is the inference §5.96 had to make from a size. Match fractions
+      run from 9.7% of tokens on the decoder to 35.1% on the 6-bit multiplier — and the multiplier is
+      exactly the circuit where the pure coder fell furthest behind deflate, 1.65×. The repetition
+      was real, it was measurable, and it was where the coder's loss pointed. Deflate's advantage over
+      this hybrid on that circuit is smaller in proportion than on the decoder (1.23× against 1.37×),
+      which is the odd shape of the result: where there is more to match, the hybrid's own matcher
+      closes more of the gap.
+    </p>
+    <p>
+      Five sizes now describe these nine circuits, in increasing order: the order-1 floor 2,022 B (a
+      bound), deflate 3,390 B, this hybrid 4,160 B, the pure order-1 coder 5,115 B, and the archive
+      8,980 B. The archive's quotable distance is unchanged by this section — 2.65× the best measured
+      sparse format — and the bound remains unreached by anything written here.
+    </p>
+    <p>
+      Limits. Greedy matching with a chain of 32 and no lazy parsing is a weaker matcher than zlib's,
+      by design and by time; the three-stream split costs a flag bit per token, which is most of the
+      hybrid's deficit on the 126-byte decoder. A better matcher or an LZMA-style length/distance
+      model would move this number toward deflate or past it, and that is not measured here. Both
+      directions of all nine streams take 0.3 s.
+      <code>python scripts/netlist_hybrid.py</code> reproduces the table and asserts every round trip.
+      Data: <code>docs/data/netlist_hybrid.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -6770,7 +6846,7 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 107.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 108.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -6858,11 +6934,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 108).
+      rule and the same coder (Table 109).
     </p>
     <table>
       <caption>
-        <strong>Table 108.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 109.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -6909,12 +6985,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 109 edits
+      an edit is representable only if it crosses a rounding boundary. Table 110 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 109.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 110.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the
