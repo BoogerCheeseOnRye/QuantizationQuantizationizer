@@ -859,3 +859,17 @@ and keeps only the open items.
   enlarges the file. Across eleven artifacts deflate wins 6 and loses 5, worth −51 to +23 B on trained
   weights and −9,061 B on a 256 × 256 diagonal, so 289 B is the default container's floor, not the
   format's. Data: `docs/data/floor_fields.json`.
+- **§5.106** — The ideal sparse code is reachable, and the ratio it implies is not. Section 6's table
+  priced a mask at h(p0) plus a sign per survivor and printed 32 / (h(p0) + 1 − p0) as an implied
+  ratio; this stores that code — ternary mode with `--entropy rans` is exactly it — at fourteen
+  thresholds, decoding every stream and checking its zero count against the artifact's own record.
+  The measured payload tracks the ideal to within 1.5% at every stop (**1.3867** against 1.3866 at
+  10.84% sparsity, **0.0206** against 0.0207 at 99.82%) and sits *below* it at the sparse end, where
+  the surviving signs cost 0.89 bits each rather than the full bit the term assumes. The ratio does
+  not follow: 5,120 B of scales, 7,168 B of verbatim tensors and ~600 B of framing never move, so a
+  free payload would still leave 12,872 B and the ceiling is **163.5×**. The best measured is
+  **147.87×** at 99.82% sparsity (14,231 B), 9.5× short of the 1402.6× the table implied there and
+  8.6× inside its own overhead-free ceiling. Measured, **50× needs 92.56–93.63% sparsity** rather
+  than 91% and **100× needs 98.21–98.83%** rather than 95%, and the ratio is U-shaped: 26.83× with
+  nothing dropped, 18.02× at 32.61%, back to 26.23× only at 76.26%. Data:
+  `docs/data/sparse_ideal.json`.

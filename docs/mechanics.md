@@ -445,6 +445,11 @@ Coverage includes:
   mean-shift vector equals the mean activation difference, a fitted offset cuts held-out
   drift by more than 10%, a custom loss changes what the fit optimises, the best
   rescaling never increases error, and fitting never touches the weights
+- ideal sparse code: the payload Section 6 priced is measured by storing it, with sparsity read
+  from the artifact's own zero counts, every rANS stream decoded and compared to them, and every
+  archive decompressed; the payload meets h(p0) + (1 − p0) within 1.5% at fourteen thresholds, the
+  12,872 B that are not payload move by 30 B across the same sweep, so 2,104,320 / 12,872 = 163.5×
+  bounds every ratio the section quotes, and 50× lands between 92.56% and 93.63% sparsity (§5.106)
 - docs integrity: pages, assets and the generated dataset are present and
   internally consistent; paper tables are numbered in reading order and every row
   has a cell for every column

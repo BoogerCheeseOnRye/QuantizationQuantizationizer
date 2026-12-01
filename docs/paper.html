@@ -833,7 +833,10 @@
       per-channel scales and the 6% of verbatim tensors all cost something the ideal
       index did not. The honest statement is narrower and stronger than the original
       one: a real sparse code reaches 50× near 97–98% sparsity, and at that point the
-      archive has lost most of its signal before any recovery.
+      archive has lost most of its signal before any recovery. §5.106 stores the code Section 6
+      priced — a mask at its entropy and a sign per survivor — and measures its payload within 1.5%
+      of the ideal at every threshold, so the 0.97 bits per weight above is the eight-bit value
+      stream, not the index.
     </p>
 
     <h3>5.12 Least-squares scales, now stored</h3>
@@ -7505,6 +7508,101 @@
       <code>python scripts/floor_fields.py</code> reproduces both tables.
     </p>
 
+    <h2>5.106 The ideal sparse code is reachable, and the ratio it implies is not</h2>
+    <p>
+      Section 6 prices an ideal sparse index — a mask at its entropy
+      <span class="math"><i>h</i>(<i>p</i><sub>0</sub>)</span> plus one sign per survivor — and
+      prints <span class="math">32 / (<i>h</i>(<i>p</i><sub>0</sub>) + 1 − <i>p</i><sub>0</sub>)</span>
+      beside it as an implied ratio. §5.11 built a sparse code and called that ideal "visibly
+      optimistic", because at 95% sparsity its archive needed 0.97 bits per weight where the table
+      assumed 0.32. Neither had stored the code the table describes: §5.11 stores eight bits per
+      survivor, and eight bits is not a sign. The archive already contains that code — ternary mode
+      is a mask plus a sign, and with <code>--entropy rans</code> its payload charges
+      −log<sub>2</sub> <i>p</i> for the symbols it is handed — so the table's first two columns can
+      be measured by sweeping the threshold and reading sparsity, payload and file size back out of
+      the archives. Fourteen stops, each stream decoded and its zero count checked against the
+      archive's own record, and each archive decompressed.
+    </p>
+    <table>
+      <caption><strong>Table 121.</strong> The ideal sparse code stored: a mask at its entropy and
+      one sign per survivor, at fourteen thresholds on the 526k-parameter MLP. <em>Ideal</em> is
+      h(p<sub>0</sub>) + (1 − p<sub>0</sub>) at the measured sparsity, <em>payload</em> is the
+      measured rANS stream plus its frequency tables, and <em>non-payload</em> is every other byte
+      in the file — per-channel scales, verbatim tensors and framing — which no threshold touches.
+      The two bold rows are the first stops above 50× and 100×.</caption>
+      <thead>
+        <tr><th>τ</th><th>Sparsity</th><th>Ideal bits/weight</th><th>Payload bits/weight</th>
+            <th>Archive (ratio)</th><th>Non-payload</th><th>Cosine</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>0</td><td>0.00%</td><td>1.0000</td><td>1.0001</td><td>78,417 B (26.83×)</td><td>12,872 B</td><td>0.9189</td></tr>
+        <tr><td>0.1</td><td>10.84%</td><td>1.3866</td><td>1.3867</td><td>103,781 B (20.28×)</td><td>12,899 B</td><td>0.9417</td></tr>
+        <tr><td>0.2</td><td>21.69%</td><td>1.5376</td><td>1.5376</td><td>113,669 B (18.51×)</td><td>12,899 B</td><td>0.9541</td></tr>
+        <tr><td>0.3</td><td>32.61%</td><td>1.5848</td><td>1.5848</td><td>116,757 B (18.02×)</td><td>12,895 B</td><td>0.9551</td></tr>
+        <tr><td>0.5</td><td>54.34%</td><td>1.4511</td><td>1.4510</td><td>107,992 B (19.49×)</td><td>12,901 B</td><td>0.9179</td></tr>
+        <tr><td>0.7</td><td>76.26%</td><td>1.0280</td><td>1.0274</td><td>80,232 B (26.23×)</td><td>12,902 B</td><td>0.8158</td></tr>
+        <tr><td>0.8</td><td>87.14%</td><td>0.6820</td><td>0.6805</td><td>57,495 B (36.60×)</td><td>12,901 B</td><td>0.7343</td></tr>
+        <tr><td>0.85</td><td>92.56%</td><td>0.4564</td><td>0.4535</td><td>42,621 B (49.37×)</td><td>12,901 B</td><td>0.6848</td></tr>
+        <tr class="highlight"><td>0.86</td><td>93.63%</td><td>0.4055</td><td>0.4023</td><td>39,260 B (53.60×)</td><td>12,897 B</td><td>0.6745</td></tr>
+        <tr><td>0.88</td><td>95.64%</td><td>0.3021</td><td>0.2987</td><td>32,471 B (64.81×)</td><td>12,898 B</td><td>0.6550</td></tr>
+        <tr><td>0.9</td><td>97.44%</td><td>0.1973</td><td>0.1944</td><td>25,630 B (82.10×)</td><td>12,893 B</td><td>0.6375</td></tr>
+        <tr><td>0.91</td><td>98.21%</td><td>0.1475</td><td>0.1454</td><td>22,426 B (93.83×)</td><td>12,897 B</td><td>0.6303</td></tr>
+        <tr class="highlight"><td>0.92</td><td>98.83%</td><td>0.1038</td><td>0.1022</td><td>19,593 B (107.40×)</td><td>12,893 B</td><td>0.6244</td></tr>
+        <tr><td>0.95</td><td>99.82%</td><td>0.0207</td><td>0.0206</td><td>14,231 B (147.87×)</td><td>12,883 B</td><td>0.6150</td></tr>
+      </tbody>
+    </table>
+    <p>
+      <strong>The payload is the ideal.</strong> The two rate columns agree to four decimals where
+      the codes are dense — 1.3866 against 1.3867 at 10.84% sparsity — and never differ by more than
+      1.5% anywhere on the sweep. At the sparse end the measured payload is the <em>smaller</em> of
+      the two, by 1.47% at 97.44% sparsity, and the reason has a direction: the table charges a full
+      bit per survivor in its <span class="math">(1 − <i>p</i><sub>0</sub>)</span> term, while the
+      surviving signs are not equiprobable — the measured payload prices them at 0.89 bits each
+      there, and the 12-bit frequency quantisation only adds — so the model overpays for the signs
+      exactly where the signs are all that is left. The ideal of Section 6 is therefore reachable,
+      and §5.11's 0.97 bits per weight at 95% was the eight-bit value stream (0.4 of it), the
+      gap-coded positions and the per-layer tables, not the index.
+    </p>
+    <p>
+      <strong>The ratio is the file.</strong> Three parts of the file do not move: 5,120 B of fp32
+      scales (1,280 channels × 4), 7,168 B of verbatim tensors (the 1,792 biases and LayerNorm
+      parameters this mode does not quantise) and 584–614 B of framing. Over a sweep that takes the
+      payload from 65,545 B to 1,348 B, the other 12,872 to 12,902 B change by 30 bytes. That is a
+      ceiling: if the payload were free the file would still be 12,872 B, so 2,104,320 / 12,872 =
+      163.5× is the highest ratio any sparse archive of this model can reach. The measured best is
+      147.87× at 99.82% sparsity, 14,231 B — §5.47's substitution into a copy of the archive said
+      14,222 B and 147.96×, and the 9 B are the frequency tables the format writes and the copy did
+      not. Section 6's largest row implies 1402.6× at 99.8% sparsity, 8.6× past the ceiling and 9.5×
+      past the measured file, because it prices the pattern and the signs and stops where the file
+      does not.
+    </p>
+    <p>
+      <strong>The two sentences, measured.</strong> "50× requires at least 91% sparsity even with an
+      ideal pattern code" is short by about two points: the last stop below 50× is 92.56% at 49.37×
+      and the first above it is 93.63% at 53.60×, a window of 1.1 points. The gap is arithmetic once
+      the 12,872 B are counted — at 91% the table's rate would be 0.526 bits per weight, 34,504 B
+      of payload, which with the measured non-payload is 44.4×, not 50×. "100× requires at least
+      95%" is short by nearly four: 98.21% gives 93.83× and 98.83% gives 107.40×, and at 95.64% —
+      where the table would have placed 100× — the file measures 64.81× at cosine 0.655. The sweep
+      also shows a shape the earlier sparse rows hid by starting at 90%: the ratio is not monotone in
+      sparsity. It begins at 26.83× with nothing dropped, falls to 18.02× at 32.61% because the mask
+      and the signs cost more than the zeros save, and only returns to its starting ratio at 76.26%.
+      On this model a sparse archive is worse than plain ternary until about 78% of the weights are
+      gone.
+    </p>
+    <p>
+      Limits. One model, one coder and one mask rule (magnitude against τ times the per-channel
+      maximum); cosine is over all tensors including the verbatim ones, as §5.47 reports it; and the
+      ceiling is a property of the model as much as of the format, because a smaller model carries
+      the same scales, biases and framing against a smaller fp32 total — on M<sub>train</sub> the
+      archive is 18,367 B at 96.32% sparsity for 16.17×, where the payload no longer sets the size.
+      What survives is narrower than "the floor is wrong": the floor is right about the payload, and
+      the measured payload meets it to within 1.5% at every threshold; it is silent about the rest of
+      the file, so the implied-ratio column of Section 6's table is a payload ratio and not a size.
+      <code>python scripts/sparse_ideal.py</code> reproduces the table. Data:
+      <code>docs/data/sparse_ideal.json</code>.
+    </p>
+
     <h2>6. The rate floor, and the one measurement that got past it</h2>
     <p>
       The original claim was 50–200×, i.e. 0.64 to 0.16 bits per parameter. The
@@ -7552,7 +7650,10 @@
       is <span class="math"><i>h</i>(<i>p</i><sub>0</sub>) + (1−<i>p</i><sub>0</sub>)</span>.
     </p>
     <table>
-      <caption><strong>Table 121.</strong> Ideal sparse-index rate versus sparsity, and the measured fidelity at the nearest configuration.</caption>
+      <caption><strong>Table 122.</strong> Ideal sparse-index rate versus sparsity, and the measured
+      fidelity at the nearest configuration. Payload only: nothing in this table prices the scales,
+      verbatim tensors and framing a file also carries, and §5.106 measures what those do to the
+      ratio.</caption>
       <thead>
         <tr><th>Sparsity p<sub>0</sub></th><th>Mask entropy</th><th>Ideal bits/weight</th><th>Implied ratio</th><th>Measured cosine there</th></tr>
       </thead>
@@ -7568,7 +7669,9 @@
     </table>
     <p>
       50× requires at least 91% sparsity even with an ideal pattern code; 100× requires
-      at least 95%. In the measured regime where sparsity reaches 96.3%, cosine is
+      at least 95%. §5.106 stores that code and measures both sentences: the payload lands on the
+      ideal rate, but the file's other 12,872 B do not move with sparsity, so 50× sits between
+      92.56% and 93.63% sparsity and 100× between 98.21% and 98.83%. In the measured regime where sparsity reaches 96.3%, cosine is
       0.512 and RMSE is 0.046 — the model has lost roughly half its signal. The
       original claim is therefore not wrong about arithmetic; it is wrong about what
       the arithmetic leaves behind. Recovering a usable model at that sparsity requires
@@ -7640,11 +7743,11 @@
       combined, the weaker perturbation should be applied first, with theoretical and
       empirical support on dense models. This pipeline prunes before quantising, so
       we tested the other order at matched pruning and threshold, with the same scale
-      rule and the same coder (Table 121).
+      rule and the same coder (Table 122).
     </p>
     <table>
       <caption>
-        <strong>Table 122.</strong> Compression order at matched pruning and threshold.
+        <strong>Table 123.</strong> Compression order at matched pruning and threshold.
         Fidelity is cosine to the dense tensor, averaged over encoded layers and
         weighted by parameter count. Bits/weight is the Huffman payload per weight,
         listed as prune-first / quantise-first.
@@ -7691,12 +7794,12 @@
     <p>
       A coded archive does not satisfy that assumption, and the failure is
       measurable. In a ternary archive a weight is a symbol plus a channel scale, so
-      an edit is representable only if it crosses a rounding boundary. Table 122 edits
+      an edit is representable only if it crosses a rounding boundary. Table 123 edits
       100 random weights in the largest layer and re-encodes it.
     </p>
     <table>
       <caption>
-        <strong>Table 123.</strong> Edit representability in M<sub>rand</sub>, largest
+        <strong>Table 124.</strong> Edit representability in M<sub>rand</sub>, largest
         layer (262,144 weights, median channel scale 0.0221; codebook median centroid
         gap 0.0055). <em>Stored</em> is the fraction of edited positions whose stored
         value changed; <em>residual</em> is the mean |stored − intended| after the

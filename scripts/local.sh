@@ -44,6 +44,7 @@
 #   ./scripts/local.sh roworder            four row orders, and the row delta, §5.103 (~10 s)
 #   ./scripts/local.sh header              what the archive header spends, §5.104 (~10 s)
 #   ./scripts/local.sh floorfields         the 289 B floor itemised, §5.105 (~10 s)
+#   ./scripts/local.sh sparseideal        the ideal sparse code, stored, §5.106 (~15 s)
 #   ./scripts/local.sh memory             a machine with memory, §5.85 (~30 s)
 #   ./scripts/local.sh all                test, then conv at seeds 0 1 2, then entropy
 #   ./scripts/local.sh drives             which disks are mounted and writable (start here
@@ -852,6 +853,11 @@ job_floorfields() {
   run floorfields "$REPO" "$PYTHON" scripts/floor_fields.py
 }
 
+job_sparseideal() {
+  need_venv
+  run sparseideal "$REPO" "$PYTHON" scripts/sparse_ideal.py
+}
+
 job_memory() {
   need_venv
   run memory "$REPO" "$PYTHON" scripts/gate_memory.py
@@ -992,6 +998,7 @@ case "$JOB" in
   roworder) preflight; job_roworder ;;
   header) preflight; job_header ;;
   floorfields) preflight; job_floorfields ;;
+  sparseideal) preflight; job_sparseideal ;;
   memory) preflight; job_memory ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;
