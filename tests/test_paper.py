@@ -3218,3 +3218,45 @@ def test_the_hybrid_beats_both_coders_and_still_loses_to_deflate():
     section = section.split("<h2>")[0]
     for text in ("Table 107", "4,160 B", "18.7%", "22.7%", "35.1%"):
         assert text in section, text
+
+
+def test_the_machines_are_restated_against_the_sparse_format():
+    """§5.98: the same nine machines, three sizes, and the ratio a reader should quote."""
+    payload = json.loads((PAPER.parent / "data" / "netlist_machines.json").read_text(
+        encoding="utf-8"))
+    machines = payload["machines"]
+    assert len(machines) == 9
+    assert [machine["archive"] for machine in machines] == [
+        620, 1264, 770, 688, 1572, 2739, 15131, 3314, 3346]
+    assert [machine["edge_list"] for machine in machines] == [
+        189, 520, 276, 240, 778, 1467, 5762, 1735, 1820]
+    for machine in machines:
+        # fp32 is four bytes per entry and the two sparse columns are smaller than it.
+        assert machine["fp32_bytes"] == machine["entries"] * 4
+        assert machine["edge_list"] < machine["archive"] < machine["fp32_bytes"]
+        assert machine["archive_over_edge"] > 1.8
+        assert abs(round(machine["fp32_bytes"] / machine["edge_list"], 2)
+                   - machine["fp32_over_edge"]) < 0.02
+        assert abs(round(machine["edge_list"] / machine["connections"], 3)
+                   - machine["edge_bytes_per_connection"]) < 0.002
+    totals = payload["totals"]
+    assert totals["archive"] == sum(machine["archive"] for machine in machines)
+    assert totals["edge_list"] == sum(machine["edge_list"] for machine in machines)
+    assert totals["fp32_bytes"] == sum(machine["fp32_bytes"] for machine in machines)
+    assert abs(payload["archive_over_sparse"] - 2.3) < 0.01
+    assert abs(payload["fp32_over_archive"] - 978.0) < 0.1
+    assert abs(payload["fp32_over_sparse"] - 2251.9) < 0.1
+    # The sparse rate on these machines agrees with §5.94's circuits to half a percent.
+    rate = totals["edge_list"] / totals["connections"]
+    assert abs(rate - 0.926) < 0.002
+    assert abs(rate - 0.931) < 0.006
+    # Ordering by size: the smallest machine is furthest above the bar.
+    assert machines[0]["archive_over_edge"] == max(
+        machine["archive_over_edge"] for machine in machines)
+    assert machines[8]["archive_over_edge"] == min(
+        machine["archive_over_edge"] for machine in machines)
+
+    section = PAPER.read_text(encoding="utf-8").split("5.98 The machines against the bar")[1]
+    section = section.split("<h2>")[0]
+    for text in ("Table 108", "2,252", "978", "0.926", "4,062.16", "1,000.74"):
+        assert text in section, text

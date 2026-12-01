@@ -282,6 +282,13 @@ min match 4) plus that coder in three streams spends 4,160 B, 18.7% below the pu
 above deflate, ahead on none of the nine. It does measure the repetition §5.96 inferred — 9.7% to
 35.1% of tokens are matches, peaking on the 6-bit multiplier — so the diagnosis holds while the
 implementation loses. `scripts/netlist_hybrid.py`.
+
+Closing the arc means quoting the right ratio. The nine machines read three ways total 28.8 MB as
+fp32, 29,444 B as ternary archives and 12,787 B as deflated edge lists: the archive is 2.3× the
+sparse format, fp32 is 978× the archive and **2,252×** the sparse one, and the per-machine gap runs
+1.84× (countdown loop) to 3.28× (8-bit adder) in order of size. So the self-written instruction is
+1,000.74× and the countdown loop 1,036.89× against the smallest encoding measured, not the 523.92×
+and 564.00× against fp32 that their sections reported. `scripts/netlist_machines.py`.
 `recovery.py` trains after decompression through a plain `loss_fn(state)` callback:
 
 ```python

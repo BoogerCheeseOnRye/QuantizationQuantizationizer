@@ -788,3 +788,10 @@ and keeps only the open items.
   good enough. What it does settle is §5.96's inference — match fractions run **9.7–35.1%** of tokens
   and peak on the 6-bit multiplier, exactly where the pure coder fell furthest behind. Data:
   `docs/data/netlist_hybrid.json`.
+- **§5.98** — The arc restated. The nine machines of Table 99 read three ways: **28.8 MB** fp32,
+  **29,444 B** archives, **12,787 B** deflated edge lists. The archive is 2.3× the sparse format
+  (0.926 B/connection, matching §5.94's 0.931 on disjoint circuits), fp32 is 978× the archive and
+  **2,252×** the sparse one. Per machine 1.84× (loop) to 3.28× (adder), ordered by size because of the
+  289 B container. The quotable ratios become 1,000.74× (self-written instruction), 1,036.89× (loop)
+  and 4,062.16× (unrolled clock) against the sparse format, where the sections reported 523.92×,
+  564.00× and 1,546.90× against fp32. Data: `docs/data/netlist_machines.json`.
