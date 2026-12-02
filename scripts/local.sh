@@ -7,13 +7,14 @@
 # every byte it downloads on a disk you choose, and runs one job at a time, logging each.
 #
 #   ./scripts/local.sh setup              venv + CPU torch + pytest/flake8   (once, ~10 min)
-#   ./scripts/local.sh test               the 252-test suite and flake8      (~4 min)
+#   ./scripts/local.sh test               the test suite and flake8            (~4 min)
 #   ./scripts/local.sh conv               the conv-net frontier, §5.48       (~2 min/seed)
 #   ./scripts/local.sh convdom            the conv-dominant frontier, §5.49   (~3 min/seed)
 #   ./scripts/local.sh loadcost           what each container costs at load  (~2 min)
 #   ./scripts/local.sh decodespeed        price a flat code against the walk (~2 min)
 #   ./scripts/local.sh containers         where a small archive spends its bytes, §5.49
 #   ./scripts/local.sh entropy            prefix tax vs rANS, §5.47          (~1 min)
+#   ./scripts/local.sh hardware           conv + sweep + probes, tagged by machine
 #   ./scripts/local.sh all                test, then conv at seeds 0 1 2, then entropy
 #   ./scripts/local.sh drives             which disks are mounted and writable (start here
 #                                         if --home is refused)
@@ -26,8 +27,13 @@
 #                   flag; --home overrides the memory.
 #   --threads N     torch threads (default 2, the protocol the paper was measured under; a
 #                   4 GB machine can pass 4, but the results stop matching the paper)
-#   --seeds "0 1 2" seeds for the conv job (default "0")
-#   --epochs N      epochs for the conv job (default 3, as in §5.48)
+#   --seeds "0 1 2" seeds for the conv and sweep jobs (default "0"; `hardware` defaults
+#                   to 0 1 2)
+#   --tag NAME      suffix every output with NAME, and default it to the CPU model for
+#                   `hardware` (e.g. intel-atom-x5-z8350), so a hardware run cannot
+#                   overwrite the published seed files; it covers conv, sweep,
+#                   decodespeed, layout, entropy, containers, loadcost and gaps
+#   --epochs N      epochs for the conv and sweep jobs (default 3, as in §5.48)
 #   --venv DIR      put the venv somewhere other than --home (e.g. when the card is exFAT)
 #   --torch auto|system|pip   auto uses a system PyTorch if one imports, else pip's CPU wheel
 #   --force         rebuild the venv even if it looks ready
@@ -52,13 +58,16 @@ EPOCHS=3
 TORCH_MODE="auto"
 FORCE=0
 DRY_RUN=0
+TAG=""
+SEEDS_GIVEN=0
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --home) HOME_DIR="${2:?--home needs a directory}"; HOME_GIVEN=1; shift 2 ;;
     --venv) VENV_OVERRIDE="${2:?--venv needs a directory}"; shift 2 ;;
     --threads) THREADS="${2:?--threads needs a number}"; shift 2 ;;
-    --seeds) SEEDS="${2:?--seeds needs a list}"; shift 2 ;;
+    --seeds) SEEDS="${2:?--seeds needs a list}"; SEEDS_GIVEN=1; shift 2 ;;
+    --tag) TAG="${2:?--tag needs a name}"; shift 2 ;;
     --epochs) EPOCHS="${2:?--epochs needs a number}"; shift 2 ;;
     --torch) TORCH_MODE="${2:?--torch needs auto, system or pip}"; shift 2 ;;
     --force) FORCE=1; shift ;;
@@ -95,7 +104,7 @@ usage() {
 jobs
   setup      create .venv, install CPU-only torch, pytest and flake8   (once, ~10 min)
   drives     list mounted disks, writable paths and free space (for --home)
-  test       run the 252-test suite and flake8                          (~4 min)
+  test       run the 260-test suite and flake8                          (~4 min)
   conv       train and charge the conv net (paper §5.48)                (~2 min/seed)
   convdom    train and charge the conv-dominant net (paper §5.49)      (~3 min/seed)
   containers measure payload vs container overhead on both conv nets (§5.49)
@@ -105,6 +114,9 @@ jobs
   overhead   archive bytes by field, and a shared table priced (§5.49)
   layout     what the layout costs and what a v4 header would buy (§5.49)
   sweep      the codebook sweep: accuracy and bytes at each K (§5.50)
+  hardware   conv + sweep at every seed, then the decode, layout and entropy probes;
+             files tagged by machine, and reruns skip tagged outputs already on disk
+             (the reference seed files are never touched)
   frontier   rebuild the scatter points from docs/data (§5.50 figures)
   entropy    measure the prefix tax against rANS (paper §5.47)          (~1 min)
   all        test, then conv at seeds 0 1 2, then entropy
@@ -117,8 +129,10 @@ options
   --venv DIR      put the venv somewhere other than --home
                   (needed when the card is exFAT or NTFS: no symlinks, no exec bits)
   --threads N     torch threads (default 2, the protocol the paper was measured under)
-  --seeds "0 1 2" seeds for the conv job (default "0")
-  --epochs N      epochs for the conv job (default 3, as in §5.48)
+  --seeds "0 1 2" seeds for the conv and sweep jobs (default "0"; hardware uses 0 1 2)
+  --tag NAME      suffix outputs with NAME (conv, sweep, decodespeed, layout, entropy;
+                  `hardware` defaults to the CPU slug)
+  --epochs N      epochs for the conv and sweep jobs (default 3, as in §5.48)
   --torch MODE    auto (default), system, or pip
   --force         rebuild the venv even if it looks ready
   --dry-run       print the commands instead of running them
@@ -319,16 +333,41 @@ job_test() {
   return "$failed"
 }
 
+machine_tag() {
+  local cpu
+  cpu="$(awk -F': ' '/model name/ {print $2; exit}' /proc/cpuinfo 2>/dev/null || echo unknown)"
+  printf '%s' "$cpu" \
+    | sed -e 's/([Rr])//g' -e 's/([Tt][Mm])//g' -e 's/[Cc][Pp][Uu].*//' -e 's/@.*//' \
+    | tr '[:upper:]' '[:lower:]' \
+    | sed -e 's/[^a-z0-9][^a-z0-9]*/-/g' -e 's/^-//' -e 's/-$//'
+}
+
+seed_tag() {
+  # $1 is the seed; TAG is the machine name, empty for a reference run.
+  if [ -n "$TAG" ]; then
+    if [ "$1" = 0 ]; then printf '_%s' "$TAG"; else printf '_%s_s%s' "$TAG" "$1"; fi
+  elif [ "$1" = 0 ]; then
+    printf ''
+  else
+    printf '_s%s' "$1"
+  fi
+}
+
 job_conv() {
   need_venv
-  local seed tag
+  local seed tag output
   for seed in $SEEDS; do
-    if [ "$seed" = 0 ]; then tag=""; else tag="_s$seed"; fi
+    tag="$(seed_tag "$seed")"
+    output="docs/data/conv_task${tag}.json"
+    if [ -n "$TAG" ] && [ -f "$REPO/$output" ]; then
+      say "skip conv seed $seed: $output already exists"
+      continue
+    fi
     run "conv-seed$seed" "$REPO" "$PYTHON" scripts/conv_task.py \
       --epochs "$EPOCHS" --seed "$seed" --tag "$tag" || return 1
   done
   say ""
-  say "wrote docs/data/conv_task*.json for seeds: $SEEDS"
+  say "wrote docs/data/conv_task${TAG:+_$TAG}*.json for seeds: $SEEDS"
   say "the docs quote the three-seed means, so diff before committing:"
   say "  git diff --stat docs/data/"
 }
@@ -349,12 +388,20 @@ job_convdom() {
 
 job_containers() {
   need_venv
-  run containers "$REPO" "$PYTHON" scripts/conv_containers.py
+  if [ -n "$TAG" ] && [ -f "$REPO/docs/data/conv_containers_$TAG.json" ]; then
+    say "skip containers: docs/data/conv_containers_$TAG.json already exists"
+    return 0
+  fi
+  run containers "$REPO" "$PYTHON" scripts/conv_containers.py --tag "$TAG"
 }
 
 job_loadcost() {
   need_venv
-  run loadcost "$REPO" "$PYTHON" scripts/container_decode.py
+  if [ -n "$TAG" ] && [ -f "$REPO/docs/data/container_decode_$TAG.json" ]; then
+    say "skip loadcost: docs/data/container_decode_$TAG.json already exists"
+    return 0
+  fi
+  run loadcost "$REPO" "$PYTHON" scripts/container_decode.py --tag "$TAG"
 }
 
 job_frontier() {
@@ -364,12 +411,28 @@ job_frontier() {
 
 job_sweep() {
   need_venv
-  run sweep "$REPO" "$PYTHON" scripts/codebook_sweep.py --seed "${SEEDS%% *}"
+  local seed tag output
+  for seed in $SEEDS; do
+    tag="$(seed_tag "$seed")"
+    output="docs/data/codebook_sweep${tag}.json"
+    if [ -n "$TAG" ] && [ -f "$REPO/$output" ]; then
+      say "skip sweep seed $seed: $output already exists"
+      continue
+    fi
+    run "sweep-seed$seed" "$REPO" "$PYTHON" scripts/codebook_sweep.py \
+      --epochs "$EPOCHS" --seed "$seed" --tag "$TAG" || return 1
+  done
+  say ""
+  say "wrote docs/data/codebook_sweep${TAG:+_$TAG}*.json for seeds: $SEEDS"
 }
 
 job_layout() {
   need_venv
-  run layout "$REPO" "$PYTHON" scripts/layout_cost.py
+  if [ -n "$TAG" ] && [ -f "$REPO/docs/data/layout_cost_$TAG.json" ]; then
+    say "skip layout: docs/data/layout_cost_$TAG.json already exists"
+    return 0
+  fi
+  run layout "$REPO" "$PYTHON" scripts/layout_cost.py --tag "$TAG"
 }
 
 job_overhead() {
@@ -379,17 +442,47 @@ job_overhead() {
 
 job_gaps() {
   need_venv
-  run gaps "$REPO" "$PYTHON" scripts/sparse_positions.py
+  if [ -n "$TAG" ] && [ -f "$REPO/docs/data/sparse_positions_$TAG.json" ]; then
+    say "skip gaps: docs/data/sparse_positions_$TAG.json already exists"
+    return 0
+  fi
+  run gaps "$REPO" "$PYTHON" scripts/sparse_positions.py --tag "$TAG"
 }
 
 job_decodespeed() {
   need_venv
-  run decodespeed "$REPO" "$PYTHON" scripts/decode_speed.py
+  if [ -n "$TAG" ] && [ -f "$REPO/docs/data/decode_speed_$TAG.json" ]; then
+    say "skip decodespeed: docs/data/decode_speed_$TAG.json already exists"
+    return 0
+  fi
+  run decodespeed "$REPO" "$PYTHON" scripts/decode_speed.py --tag "$TAG"
 }
 
 job_entropy() {
   need_venv
-  run entropy "$REPO" "$PYTHON" scripts/entropy_probe.py
+  if [ -n "$TAG" ] && [ -f "$REPO/docs/data/entropy_$TAG.json" ]; then
+    say "skip entropy: docs/data/entropy_$TAG.json already exists"
+    return 0
+  fi
+  run entropy "$REPO" "$PYTHON" scripts/entropy_probe.py --tag "$TAG"
+}
+
+job_hardware() {
+  need_venv
+  if [ -z "$TAG" ]; then TAG="$(machine_tag)"; fi
+  [ -n "$TAG" ] || TAG="unknown"
+  if [ "$SEEDS_GIVEN" = 0 ]; then SEEDS="0 1 2"; fi
+  say "hardware check tagged '$TAG'; the reference seed files stay untouched"
+  job_conv || return 1
+  job_sweep || return 1
+  job_decodespeed || return 1
+  job_layout || return 1
+  job_entropy || return 1
+  job_containers || return 1
+  job_loadcost || return 1
+  job_gaps || return 1
+  say ""
+  say "wrote docs/data/*_${TAG}*.json; compare them with the untagged reference files"
 }
 
 job_all() {
@@ -415,6 +508,7 @@ case "$JOB" in
   overhead) preflight; job_overhead ;;
   layout) preflight; job_layout ;;
   sweep) preflight; job_sweep ;;
+  hardware) preflight; job_hardware ;;
   frontier) preflight; job_frontier ;;
   entropy) preflight; job_entropy ;;
   all) preflight; job_all ;;

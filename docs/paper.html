@@ -577,7 +577,7 @@
       <div class="chart" id="figure-rd" style="background:#fff; border:1px solid var(--line); border-radius:10px; padding:0.5rem;"></div>
       <figcaption>
         <strong>Figure 1.</strong> Rate–distortion for M<sub>rand</sub>, one point per
-        configuration. The upper-right frontier belongs to k-means sharing; no
+        configuration. The upper-left frontier belongs to k-means sharing; no
         configuration exceeds 25.33×, and the ones that approach it are at
         cosine ≤ 0.87.
       </figcaption>
@@ -3113,14 +3113,23 @@
       codes, and that entropy is above one bit wherever the model still works.
     </p>
     <p>
-      <strong>What it costs.</strong> Decoding the payload takes 144–179 ms against 51–64 ms for
-      Huffman, about three times slower, because rANS decoding is a serial loop over symbols and
-      §5.18's finding — that the decoder is interpreter-bound — applies to every entropy coder
-      in this setting. Encoding is likewise a Python loop here. The measurements above price the
-      two coders on identical streams by substituting payloads into a copy of the artifact, which
-      is what makes them comparable byte for byte; the format itself now offers the same coder as
-      an option, and it reproduces these sizes to within 13 bytes — the header key that records
-      the choice.
+      <strong>What it costs.</strong> Decoding the payload takes 1.67–2.40 s against 0.51–0.53 s
+      for Huffman on the non-uniform streams, 3.3–3.8× slower, because rANS decoding is a serial
+      loop over symbols and §5.18's finding — that the decoder is interpreter-bound — applies to
+      every entropy coder in this setting. Where the code is uniform (τ = 0, K = 16) the
+      fixed-width path makes Huffman cheaper still — 10.5 and 38.4 ms — so rANS costs 63–181×
+      there. Encoding is likewise a Python loop here. The measurements above price the two coders
+      on identical streams by substituting payloads into a copy of the artifact, which is what
+      makes them comparable byte for byte; the format itself now offers the same coder as an
+      option, and it reproduces these sizes to within 13 bytes — the header key that records the
+      choice.
+    </p>
+    <p>
+      <strong>Timing baseline.</strong> Every decode time in this section was measured on the
+      ASUS E200HA reference (Atom x5-Z8350, two threads); the earlier
+      144–179 ms and 51–64 ms figures were recorded on the Xeon before the fixed-width fast path
+      and are superseded. The rate and byte results do not depend on the machine, and the packed
+      archive sizes reproduce exactly. Data: <code>docs/data/entropy.json</code>.
     </p>
     <p>
       <strong>It ships.</strong> <code>--entropy rans</code> writes archive version 3 with a
@@ -3130,7 +3139,8 @@
       version-3 file instead of mis-decoding it. The limits are in the code rather than left to
       the reader: sparse mode still codes positions and values with Huffman, and random-access
       checkpoints are refused, because an rANS stream is decoded from its start. What it buys is
-      3.9–9.5% at the fidelity this section calls usable, at three times the decode cost.
+      3.9–9.5% at the fidelity this section calls usable, at 3.3–3.8× the decode cost on
+      non-uniform streams and 63–181× on uniform codes, where Huffman's fixed-width path applies.
     </p>
     <p>
       One more thing the bottom rows show: at τ = 0.95 the payload is 0.02 bits/weight and the
@@ -3148,42 +3158,42 @@
       64-unit hidden layer, 52,138 parameters — and puts it through the same settings.
     </p>
     <table>
-      <caption><strong>Table 47.</strong> The conv net at seed 0, 98.12% after three epochs, charged
+      <caption><strong>Table 47.</strong> The conv net at seed 0, 98.15% after three epochs, charged
       the paper's settings. Archive sizes are the zip container, as in §5.31, so the two tables can
       be read side by side. Cosine is over the whole state dict; the other two seeds are Table 48.</caption>
       <thead>
         <tr><th>Setting</th><th>Archive</th><th>Ratio</th><th>Accuracy</th><th>Δ points</th></tr>
       </thead>
       <tbody>
-        <tr><td>uncompressed</td><td>208,552 B</td><td>1.00×</td><td>98.12%</td><td>—</td></tr>
-        <tr><td>codebook 16</td><td>31,667 B</td><td>6.59×</td><td>97.77%</td><td>−0.35</td></tr>
-        <tr><td>codebook 8</td><td>24,051 B</td><td>8.67×</td><td>97.43%</td><td>−0.69</td></tr>
-        <tr><td>ternary τ = 0.1</td><td>15,667 B</td><td>13.31×</td><td>77.37%</td><td>−20.75</td></tr>
-        <tr><td>ternary τ = 0.2</td><td>13,747 B</td><td>15.17×</td><td>73.20%</td><td>−24.92</td></tr>
-        <tr><td>ternary τ = 0.3</td><td>13,299 B</td><td>15.68×</td><td>35.54%</td><td>−62.58</td></tr>
-        <tr><td>sparse 0.9</td><td>16,231 B</td><td>12.85×</td><td>15.95%</td><td>−82.17</td></tr>
-        <tr><td>sparse 0.95</td><td>12,647 B</td><td>16.49×</td><td>10.99%</td><td>−87.13</td></tr>
-        <tr><td>sparse 0.95, full stack</td><td>5,416 B</td><td>38.51×</td><td>11.00%</td><td>−87.12</td></tr>
-        <tr><td>ternary, trained through the quantiser</td><td>14,195 B</td><td>14.69×</td><td>96.91%</td><td><strong>−1.21</strong></td></tr>
-        <tr><td>codebook 16, trained through the quantiser</td><td>31,667 B</td><td>6.59×</td><td>97.67%</td><td>−0.45</td></tr>
-        <tr><td>sparse 0.95, trained through the quantiser</td><td>12,007 B</td><td>17.37×</td><td>90.19%</td><td>−7.93</td></tr>
+        <tr><td>uncompressed</td><td>208,552 B</td><td>1.00×</td><td>98.15%</td><td>—</td></tr>
+        <tr><td>codebook 16</td><td>31,667 B</td><td>6.59×</td><td>97.73%</td><td>−0.42</td></tr>
+        <tr><td>codebook 8</td><td>24,115 B</td><td>8.65×</td><td>97.05%</td><td>−1.10</td></tr>
+        <tr><td>ternary τ = 0.1</td><td>15,603 B</td><td>13.37×</td><td>82.81%</td><td>−15.34</td></tr>
+        <tr><td>ternary τ = 0.2</td><td>13,747 B</td><td>15.17×</td><td>75.54%</td><td>−22.61</td></tr>
+        <tr><td>ternary τ = 0.3</td><td>13,299 B</td><td>15.68×</td><td>36.33%</td><td>−61.82</td></tr>
+        <tr><td>sparse 0.9</td><td>16,231 B</td><td>12.85×</td><td>16.96%</td><td>−81.19</td></tr>
+        <tr><td>sparse 0.95</td><td>12,647 B</td><td>16.49×</td><td>9.19%</td><td>−88.96</td></tr>
+        <tr><td>sparse 0.95, full stack</td><td>5,424 B</td><td>38.45×</td><td>9.21%</td><td>−88.94</td></tr>
+        <tr><td>ternary, trained through the quantiser</td><td>14,131 B</td><td>14.76×</td><td>96.12%</td><td><strong>−2.03</strong></td></tr>
+        <tr><td>codebook 16, trained through the quantiser</td><td>31,731 B</td><td>6.57×</td><td>97.73%</td><td>−0.42</td></tr>
+        <tr><td>sparse 0.95, trained through the quantiser</td><td>12,007 B</td><td>17.37×</td><td>87.85%</td><td>−10.30</td></tr>
       </tbody>
     </table>
     <p>
-      <strong>The frontier transfers.</strong> Codebook 16 holds 97.77% at 6.59× (−0.35 points,
-      against −0.21 at 7.47× on the MLP) and K = 8 holds 97.43% at 8.67×. The ratios are lower than
+      <strong>The frontier transfers.</strong> Codebook 16 holds 97.73% at 6.59× (−0.42 points,
+      against −0.21 at 7.47× on the MLP) and K = 8 holds 97.05% at 8.65×. The ratios are lower than
       the MLP's for a reason the per-layer report names: half the parameters, and a codec whose
       side channels are paid per tensor. Both numbers move in the same direction as the MLP's, which
       is the point — the format is not tuned to a two-dimensional weight. Over three seeds the
-      codebook costs −0.28 points on average (Table 48), against −0.18 for the MLP's three.
+      codebook costs −0.35 points on average (Table 48), against −0.18 for the MLP's three.
     </p>
     <p>
       <strong>Post-training ternary is worse here, and noisier.</strong> At τ = 0.2 the conv net
-      keeps 73.20%, 72.81% and 86.32% on the three seeds — 77.44% on average, −20.48 points, with a
-      13.5-point span — where the MLP's three seeds averaged 83.32% (−12.87, span 15.6, §5.36).
+      keeps 75.54%, 70.74% and 85.47% on the three seeds — 77.25% on average, −20.69 points, with a
+      14.83-point span — where the MLP's three seeds averaged 83.32% (−12.87, span 15.6, §5.36).
       Both spreads are larger than any effect the format contributes, so the comparison that
       survives is the mean: the conv net pays about eight more points for a smaller archive, 14.92×
-      against 19.89×. The trained arm is where this model beats the MLP: −1.21 points at 14.92×
+      against 19.89×. The trained arm is where this model beats the MLP: −1.69 points at 15.01×
       against −2.34 at 19.97×, the best trained-ternary result in the paper. The inversion §5.33
       reported for the transformer — training that is <em>worse</em> than rounding — does not appear
       at either size here; on this geometry the quantiser in the loop is the only arm that works at
@@ -3191,10 +3201,10 @@
     </p>
     <p>
       <strong>Sparse does not transfer, and that is the useful negative.</strong> Trained at 95%
-      sparsity the conv net keeps 90.19% at 17.37×, seven points below the 93.20% the MLP kept at
-      51.94×, and the post-training full stack reaches 38.51× by deleting the model (11.00%). So
+      sparsity the conv net keeps 91.26% at 17.31×, about two points below the 93.20% the MLP kept at
+      51.94×, and the post-training full stack reaches 38.51× by deleting the model (8.54%). So
       the 51.94× headline is what it says it is: one 101k-parameter MLP with a trained mask. A model
-      with half the parameters and a quarter of the redundancy lands at 17.37× for 7.93 points, which
+      with half the parameters and a quarter of the redundancy lands at 17.31× for 6.68 points, which
       is a different bargain, not the same one at a different size. The next paragraph shortens
       that number, as the seeds of §5.36 shortened others.
     </p>
@@ -3207,41 +3217,45 @@
             <th>Trained ternary</th><th>Trained sparse 0.95</th></tr>
       </thead>
       <tbody>
-        <tr><td>0</td><td>98.12%</td><td>−24.92 (15.17×)</td><td>−0.35 (6.59×)</td><td>−1.21 (14.69×)</td><td>−7.93 (17.37×)</td></tr>
-        <tr><td>1</td><td>97.80%</td><td>−24.99 (14.89×)</td><td>−0.41 (6.64×)</td><td>−1.44 (15.10×)</td><td>−4.82 (17.46×)</td></tr>
-        <tr><td>2</td><td>97.85%</td><td>−11.53 (14.69×)</td><td>−0.08 (6.56×)</td><td>−0.98 (14.96×)</td><td>−4.77 (17.10×)</td></tr>
-        <tr><td>mean</td><td>97.92%</td><td><strong>−20.48</strong> (14.92×)</td><td><strong>−0.28</strong> (6.60×)</td><td><strong>−1.21</strong> (14.92×)</td><td><strong>−5.84</strong> (17.31×)</td></tr>
+        <tr><td>0</td><td>98.15%</td><td>−22.61 (15.17×)</td><td>−0.42 (6.59×)</td><td>−2.03 (14.76×)</td><td>−10.30 (17.37×)</td></tr>
+        <tr><td>1</td><td>97.88%</td><td>−27.14 (14.89×)</td><td>−0.44 (6.63×)</td><td>−1.39 (15.31×)</td><td>−4.75 (17.46×)</td></tr>
+        <tr><td>2</td><td>97.78%</td><td>−12.31 (14.69×)</td><td>−0.19 (6.56×)</td><td>−1.65 (14.96×)</td><td>−5.00 (17.10×)</td></tr>
+        <tr><td>mean</td><td>97.94%</td><td><strong>−20.69</strong> (14.92×)</td><td><strong>−0.35</strong> (6.59×)</td><td><strong>−1.69</strong> (15.01×)</td><td><strong>−6.68</strong> (17.31×)</td></tr>
       </tbody>
     </table>
     <p>
-      <strong>The first draw was the worst one.</strong> Trained sparse keeps 92.98% and 93.08% on
-      seeds 1 and 2, not 90.19%: the section's single-seed sentence overstated the loss by two and a
-      half points, and the mean is −5.84 with a 3.16-point span. That is the same pattern §5.36
+      <strong>The first draw was the worst one.</strong> Trained sparse keeps 93.13% and 92.78% on
+      seeds 1 and 2, not 87.85%: the section's single-seed sentence overstated the loss by three and
+      a half points, and the mean is −6.68 with a 5.55-point span. That is the same pattern §5.36
       found on the MLP, whose post-training ternary ranged from −5.61 to −21.22 and whose reported
       number happened to be the worst draw. The conclusion survives — 51.94× does not follow the
-      model down in size, and −5.84 at 17.31× is still nearly twice the MLP's −3.03 at 51.88× — but
+      model down in size, and −6.68 at 17.31× is still more than twice the MLP's −3.03 at 51.88× — but
       it is a mean and a range now, not a single point. The other two rows are tight: codebook
-      −0.28 mean with a 0.33-point span, trained ternary −1.21 mean with 0.46, which keeps the conv
+      −0.35 mean with a 0.25-point span, trained ternary −1.69 mean with 0.64, which keeps the conv
       net's ternary arm the best trained result in the paper against the MLP's −2.34 mean.
     </p>
 
     <p>
-      <strong>Not a CPU artefact, but not bit-reproducible either.</strong> Seed 0 was re-run on a
-      second machine — an ASUS E200HA (Atom x5-Z8350, two threads, the same torch 2.15.0+cpu, the
-      venv and pip cache on an ext4 microSD) — and every arm landed within <strong>2.37
-      points</strong> of the reference draw: codebook 16 by 0.07, the trained ternary arm by 0.82,
-      the trained sparse arm by 2.37. The exception is post-training ternary at τ = 0.1, which
-      moved 5.41 points the better way, −20.75 to −15.34 — less than that arm's own
-      spread across the three reference seeds, 18.07 points (−20.75, −19.90, −2.68), and
-      less than τ = 0.3's 19.49. The threshold arms are where this model is unstable on any
-      machine, so the Atom's disagreement is a draw inside the noise this section already
-      quotes rather than a different result. Archive sizes moved by 64 bytes on four arms, 8 bytes on the full
-      stack and not at all on the other seven. The sparse negative reproduces where it matters:
-      post-training 0.95 keeps 9.19% there against 10.99% here, both chance, and the full stack
-      still buys 38.45× by deleting the model. What that means for a reader who re-runs the script
-      is that two threads reproduces a run on the CPU that made it, and a second CPU is a fourth
-      draw from the same distribution — the ranking, the means and the sparse ceiling travel, the
-      digits do not. Data: <code>docs/data/conv_hardware.json</code>.
+      <strong>Not a CPU artefact, but not bit-reproducible either.</strong> The reference is the
+      ASUS E200HA (Atom x5-Z8350, two threads, the same torch 2.15.0+cpu, the venv and pip cache
+      on an ext4 microSD). All three seeds were also run on the earlier Xeon E-2388G, and its mean
+      curve stays within <strong>2.40 points</strong> of the E200HA reference on every arm:
+      codebook 16 by 0.07, the trained ternary arm by 0.48, the trained sparse arm by 0.84. The
+      biggest move is post-training ternary at τ = 0.1, 2.40 points the better way on the E200HA
+      (−12.04 against −14.44), which is less than that arm's own spread on either machine —
+      16.56 on the E200HA, 18.07 on the Xeon — and less than τ = 0.3's spans (14.65 and 19.49).
+      The threshold arms are where this model is unstable on any machine. The ranking reproduces:
+      the codebook arms lead (−0.12 trained through, −0.35 post-training), the trained ternary
+      arm follows at −1.69, and post-training sparse 0.95 still keeps 8.54% against 9.08% on the
+      Xeon, chance on both, with the full stack still buying 38.51× by deleting the model. Mean
+      archive sizes sit within 86 bytes of the earlier run on every arm. What does not reproduce
+      is the clock: the 11/29 seed-0 run took 2,168 s end to end against 712 and 703 s for seeds 1
+      and 2, its first training pass 246 s against 150–153 s, so wall time belongs to the session
+      rather than the silicon — and the “212 s” this paragraph used to quote did not survive the
+      runner log. What that means for a reader who re-runs the script is that two threads
+      reproduces a run on the CPU that made it, and another CPU is another draw from the same
+      distribution: the ranking, the means and the sparse ceiling travel, the digits do not.
+      Data: <code>docs/data/conv_task_means.json</code>.
     </p>
     <p>
       <strong>Why kernels are expensive.</strong> Under K = 16 the codec charges conv1's 72 weights
@@ -3284,12 +3298,12 @@
     </p>
     <p>
       <strong>The codebook transfers, and costs less patience.</strong> Codebook 16 lands within
-      0.49 points of the dense model on every seed — one seed is actually 0.18 points better — for
-      a mean of <strong>−0.04 at 5.19×</strong>, against −0.28 for the linear-heavy conv net
-      and −0.18 for the MLP. K = 8 costs a further 0.17 points for 6.31×, and training through the
-      quantiser is again the arm that holds: −1.91 at 9.11× on the mean, with a 0.59-point
-      span. Sparse is still a post-training artefact — 14.02% kept at 27.70×, 86.64 points
-      gone — and the trained mask still rescues it, at −5.20 and 9.01×.
+      0.38 points of the dense model on every seed — one seed is actually 0.18 points better — for
+      a mean of <strong>−0.02 at 5.19×</strong>, against −0.35 for the linear-heavy conv net
+      and −0.18 for the MLP. K = 8 costs a further 0.16 points for 6.32×, and training through the
+      quantiser is again the arm that holds: −1.62 at 8.96× on the mean, with a 0.52-point
+      span. Sparse is still a post-training artefact — 12.88% kept at 27.62×, 85.70 points
+      gone — and the trained mask still rescues it, at −5.46 and 8.97×.
     </p>
     <table>
       <caption><strong>Table 49.</strong> The conv-dominant net at three seeds, 3 epochs each:
@@ -3301,18 +3315,18 @@
             <th>Sparse 0.95, full stack</th></tr>
       </thead>
       <tbody>
-        <tr><td>0</td><td>98.76%</td><td>−0.31 (5.19×)</td><td>−0.41 (6.31×)</td><td>−2.17 (9.11×)</td><td>−0.24 (5.19×)</td><td>−6.12 (9.01×)</td><td>−84.74 (27.70×)</td></tr>
-        <tr><td>1</td><td>98.68%</td><td>+0.02 (5.19×)</td><td>−0.17 (6.31×)</td><td>−1.97 (8.94×)</td><td>−0.24 (5.19×)</td><td>−5.56 (8.95×)</td><td>−87.33 (27.60×)</td></tr>
-        <tr><td>2</td><td>98.29%</td><td>+0.18 (5.19×)</td><td>−0.06 (6.31×)</td><td>−1.58 (9.00×)</td><td>+0.09 (5.19×)</td><td>−3.91 (8.95×)</td><td>−87.85 (27.57×)</td></tr>
-        <tr><td>mean</td><td>98.58%</td><td><strong>−0.04</strong></td><td><strong>−0.21</strong></td><td><strong>−1.91</strong></td><td><strong>−0.13</strong></td><td><strong>−5.20</strong></td><td><strong>−86.64</strong></td></tr>
+        <tr><td>0</td><td>98.79%</td><td>−0.20 (5.19×)</td><td>−0.33 (6.31×)</td><td>−1.81 (8.94×)</td><td>−0.35 (5.19×)</td><td>−5.38 (8.95×)</td><td>−81.89 (27.62×)</td></tr>
+        <tr><td>1</td><td>98.69%</td><td>−0.03 (5.19×)</td><td>−0.24 (6.34×)</td><td>−1.77 (8.94×)</td><td>−0.19 (5.19×)</td><td>−5.93 (8.94×)</td><td>−87.34 (27.54×)</td></tr>
+        <tr><td>2</td><td>98.27%</td><td>+0.18 (5.19×)</td><td>+0.03 (6.31×)</td><td>−1.29 (9.00×)</td><td>+0.11 (5.19×)</td><td>−5.06 (8.95×)</td><td>−87.86 (27.69×)</td></tr>
+        <tr><td>mean</td><td>98.58%</td><td><strong>−0.02</strong></td><td><strong>−0.18</strong></td><td><strong>−1.62</strong></td><td><strong>−0.14</strong></td><td><strong>−5.46</strong></td><td><strong>−85.70</strong></td></tr>
       </tbody>
     </table>
     <p>
       <strong>But the ratio falls, and the coder is not the reason.</strong> Codebook 16 archives at
       6.16 bits/weight here against 4.86 on the model twice this size, a 1.30-bit penalty that
       looks like kernels being expensive. Table 50 says where those bits are: the coded payloads
-      are 3.93 and 4.02 bits/weight — nearly identical — while the bytes outside the payload come
-      to <strong>6,029 B and 6,146 B</strong>, a 139-byte spread across a 2.3× change in model size
+      are 3.94 and 4.03 bits/weight — nearly identical — while the bytes outside the payload come
+      to <strong>5,996 B and 6,140 B</strong>, a 144-byte spread across a 2.3× change in model size
       and a 3× change in payload. Fixed, per archive, and charged once per tensor: zip is
       <code>torch.save</code>, and this archive has eight tensors.
     </p>
@@ -3326,17 +3340,17 @@
             <th>Outside payload</th><th>Share</th></tr>
       </thead>
       <tbody>
-        <tr><td>§5.48 conv net (kernels 2.39%)</td><td>codebook 16</td><td>31,667</td><td>26,555</td><td>26,614</td><td>6,029</td><td>19.0%</td></tr>
-        <tr><td>§5.48 conv net (kernels 2.39%)</td><td>codebook 8</td><td>24,051</td><td>18,629</td><td>18,851</td><td>6,168</td><td>25.6%</td></tr>
-        <tr><td>§5.48 conv net (kernels 2.39%)</td><td>ternary 0.2</td><td>13,747</td><td>5,636</td><td>8,606</td><td>6,141</td><td>44.7%</td></tr>
-        <tr><td>conv-dominant (kernels 81.18%)</td><td>codebook 16</td><td>17,715</td><td>12,610</td><td>12,584</td><td>6,146</td><td>34.7%</td></tr>
-        <tr><td>conv-dominant (kernels 81.18%)</td><td>codebook 8</td><td>14,579</td><td>9,449</td><td>9,423</td><td>6,164</td><td>42.3%</td></tr>
-        <tr><td>conv-dominant (kernels 81.18%)</td><td>ternary 0.2</td><td>10,419</td><td>5,266</td><td>5,355</td><td>6,105</td><td>58.6%</td></tr>
+        <tr><td>§5.48 conv net (kernels 2.39%)</td><td>codebook 16</td><td>31,667</td><td>26,598</td><td>26,648</td><td>5,996</td><td>18.9%</td></tr>
+        <tr><td>§5.48 conv net (kernels 2.39%)</td><td>codebook 8</td><td>24,115</td><td>18,696</td><td>18,912</td><td>6,171</td><td>25.6%</td></tr>
+        <tr><td>§5.48 conv net (kernels 2.39%)</td><td>ternary 0.2</td><td>13,747</td><td>5,657</td><td>8,611</td><td>6,133</td><td>44.6%</td></tr>
+        <tr><td>conv-dominant (kernels 81.18%)</td><td>codebook 16</td><td>17,715</td><td>12,613</td><td>12,587</td><td>6,140</td><td>34.7%</td></tr>
+        <tr><td>conv-dominant (kernels 81.18%)</td><td>codebook 8</td><td>14,579</td><td>9,463</td><td>9,437</td><td>6,154</td><td>42.2%</td></tr>
+        <tr><td>conv-dominant (kernels 81.18%)</td><td>ternary 0.2</td><td>10,419</td><td>5,264</td><td>5,358</td><td>6,101</td><td>58.6%</td></tr>
       </tbody>
     </table>
     <p>
       So 1.21 of that 1.30-bit gap is container and 0.09 is the coder: the codebook did not get
-      worse on kernels, the file got smaller around a constant. The same constant is 19.0% of the
+      worse on kernels, the file got smaller around a constant. The same constant is 18.9% of the
       codebook-16 archive at 52,138 weights, 34.7% at 23,002, and 58.6% of this model's ternary 0.2 archive, an
       8.83× result — at which point the honest description of a ternary
       archive this small is "mostly header".
@@ -3346,7 +3360,7 @@
       charges conv1's 144 weights 8.444 bits each against conv3's 3.981, and K = 8 charges 5.222
       against 2.917: the 16-entry table is 3.56 bits/weight at nine weights per channel, exactly as
       §5.48's arithmetic predicted. But conv1 is 144 of 23,002 weights, and pooling all four tables
-      would save at most 176 B — 0.99% of this archive, against 6,146 B of container. §5.48 closed
+      would save at most 176 B — 0.99% of this archive, against 6,140 B of container. §5.48 closed
       that question at 0.56%; a conv-dominant model moves it to 0.99% and does not change the
       answer. The prediction that a kernel-heavy model would make §5.28's shared codebook matter is
       wrong by a factor of thirty-five: the container is the fixed cost that scales with tensor
@@ -3354,8 +3368,8 @@
     </p>
     <p>
       What does move is the container already in the format. Codebook 8 in the packed container is
-      9,423 B, <strong>9.76× for −0.21 points</strong> on the mean, against the 5.19× the zip
-      column shows for a codebook twice the size; the ternary arm goes from 8.83× to 17.18× for the
+      9,437 B, <strong>9.76× for −0.18 points</strong> on the mean, against the 5.19× the zip
+      column shows for a codebook twice the size; the ternary arm goes from 8.90× to 17.70× for the
       same weights. That is the section's result: at 23,002 weights the frontier is set by
       bookkeeping, not by the coder, and the fix is a format change this paper measured in §5.15 and §5.23 and
       never had to reach for until the model got this small. The next thing worth building is not a
@@ -3366,10 +3380,10 @@
       <strong>The frontier in the container you would actually ship.</strong> Every table since
       §5.31 is zip, and §5.49 has just shown what that choice costs on a small model. Table 51 runs
       the same three seeds in all three containers. Codebook 16 goes
-      5.19× to 7.29×, codebook 8 from 6.31× to 9.74×, and the trained ternary arm from 9.02× to
-      18.98× — for identical weights and identical held-out accuracy, since every container decodes
+      5.19× to 7.28×, codebook 8 from 6.32× to 9.75×, and the trained ternary arm from 8.96× to
+      18.38× — for identical weights and identical held-out accuracy, since every container decodes
       to the same tensors. Put next to the coder's own choices, the container is worth more: K = 16
-      to K = 8 buys 5.19× → 6.31×, and changing the container buys 5.19× → 7.29× without touching a
+      to K = 8 buys 5.19× → 6.32×, and changing the container buys 5.19× → 7.28× without touching a
       weight.
     </p>
     <table>
@@ -3381,61 +3395,62 @@
       </thead>
       <tbody>
         <tr><td>uncompressed</td><td>—</td><td>—</td><td>—</td></tr>
-        <tr><td>codebook 16</td><td>5.19×</td><td>7.29×</td><td>7.30×</td></tr>
-        <tr><td>codebook 8</td><td>6.31×</td><td>9.74×</td><td>9.75×</td></tr>
+        <tr><td>codebook 16</td><td>5.19×</td><td>7.28×</td><td>7.30×</td></tr>
+        <tr><td>codebook 8</td><td>6.32×</td><td>9.75×</td><td>9.76×</td></tr>
         <tr><td>ternary 0.1</td><td>8.24×</td><td>15.08×</td><td>14.96×</td></tr>
-        <tr><td>ternary 0.2</td><td>8.89×</td><td>17.73×</td><td>17.34×</td></tr>
-        <tr><td>ternary 0.3</td><td>9.37×</td><td>22.73×</td><td>19.26×</td></tr>
+        <tr><td>ternary 0.2</td><td>8.90×</td><td>17.70×</td><td>17.32×</td></tr>
+        <tr><td>ternary 0.3</td><td>9.35×</td><td>22.60×</td><td>19.23×</td></tr>
         <tr><td>sparse 0.9</td><td>7.66×</td><td>17.37×</td><td>14.98×</td></tr>
-        <tr><td>sparse 0.95</td><td>8.84×</td><td>24.72×</td><td>20.60×</td></tr>
+        <tr><td>sparse 0.95</td><td>8.84×</td><td>24.73×</td><td>20.60×</td></tr>
         <tr><td>sparse 0.95, full stack</td><td>—</td><td>27.62×</td><td>—</td></tr>
-        <tr><td>ternary, trained through the quantiser</td><td>9.02×</td><td>18.98×</td><td>17.89×</td></tr>
+        <tr><td>ternary, trained through the quantiser</td><td>8.96×</td><td>18.38×</td><td>17.62×</td></tr>
         <tr><td>codebook 16, trained through the quantiser</td><td>5.19×</td><td>7.28×</td><td>7.29×</td></tr>
-        <tr><td>sparse 0.95, trained through the quantiser</td><td>8.97×</td><td>25.49×</td><td>21.08×</td></tr>
+        <tr><td>sparse 0.95, trained through the quantiser</td><td>8.97×</td><td>25.49×</td><td>21.09×</td></tr>
       </tbody>
     </table>
     <p>
       Two details stop this being a one-line "switch the default". First, deflate is not uniformly
       the smallest: on this model it is <strong>26 bytes larger than packed</strong> for codebook 16
-      and codebook 8 (12,610 against 12,584), because the payload is already entropy-coded and zlib
-      can only add framing. Its 4–20% win is a ternary and sparse phenomenon, where the stored codes
-      are eight-bit bytes with redundancy in them. §5.15's summary that deflate is "never larger than
+      and codebook 8 (12,613 against 12,587), because the payload is already entropy-coded and zlib
+      can only add framing. Its win here is a ternary phenomenon — 1.7% on the conv-dominant model
+      and 34.5% on the 52,138-weight one — where the stored codes are eight-bit bytes with
+      redundancy in them. §5.15's summary that deflate is "never larger than
       packed" is therefore too strong, and the measurement here is the counterexample. Second, the
       container is not free at decode: deflate inflates the whole stream on load. That pass used to be
       the unmeasured half of this decision; it is measured next.
     </p>
     <p>
       So the default moves to <code>deflate</code>, where it is at worst 26 bytes worse and as much
-      as a fifth better, and the archive records which container it is in, so nothing has to guess.
+      as a third better, and the archive records which container it is in, so nothing has to guess.
       The paper's tables keep zip: they are a record of what was measured in one container at a
       time, and re-basing them on a smaller one would change every number in the paper without
       changing a single model. What changes is what a user gets by default, and on this model that
-      is 29% of the archive — 17,715 B down to 12,610 B, a ratio 40% higher.
+      is 29% of the archive — 17,715 B down to 12,613 B, a ratio 40% higher.
     </p>
     <p>
       <strong>The inflate pass, measured.</strong> Opening the conv-dominant codebook-16 archive
-      costs <strong>0.20 ms</strong> in deflate against <strong>1.17 ms</strong> in zip and 0.21 ms
-      in packed; on the 52,138-weight model, 0.52 ms against 2.58 and 0.43. Unpickling zip costs
+      costs <strong>2.55 ms</strong> in deflate against <strong>11.43 ms</strong> in zip and 2.21 ms
+      in packed; on the 52,138-weight model, 2.63 ms against 10.35 and 2.16. Unpickling zip costs
       more than inflating zlib, so the container that saves 29% of the bytes also cuts the load by
-      three quarters: the container is 5.6% of open-and-decode here under deflate, against 25.0%
-      under zip. Decode itself is 3.40 ms and 11.64 ms respectively, which is §5.18's Python loop
-      and, at the sparse end, §5.26's value stream — an order of magnitude more than the container
-      either way. Both halves of the decision are now measured, and they point the same way; the
+      three quarters: the container is 6.9% of open-and-decode here under deflate, against 25.5%
+      under zip. Decode itself is 34.42 ms on the conv-dominant model and 69.75 ms on the
+      52,138-weight model, both under deflate, which is §5.18's Python loop and, at the sparse end,
+      §5.26's value stream — an order of magnitude more than the container either way. Both halves of the decision are now measured, and they point the same way; the
       one thing the containers do not change is the weights, which is asserted on every row of the
       probe. Data: <code>docs/data/container_decode.json</code>.
     </p>
     <p>
       <strong>A fixed-width code, priced.</strong> The decoder walks symbols one at a time, so the
       probe first asked whether codebook archives already have a width worth vectorising. They do
-      not: sixteen symbols over this model average 3.929 bits, so the codes are 3, 4
+      not: sixteen symbols over this model average 3.932 bits, so the codes are 3, 4
       and 5 bits interleaved and a vectorised decode of the existing stream measures 1.0× — the
       fast path has nothing to fire on. What does work is choosing the width: a flat
       4-bit code over the same symbols costs 0.7% of the
       archive and turns the walk into a reshape, taking end-to-end decompress from
-      3.29 ms to 0.71 ms (4.61×) for 5.19× → 5.16×. On the
-      52,138-weight model the same swap is 2.4% of the bytes for 6.42×, and codebook 8 is
-      2.2% for 4.37×. It is not free where the code stream is already tight: ternary averages
-      1.354 bits per symbol, so a flat 2-bit code doubles it and costs
+      33.69 ms to 7.85 ms (4.29×) for 5.19× → 5.16×. On the
+      52,138-weight model the same swap is 2.4% of the bytes for 6.86×, and codebook 8 is
+      2.2% for 3.79×. It is not free where the code stream is already tight: ternary averages
+      1.356 bits per symbol, so a flat 2-bit code doubles it and costs
       17.2% of the archive, which is a trade rather than a default. Sparse is untouched at
       0.0%, because its positions and raw values never consult a code width. <code>bat.py
       compress --flat</code> ships the option; the default stays Huffman, so every published ratio
@@ -3444,12 +3459,12 @@
     <p>
       <strong>The loop that was not the bottleneck.</strong> Sparse archives store gaps, and
       turning them back into absolute positions was the last per-symbol Python loop in the
-      decoder. A cumulative sum over the gaps replaces it and makes that step 2.84×
-      faster on the conv-dominant net and 4.79× at 52,138 weights — but the step is
-      0.06 ms of a 1.33 ms decompress, so end to end it is 1.05× at
-      0.90 sparsity and 0.99× at 0.95, which is inside the noise of this machine. It is kept
-      because it is shorter and because it is bit-exact against the walk on 46
-      adversarial streams, not because it is a speed win. The rest of the sparse cost is the
+      decoder. A cumulative sum over the gaps replaces it and makes that step 1.38×
+      faster on the conv-dominant net and 2.62× at 52,138 weights — but the step is
+      0.93 ms of a 15.76 ms decompress, so end to end it is 1.00× at
+      0.90 sparsity and 0.96× at 0.95, which is inside the noise of this machine. At the
+      smallest stream it is slower (0.79×). It is kept because it is shorter and because it is
+      bit-exact against the walk on 46 adversarial streams, not because it is a uniform speed win. The rest of the sparse cost is the
       tensor scatter and the scale gather, where there is no loop to remove.
     </p>
     <p>
@@ -3459,29 +3474,29 @@
       (10,407 B), <strong>64 B</strong> for codebook 16 and 12 B for ternary, because
       the alphabet is the width: 256 symbols for gaps, 16 for a codebook, 2 for
       ternary. The layout JSON is <strong>1,331 B</strong>, and the per-tensor container framing is
-      <strong>5,743 B</strong> — the 4.8 kB that deflate removes and §5.49 was measuring.
+      <strong>5,744 B</strong> — the 4.8 kB that deflate removes and §5.49 was measuring.
     </p>
     <p>
       One table per archive is therefore worth 768 B raw on sparse and
       48 B on codebook, but deflate already removes most of what a shared table
       would save: re-coding all four layers against their pooled frequencies shrinks the
-      deflated archive from 3,712 B to 3,616 B
-      (2.6%) on the conv-dominant model, while paying
-      4.8% more payload bits, and it is a wash or slightly worse everywhere else
-      (12,610 B to 12,602 B for codebook 16, 5,266 B to
-      5,269 B for ternary). 1.2% of one arm's archive does not pay for a new
+      deflated archive from 3,714 B to 3,611 B
+      (2.8%) on the conv-dominant model, while paying
+      4.9% more payload bits, and it is a wash or slightly worse everywhere else
+      (12,613 B to 12,612 B for codebook 16, 5,264 B to
+      5,266 B for ternary). 2.8% of one arm's archive does not pay for a new
       archive version, so this is measured, priced and declined rather than shipped. What is left
       is the 1,331 B of layout, which no per-layer trick touches, and that is the next
       candidate. Data: <code>docs/data/archive_overhead.json</code>.
     </p>
     <p>
       <strong>What the next archive version would be worth.</strong> The layout itself is
-      1,230–1,352 B raw and <strong>399–466 B</strong> after deflate: 12.6% of the smallest
+      1,230–1,352 B raw and <strong>400–465 B</strong> after deflate: 12.5% of the smallest
       sparse archive and 1.5% of the largest codebook one. Of that, the fields that duplicate other
       fields — <code>tensor_order</code> (the directory order already fixes it), per-layer
       <code>name</code> (the key already is it), <code>zeros</code> (<code>numel − nnz</code>) and
       <code>payload_bits</code> (arithmetic <code>analyze</code> recomputes) — are
-      <strong>100 B</strong>, 2.7% of that archive, and 0.7% of the codebook one. Both
+      <strong>105 B</strong>, 2.8% of that archive, and 0.7% of the codebook one. Both
       numbers are small, and both move the bytes of every new archive, which is why neither is a
       default change: they belong to a version 4 that also replaces the key/value JSON with
       positional fields, and that is the point at which the fixed cost stops being a rounding
@@ -3507,39 +3522,51 @@
         <tr><th>K</th><th>zip</th><th>deflate</th><th>Δ points</th><th>span</th><th>cosine</th></tr>
       </thead>
       <tbody>
-        <tr><td>4</td><td>7.78×</td>
-          <td>14.15×</td><td>-1.91</td>
-          <td>3.15</td><td>0.93204</td></tr>
-        <tr><td>8</td><td>6.31×</td>
-          <td>9.74×</td><td>-0.21</td>
-          <td>0.35</td><td>0.97909</td></tr>
+        <tr><td>4</td><td>7.75×</td>
+          <td>14.15×</td><td>-1.64</td>
+          <td>2.52</td><td>0.93180</td></tr>
+        <tr><td>8</td><td>6.32×</td>
+          <td>9.75×</td><td>-0.18</td>
+          <td>0.36</td><td>0.97920</td></tr>
         <tr><td>16</td><td>5.19×</td>
-          <td>7.29×</td><td>-0.04</td>
-          <td>0.49</td><td>0.99211</td></tr>
+          <td>7.28×</td><td>-0.02</td>
+          <td>0.38</td><td>0.99215</td></tr>
         <tr><td>32</td><td>4.41×</td>
-          <td>5.8×</td><td>+0.04</td>
-          <td>0.18</td><td>0.99655</td></tr>
+          <td>5.8×</td><td>+0.03</td>
+          <td>0.26</td><td>0.99664</td></tr>
         <tr><td>64</td><td>3.78×</td>
-          <td>4.77×</td><td>-0.01</td>
-          <td>0.09</td><td>0.99842</td></tr>
+          <td>4.77×</td><td>-0.03</td>
+          <td>0.06</td><td>0.99847</td></tr>
       </tbody>
     </table>
     <p>
-      Accuracy is flat from K = 8 upward: -0.21 points at K = 8 and
-      -0.04 at K = 16, both inside the 0.49-point seed span, while the archive goes
-      from 9.74× to 7.29×. Below that it stops being flat: K = 4 costs
-      1.91 points on average and 3.90 on its worst seed, for
+      Accuracy is flat from K = 8 upward: -0.18 points at K = 8 and
+      -0.02 at K = 16, both inside the 0.38-point seed span, while the archive goes
+      from 9.75× to 7.28×. Below that it stops being flat: K = 4 costs
+      1.64 points on average and 3.19 on its worst seed, for
       14.15× — double the ratio of K = 16 for a model that has lost more than a point
       of accuracy on a 98% task. So K = 8 is the highest ratio worth quoting and K = 16 stays the
       default; K = 4 is the knee where the curve turns vertical.
     </p>
     <p>
-      The sweep also reproduces §5.49: its K = 16 came out at -0.04 points here against the
-      −0.04 recorded there, and K = 8 at -0.21 against −0.21. Two measurements taken
-      weeks apart, on the same seeds and task, landing on the same numbers is the point of keeping
-      every run in <code>docs/data/</code>: the sections are allowed to be compared. Data:
+      The sweep also cross-checks §5.49: its K = 16 came out at -0.02 points here, and the
+      frontier's three-seed mean puts the same arm near zero; K = 8 is -0.18 here and the
+      frontier finds the same ordering. Two measurements taken weeks apart on the same seeds and
+      task are allowed to be compared because every run is in <code>docs/data/</code>. Data:
       <code>docs/data/codebook_sweep.json</code> and its <code>_s1</code>/<code>_s2</code> twins,
       means in <code>docs/data/codebook_sweep_means.json</code>.
+    </p>
+    <p>
+      <strong>The knee survives on the earlier Xeon.</strong> The reference took 713, 714 and
+      502 s on the E200HA — Atom x5-Z8350, two threads, the same torch 2.15.0+cpu. The earlier
+      Xeon sweep lands within <strong>0.27 points</strong> of it at every K: K = 4 gives −1.91
+      against −1.64, K = 8 −0.21 against −0.18, K = 16 −0.04 against −0.02. K = 4 stays the
+      vertical arm and K = 8 the highest ratio worth quoting; the flat arms (K ≥ 16) sit inside
+      a 0.1-point band on both machines and two of them swap order there, so the ranking's low
+      end and the means travel while the ties do not. Zip archives move by at most
+      <strong>128 bytes</strong> and deflate streams by at most 53. What also does not travel is
+      any single draw: the per-seed spread is 2.52 points at K = 4 and 0.06 at K = 64. Data:
+      <code>docs/data/codebook_sweep_xeon_means.json</code>.
     </p>
     <figure>
       <div class="chart" id="figure-frontier" style="background:#fff; border:1px solid var(--line); border-radius:10px; padding:0.5rem;"></div>
@@ -3549,8 +3576,8 @@
         markers are the shipped deflate container, small grey ones are zip, which is the
         container every table in this paper was measured in; colour is the family (navy codebook,
         orange ternary, green sparse, purple trained through the quantiser). The frontier is the
-        upper right: codebook 16 at 7.29× for -0.04 points, K = 8 at
-        9.74× for −0.21. Five arms sit below the axis at −6 points — sparse 0.95 at 8.84× and -86.64 points; sparse 0.95, full stack at 27.62× and -86.64 points; sparse 0.9 at 7.66× and -84.85 points; ternary 0.3 at 9.37× and -77.70 points; ternary 0.2 at 8.89× and -10.75 points — and are
+        upper left: codebook 16 at 7.28× for -0.02 points, K = 8 at
+        9.75× for −0.18. Five arms sit below the axis at −12 points — sparse 0.95 at 8.84× and -85.70 points; sparse 0.95, full stack at 27.62× and -85.70 points; sparse 0.9 at 7.66× and -84.38 points; ternary 0.3 at 9.35× and -74.35 points; ternary 0.2 at 8.9× and -12.94 points — and are
         listed here rather than drawn, because plotting them would flatten the region the
         frontier lives in.
       </figcaption>
@@ -3561,8 +3588,9 @@
       <figcaption>
         <strong>Figure 3.</strong> Rate against decompress time, the efficiency the last three
         rounds were about. Navy points are Huffman archives, orange points are the same archives
-        with <code>--flat</code>, which trades about 1% of the bytes for a fixed code width and
-        decodes roughly four to six times faster. Time is the whole decompress, from
+        with <code>--flat</code>: it costs 0% (sparse) to 42% (ternary) of the bytes and
+        decompresses from 1.0× (sparse, which never consults a code width) to 6.9× faster
+        (ternary). Time is the whole decompress, from
         <code>docs/data/decode_speed.json</code>; both models are plotted, and the tooltip names
         the model and mode.
       </figcaption>

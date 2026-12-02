@@ -1,0 +1,313 @@
+{
+  "task": "MNIST conv-dominant net: 16, 32 and 48 channels of 3x3, pooled to 3x3, 432-weight head",
+  "parameters": 23002,
+  "conv_parameters": 18672,
+  "conv_share_percent": 81.18,
+  "fp32_bytes": 92008,
+  "epochs": 3,
+  "seed": 2,
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) E-2388G CPU @ 3.20GHz",
+    "threads": 2,
+    "torch": "2.15.0+cpu"
+  },
+  "baseline_accuracy": 98.29,
+  "per_layer_codebook": {
+    "16": {
+      "conv1.weight": {
+        "kind": "codebook",
+        "numel": 144,
+        "bits_per_weight": 8.444,
+        "ratio": 3.79
+      },
+      "conv2.weight": {
+        "kind": "codebook",
+        "numel": 4608,
+        "bits_per_weight": 4.08,
+        "ratio": 7.84
+      },
+      "conv3.weight": {
+        "kind": "codebook",
+        "numel": 13824,
+        "bits_per_weight": 3.998,
+        "ratio": 8.0
+      },
+      "fc.weight": {
+        "kind": "codebook",
+        "numel": 4320,
+        "bits_per_weight": 4.085,
+        "ratio": 7.83
+      }
+    },
+    "8": {
+      "conv1.weight": {
+        "kind": "codebook",
+        "numel": 144,
+        "bits_per_weight": 5.222,
+        "ratio": 6.13
+      },
+      "conv2.weight": {
+        "kind": "codebook",
+        "numel": 4608,
+        "bits_per_weight": 2.95,
+        "ratio": 10.85
+      },
+      "conv3.weight": {
+        "kind": "codebook",
+        "numel": 13824,
+        "bits_per_weight": 2.931,
+        "ratio": 10.92
+      },
+      "fc.weight": {
+        "kind": "codebook",
+        "numel": 4320,
+        "bits_per_weight": 2.952,
+        "ratio": 10.84
+      }
+    }
+  },
+  "rows": [
+    {
+      "setting": "uncompressed",
+      "archive_bytes": 92008,
+      "ratio": 1.0,
+      "accuracy": 98.29,
+      "delta_points": 0.0,
+      "cosine": 1.0
+    },
+    {
+      "setting": "codebook 16",
+      "bytes_by_container": {
+        "zip": {
+          "bytes": 17715,
+          "ratio": 5.19
+        },
+        "deflate": {
+          "bytes": 12655,
+          "ratio": 7.27
+        },
+        "packed": {
+          "bytes": 12629,
+          "ratio": 7.29
+        }
+      },
+      "archive_bytes": 17715,
+      "ratio": 5.19,
+      "accuracy": 98.47,
+      "delta_points": 0.18,
+      "cosine": 0.99251
+    },
+    {
+      "setting": "codebook 8",
+      "bytes_by_container": {
+        "zip": {
+          "bytes": 14579,
+          "ratio": 6.31
+        },
+        "deflate": {
+          "bytes": 9491,
+          "ratio": 9.69
+        },
+        "packed": {
+          "bytes": 9465,
+          "ratio": 9.72
+        }
+      },
+      "archive_bytes": 14579,
+      "ratio": 6.31,
+      "accuracy": 98.23,
+      "delta_points": -0.06,
+      "cosine": 0.98023
+    },
+    {
+      "setting": "ternary 0.1",
+      "bytes_by_container": {
+        "zip": {
+          "bytes": 11123,
+          "ratio": 8.27
+        },
+        "deflate": {
+          "bytes": 6094,
+          "ratio": 15.1
+        },
+        "packed": {
+          "bytes": 6137,
+          "ratio": 14.99
+        }
+      },
+      "archive_bytes": 11123,
+      "ratio": 8.27,
+      "accuracy": 92.84,
+      "delta_points": -5.45,
+      "cosine": 0.8886
+    },
+    {
+      "setting": "ternary 0.2",
+      "bytes_by_container": {
+        "zip": {
+          "bytes": 10291,
+          "ratio": 8.94
+        },
+        "deflate": {
+          "bytes": 5142,
+          "ratio": 17.89
+        },
+        "packed": {
+          "bytes": 5273,
+          "ratio": 17.45
+        }
+      },
+      "archive_bytes": 10291,
+      "ratio": 8.94,
+      "accuracy": 79.7,
+      "delta_points": -18.59,
+      "cosine": 0.82554
+    },
+    {
+      "setting": "ternary 0.3",
+      "bytes_by_container": {
+        "zip": {
+          "bytes": 9779,
+          "ratio": 9.41
+        },
+        "deflate": {
+          "bytes": 3981,
+          "ratio": 23.11
+        },
+        "packed": {
+          "bytes": 4761,
+          "ratio": 19.33
+        }
+      },
+      "archive_bytes": 9779,
+      "ratio": 9.41,
+      "accuracy": 22.82,
+      "delta_points": -75.47,
+      "cosine": 0.67594
+    },
+    {
+      "setting": "sparse 0.9",
+      "bytes_by_container": {
+        "zip": {
+          "bytes": 12007,
+          "ratio": 7.66
+        },
+        "deflate": {
+          "bytes": 5286,
+          "ratio": 17.41
+        },
+        "packed": {
+          "bytes": 6151,
+          "ratio": 14.96
+        }
+      },
+      "archive_bytes": 12007,
+      "ratio": 7.66,
+      "accuracy": 11.25,
+      "delta_points": -87.04,
+      "cosine": 0.67912
+    },
+    {
+      "setting": "sparse 0.95",
+      "bytes_by_container": {
+        "zip": {
+          "bytes": 10407,
+          "ratio": 8.84
+        },
+        "deflate": {
+          "bytes": 3730,
+          "ratio": 24.67
+        },
+        "packed": {
+          "bytes": 4472,
+          "ratio": 20.57
+        }
+      },
+      "archive_bytes": 10407,
+      "ratio": 8.84,
+      "accuracy": 10.44,
+      "delta_points": -87.85,
+      "cosine": 0.55483
+    },
+    {
+      "setting": "sparse 0.95, full stack",
+      "bytes_by_container": {
+        "deflate": {
+          "bytes": 3337,
+          "ratio": 27.57
+        }
+      },
+      "archive_bytes": 3337,
+      "ratio": 27.57,
+      "accuracy": 10.44,
+      "delta_points": -87.85,
+      "cosine": 0.55483
+    },
+    {
+      "setting": "ternary, trained through the quantiser",
+      "bytes_by_container": {
+        "zip": {
+          "bytes": 10227,
+          "ratio": 9.0
+        },
+        "deflate": {
+          "bytes": 4870,
+          "ratio": 18.89
+        },
+        "packed": {
+          "bytes": 5153,
+          "ratio": 17.86
+        }
+      },
+      "archive_bytes": 10227,
+      "ratio": 9.0,
+      "accuracy": 96.71,
+      "delta_points": -1.58,
+      "cosine": null
+    },
+    {
+      "setting": "codebook 16, trained through the quantiser",
+      "bytes_by_container": {
+        "zip": {
+          "bytes": 17715,
+          "ratio": 5.19
+        },
+        "deflate": {
+          "bytes": 12655,
+          "ratio": 7.27
+        },
+        "packed": {
+          "bytes": 12629,
+          "ratio": 7.29
+        }
+      },
+      "archive_bytes": 17715,
+      "ratio": 5.19,
+      "accuracy": 98.38,
+      "delta_points": 0.09,
+      "cosine": null
+    },
+    {
+      "setting": "sparse 0.95, trained through the quantiser",
+      "bytes_by_container": {
+        "zip": {
+          "bytes": 10279,
+          "ratio": 8.95
+        },
+        "deflate": {
+          "bytes": 3616,
+          "ratio": 25.44
+        },
+        "packed": {
+          "bytes": 4380,
+          "ratio": 21.01
+        }
+      },
+      "archive_bytes": 10279,
+      "ratio": 8.95,
+      "accuracy": 94.38,
+      "delta_points": -3.91,
+      "cosine": null
+    }
+  ]
+}

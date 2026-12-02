@@ -159,6 +159,22 @@
     </section>
 
     <section class="panel" style="margin-top: 1rem;">
+      <h2>Hardware check</h2>
+      <h3>Three-seed means: E200HA reference and the earlier Xeon run</h3>
+      <div class="segmented" id="hardware-toggle" role="group" aria-label="Hardware dataset"></div>
+      <div style="overflow-x:auto; margin-top: 0.8rem;">
+        <table class="data-table" id="hardware-table"></table>
+      </div>
+      <p class="hint" id="hardware-note"></p>
+      <h3 style="margin-top: 1.2rem;">Decode, entropy and layout probes</h3>
+      <div class="segmented" id="probe-toggle" role="group" aria-label="Probe dataset"></div>
+      <div style="overflow-x:auto; margin-top: 0.8rem;">
+        <table class="data-table" id="probe-table"></table>
+      </div>
+      <p class="hint" id="probe-note"></p>
+    </section>
+
+    <section class="panel" style="margin-top: 1rem;">
       <h2>Per-tensor fidelity</h2>
       <h3 id="layer-title">—</h3>
       <div style="overflow-x:auto;">
@@ -177,6 +193,15 @@
   </footer>
 
   <script src="data/results.js"></script>
+  <script src="data/conv_task_means.js"></script>
+  <script src="data/conv_task_xeon_means.js"></script>
+  <script src="data/codebook_sweep_means.js"></script>
+  <script src="data/codebook_sweep_xeon_means.js"></script>
+  <script src="data/decode_speed.js"></script>
+  <script src="data/entropy.js"></script>
+  <script src="data/layout_cost.js"></script>
+  <script src="data/decode_speed_xeon.js"></script>
+  <script src="data/layout_cost_xeon.js"></script>
   <script src="charts.js"></script>
   <script>
     (function () {
@@ -208,6 +233,26 @@
       };
 
       var state = { model: data.models[0].id, index: 0 };
+      var hardwareState = { index: 0 };
+      var probeState = { index: 0 };
+      var HARDWARE = [
+        {
+          label: "Conv net · 52k",
+          reference: window.BAT_CONV_MEANS,
+          device: window.BAT_CONV_XEON_MEANS,
+          key: function (row) { return row.setting; },
+          name: function (row) { return row.setting; },
+          ratio: function (row) { return row.ratio; }
+        },
+        {
+          label: "Conv-dominant sweep · 23k",
+          reference: window.BAT_CODEBOOK_SWEEP_MEANS,
+          device: window.BAT_CODEBOOK_SWEEP_XEON_MEANS,
+          key: function (row) { return row.codebook_size; },
+          name: function (row) { return "K = " + row.codebook_size; },
+          ratio: function (row) { return row.zip_ratio; }
+        }
+      ];
 
       function models() { return data.models; }
       function runsFor(model) {
@@ -226,6 +271,7 @@
         return value + " B";
       }
       function pct(value) { return (value * 100).toFixed(1) + "%"; }
+      function signed(value) { return (value > 0 ? "+" : "") + value.toFixed(2); }
       function esc(text) {
         return String(text).replace(/[&<>"]/g, function (character) {
           return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[character];
@@ -494,6 +540,171 @@
           header + "<tbody>" + body + "</tbody>";
       }
 
+      function renderHardware() {
+        var table = document.getElementById("hardware-table");
+        var toggle = document.getElementById("hardware-toggle");
+        var note = document.getElementById("hardware-note");
+        if (!table || !toggle) return;
+        toggle.innerHTML = "";
+        HARDWARE.forEach(function (set, index) {
+          var button = document.createElement("button");
+          button.type = "button";
+          button.textContent = set.label;
+          button.setAttribute("aria-pressed", String(index === hardwareState.index));
+          button.addEventListener("click", function () {
+            hardwareState.index = index;
+            renderHardware();
+          });
+          toggle.appendChild(button);
+        });
+        var set = HARDWARE[hardwareState.index];
+        if (!set || !set.reference || !set.device) {
+          table.innerHTML = "<tbody><tr><td>Hardware data not loaded.</td></tr></tbody>";
+          note.textContent = "";
+          return;
+        }
+        var deviceRows = {};
+        set.device.rows.forEach(function (row) { deviceRows[set.key(row)] = row; });
+        var header = "<thead><tr><th>Arm</th><th>E200HA Δ</th><th>Xeon Δ</th>" +
+          "<th>Move</th><th>E200HA span</th><th>Xeon span</th><th>Ratio</th></tr></thead>";
+        var body = set.reference.rows.map(function (row) {
+          var other = deviceRows[set.key(row)];
+          if (!other) return "";
+          var move = Math.abs(other.delta_points - row.delta_points);
+          return "<tr>" +
+            "<td>" + esc(set.name(row)) + "</td>" +
+            "<td>" + signed(row.delta_points) + "</td>" +
+            "<td>" + signed(other.delta_points) + "</td>" +
+            "<td>" + move.toFixed(2) + "</td>" +
+            "<td>" + row.delta_span.toFixed(2) + "</td>" +
+            "<td>" + other.delta_span.toFixed(2) + "</td>" +
+            "<td>" + set.ratio(row).toFixed(2) + "× → " + set.ratio(other).toFixed(2) + "×</td>" +
+            "</tr>";
+        }).join("");
+        table.innerHTML = header + "<tbody>" + body + "</tbody>";
+        note.textContent = "E200HA reference against the earlier Xeon run · seeds " +
+          set.device.seeds.join(", ") + ".";
+      }
+
+      function probeRows(payload) {
+        var rows = {};
+        if (!payload || !payload.models) return rows;
+        payload.models.forEach(function (model) {
+          model.modes.forEach(function (mode) {
+            rows[model.model + " / " + mode.mode] = mode;
+          });
+        });
+        return rows;
+      }
+
+      function renderDecodeProbe(table, set) {
+        var device = probeRows(set.device);
+        var header = "<thead><tr><th>Model</th><th>Mode</th><th>Walk E200HA ms</th>" +
+          "<th>Walk Xeon ms</th><th>Slowdown</th><th>Decompress E200HA ms</th>" +
+          "<th>Decompress Xeon ms</th><th>Slowdown</th></tr></thead>";
+        var body = "";
+        set.reference.models.forEach(function (model) {
+          model.modes.forEach(function (row) {
+            var other = device[model.model + " / " + row.mode];
+            if (!other) return;
+            body += "<tr><td>" + esc(model.model) + "</td><td>" + esc(row.mode) + "</td>" +
+              "<td>" + row.walk_ms.toFixed(2) + "</td>" +
+              "<td>" + other.walk_ms.toFixed(2) + "</td>" +
+              "<td>" + (other.walk_ms / row.walk_ms).toFixed(1) + "×</td>" +
+              "<td>" + row.decompress_ms.toFixed(2) + "</td>" +
+              "<td>" + other.decompress_ms.toFixed(2) + "</td>" +
+              "<td>" + (other.decompress_ms / row.decompress_ms).toFixed(1) + "×</td></tr>";
+          });
+        });
+        table.innerHTML = header + "<tbody>" + body + "</tbody>";
+      }
+
+      function renderLayoutProbe(table, set) {
+        var device = probeRows(set.device);
+        var header = "<thead><tr><th>Model</th><th>Mode</th><th>Archive E200HA</th>" +
+          "<th>Xeon</th><th>Δ bytes</th><th>Layout raw</th>" +
+          "<th>Layout deflated E200HA</th><th>Xeon</th>" +
+          "<th>Lean saving E200HA</th><th>Xeon</th></tr></thead>";
+        var body = "";
+        set.reference.models.forEach(function (model) {
+          model.modes.forEach(function (row) {
+            var other = device[model.model + " / " + row.mode];
+            if (!other) return;
+            var delta = other.archive_bytes - row.archive_bytes;
+            body += "<tr><td>" + esc(model.model) + "</td><td>" + esc(row.mode) + "</td>" +
+              "<td>" + row.archive_bytes.toLocaleString() + "</td>" +
+              "<td>" + other.archive_bytes.toLocaleString() + "</td>" +
+              "<td>" + (delta > 0 ? "+" : "") + delta + "</td>" +
+              "<td>" + row.layout_raw + "</td>" +
+              "<td>" + row.layout_deflated + "</td><td>" + other.layout_deflated + "</td>" +
+              "<td>" + row.lean_saving_bytes + "</td>" +
+              "<td>" + other.lean_saving_bytes + "</td></tr>";
+          });
+        });
+        table.innerHTML = header + "<tbody>" + body + "</tbody>";
+      }
+
+
+      function renderEntropyProbe(table, set) {
+        var header = "<thead><tr><th>Setting</th><th>Packed</th><th>Huffman ms</th>" +
+          "<th>rANS ms</th><th>rANS / Huffman</th></tr></thead>";
+        var body = set.reference.rows.map(function (row) {
+          return "<tr><td>" + esc(row.setting) + "</td>" +
+            "<td>" + row.archive_packed_bytes.toLocaleString() + "</td>" +
+            "<td>" + row.decode_ms_huffman.toFixed(1) + "</td>" +
+            "<td>" + row.decode_ms_rans.toFixed(1) + "</td>" +
+            "<td>" + (row.decode_ms_rans / row.decode_ms_huffman).toFixed(1) + "×</td></tr>";
+        }).join("");
+        table.innerHTML = header + "<tbody>" + body + "</tbody>";
+      }
+
+      var PROBES = [
+        { label: "Decode speed", reference: window.BAT_DECODE_SPEED,
+          device: window.BAT_DECODE_SPEED_XEON, render: renderDecodeProbe },
+        { label: "Entropy coding", reference: window.BAT_ENTROPY,
+          render: renderEntropyProbe, single: true },
+        { label: "Layout cost", reference: window.BAT_LAYOUT_COST,
+          device: window.BAT_LAYOUT_COST_XEON, render: renderLayoutProbe }
+      ];
+
+      function renderProbes() {
+        var table = document.getElementById("probe-table");
+        var toggle = document.getElementById("probe-toggle");
+        var note = document.getElementById("probe-note");
+        if (!table || !toggle) return;
+        toggle.innerHTML = "";
+        PROBES.forEach(function (set, index) {
+          var button = document.createElement("button");
+          button.type = "button";
+          button.textContent = set.label;
+          button.setAttribute("aria-pressed", String(index === probeState.index));
+          button.addEventListener("click", function () {
+            probeState.index = index;
+            renderProbes();
+          });
+          toggle.appendChild(button);
+        });
+        var set = PROBES[probeState.index];
+        if (!set || !set.reference || (!set.single && !set.device)) {
+          table.innerHTML = "<tbody><tr><td>Data not loaded.</td></tr></tbody>";
+          note.textContent = "Run ./scripts/local.sh hardware, then reload.";
+          return;
+        }
+        set.render(table, set);
+        if (set.single) {
+          note.textContent = "Timings measured on the E200HA reference (" +
+            set.reference.machine.threads + " threads), §5.47's baseline; packed and bit " +
+            "columns do not depend on the machine.";
+        } else if (set.label === "Layout cost") {
+          note.textContent = "Raw layout bytes are identical on the E200HA reference and the " +
+            "earlier Xeon run; deflated sizes and lean saving move by a few bytes because " +
+            "zlib's output differs between builds, not because of the CPU.";
+        } else {
+          note.textContent = set.label + " on the E200HA reference (" +
+            set.reference.machine.threads + " threads) against the earlier Xeon run.";
+        }
+      }
+
       function renderAll() {
         renderModelToggle();
         renderHero();
@@ -505,6 +716,8 @@
         renderLengths();
         renderChecks();
         renderRunTable();
+        renderHardware();
+        renderProbes();
         renderLayerTable();
       }
 

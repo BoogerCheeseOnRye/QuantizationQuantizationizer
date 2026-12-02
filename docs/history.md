@@ -292,66 +292,77 @@ and keeps only the open items.
   16-entry fp32 codebook is 7.1 bits/weight at 72 weights before the first index; pooling the four
   tables could save at most 176 B, 0.56% of the archive, so that stays a reference to §5.28.
 
-- **The same run on a slower CPU** — §5.48. Seed 0 repeated on an ASUS E200HA (Atom
-  x5-Z8350, two threads, the same torch): every arm within 2.37 points of the reference draw
-  except post-training ternary at τ = 0.1, which moved 5.41 points the better way, and
-  archive sizes moving by at most 64 bytes. Post-training 0.95 still keeps 9.19% — chance, as
-  here — so the sparse negative is a property of the method while the digits are a property of
-  the CPU. `docs/data/conv_hardware.json`.
+- **The same seeds on a slower CPU** — §5.48. All three seeds repeated on an ASUS E200HA
+  (Atom x5-Z8350, two threads, the same torch): the mean curve is within 2.40 points of the
+  reference on every arm — codebook 16 by 0.07, trained ternary by 0.48, trained sparse by
+  0.84 — and the biggest move, post-training ternary at τ = 0.1, sits inside that arm's own
+  spread on either machine (16.56 against 18.07). Post-training 0.95 still keeps 8.54% —
+  chance, as here — so the sparse negative is a property of the method while the digits are a
+  property of the CPU. The recorded 212 s was also wrong: the runner log says the 11/29 seed-0
+  run took 2,168 s, against 712 and 703 s for seeds 1 and 2, so run time is a property of the
+  session. That run is now the reference: `docs/data/conv_task_means.json`.
 
 - **A conv-dominant model** — §5.49, Tables 49–50. Kernels at 81.18% of the weights
-  instead of 2.39%: the codebook transfers and costs almost nothing (−0.04 mean, span 0.49
-  at 5.19×), trained ternary holds at −1.91 and 9.11×, and sparse is still chance after
-  training (14.02% kept at 27.70×). The ratio nevertheless falls to 6.16 bits/weight against
-  §5.48's 4.86, and the measurement says why: the payloads are 4.02 and 3.93 bits/weight while
-  6,029 B and 6,146 B of each archive sit outside them. zip is `torch.save`, so that cost is
-  per tensor, not per weight — 19.0% of a 52k archive, 34.7% of a 23k one, 58.6% of its
-  ternary. Packed, codebook 8 is 9.76× for −0.21 points. The prediction that kernels would
+  instead of 2.39%: the codebook transfers and costs almost nothing (−0.02 mean, span 0.38
+  at 5.19×), trained ternary holds at −1.62 and 8.96×, and sparse is still chance after
+  training (12.88% kept at 27.62×). The ratio nevertheless falls to 6.16 bits/weight against
+  §5.48's 4.86, and the measurement says why: the payloads are 3.94 and 4.03 bits/weight while
+  5,996 B and 6,140 B of each archive sit outside them. zip is `torch.save`, so that cost is
+  per tensor, not per weight — 18.9% of a 52k archive, 34.7% of a 23k one, 58.6% of its
+  ternary. Packed, codebook 8 is 9.76× for −0.18 points. The prediction that kernels would
   make §5.28's shared codebook matter is wrong: pooling the four tables saves 176 B, 0.99%,
-  against 6,146 B of container.
+  against 6,140 B of container.
 - **The container, shipped** — §5.49, Table 51. The same frontier at three seeds in all
-  three containers: codebook 16 5.19× → 7.29×, codebook 8 6.31× → 9.74×, trained ternary
-  9.02× → 18.98×, at identical weights and accuracy. On this model the container is a bigger
+  three containers: codebook 16 5.19× → 7.28×, codebook 8 6.32× → 9.75×, trained ternary
+  8.96× → 18.38×, at identical weights and accuracy. On this model the container is a bigger
   lever than K = 16 versus K = 8. Two caveats measured rather than assumed: deflate is 26 bytes
   larger than packed for codebook mode here, which makes §5.15's "never larger than packed"
   too strong, and deflate's inflate pass at load is unmeasured. The CLI now defaults to
   `deflate`; the paper's tables stay on zip.
 - **The inflate pass priced** — §5.49, Table 51. Opening the conv-dominant codebook-16
-  archive costs 0.20 ms in deflate against 1.17 ms in zip and 0.21 ms in packed — unpickling
+  archive costs 2.55 ms in deflate against 11.43 ms in zip and 2.21 ms in packed — unpickling
   zip costs more than inflating zlib, so the container that saves 29% of the bytes also cuts
-  the load by three quarters. Decode itself is 3.40 ms and dwarfs either. Every container is
+  the load by three quarters. Decode itself is 34.42 ms and dwarfs either. Every container is
   asserted to decode to identical tensors, so the speed numbers cannot come from a changed
   archive. `docs/data/container_decode.json`.
 - **A fixed-width code, priced** — §5.49. The decode walk is serial, so the first idea
   was to vectorise codebook archives on the assumption their codes share a width. They do
   not: sixteen symbols average 3.929 bits, so that fast path measures 1.0× and the
   assumption is recorded as wrong. Choosing the width instead costs 0.7% of the archive and
-  takes decompress from 3.29 ms to 0.71 ms (4.61×) on the conv-dominant net, 2.4% for
-  6.42× at 52,138 weights; ternary pays 17.2% and sparse is untouched. `--flat` ships the
+  takes decompress from 33.69 ms to 7.85 ms (4.29×) on the conv-dominant net, 2.4% for
+  6.86× at 52,138 weights; ternary pays 17.2% and sparse is untouched. `--flat` ships the
   option, the default stays Huffman so published bytes do not move. `docs/data/decode_speed.json`.
 - **The loop that was not the bottleneck** — §5.49. Sparse position reconstruction was
-  the last per-symbol Python loop; a cumulative sum over the gaps makes the step 2.84×
-  faster and the whole decompress 1.05×, which is inside the noise at 0.95 sparsity. Kept
+  the last per-symbol Python loop; a cumulative sum over the gaps makes the step 1.38×
+  faster and the whole decompress 1.00× at 0.90 and 0.96× at 0.95 sparsity. Kept
   for being shorter and bit-exact on 46 adversarial streams, not as a speed win — the
   sparse cost is the tensor scatter and the scale gather. `docs/data/sparse_positions.json`.
 - **The fixed cost, taken apart** — §5.49. Field-by-field: sparse Huffman tables are
   1,024 B of a 10,407 B archive, codebook 64 B, ternary 12 B; layout JSON 1,208 B; per-tensor
-  framing 4,897 B, which deflate removes. Pooling one table per archive saves 768 B raw but
-  only 96 B after deflate (2.6%) on the conv-dominant sparse arm and is a wash elsewhere, so
+  framing 4,893 B, which deflate removes. Pooling one table per archive saves 768 B raw but
+  only 103 B after deflate (2.8%) on the conv-dominant sparse arm and is a wash elsewhere, so
   it is measured, priced and declined rather than shipped. The layout is the next candidate.
   `docs/data/archive_overhead.json`.
 - **What a v4 header would be worth** — §5.49. The layout is 1,213–1,352 B raw and
-  399–466 B after deflate: 12.6% of the smallest sparse archive, 1.5% of the largest
-  codebook one. The fields that duplicate other fields are 81–115 B (0.3–2.7%). Neither is
+  400–465 B after deflate: 12.5% of the smallest sparse archive, 1.5% of the largest
+  codebook one. The fields that duplicate other fields are 83–105 B (0.7–2.8%). Neither is
   applied by default, because both move every new archive's bytes and the recorded tables
   were measured with this header; they are the case for a version 4 with positional fields.
   `docs/data/layout_cost.json`.
 - **The payload knee** — §5.50, Table 55. One model, three seeds, five codebook sizes.
-  Accuracy is flat from K = 8 up (−0.21 and −0.04 points, both inside the seed span) and
-  vertical at K = 4 (−1.91 mean, −3.90 worst seed) for 14.15× against K = 16's 7.29×. K = 8
+  Accuracy is flat from K = 8 up (−0.18 and −0.02 points, both inside the seed span) and
+  vertical at K = 4 (−1.64 mean, −3.19 worst seed) for 14.15× against K = 16's 7.28×. K = 8
   is the highest ratio worth quoting, K = 16 stays the default. The means reproduce §5.49's
   recorded numbers exactly, which is the cross-check that lets sections be compared.
   `docs/data/codebook_sweep{,_s1,_s2,_means}.json`.
+- **The knee on a second CPU** — §5.50. All three seeds repeated on the earlier Xeon
+  (E-2388G, two threads): the mean curve is within 0.27 points of the E200HA reference at
+  every K — K = 4 −1.91 against −1.64, K = 8 −0.21 against −0.18, K = 16 −0.04 against
+  −0.02. K = 4 stays the knee and K = 8 the best ratio; the flat arms at K ≥ 16 sit within
+  0.1 points and two swap order, so the low end and the means travel while the ties do not.
+  Zip archives move by at most 128 bytes and deflate streams by at most 53; the per-seed
+  spread is 2.52 points at K = 4 and 0.06 at K = 64, so no single draw does. That Xeon run
+  is kept as the check: `docs/data/codebook_sweep_xeon*`; the E200HA sweep is the reference.
 
 
 
@@ -370,10 +381,21 @@ and keeps only the open items.
   neighbouring weights. From τ = 0.8 the entropy falls below one bit (0.6803, 0.1942, 0.0204) and
   rANS builds a **147.96×** archive at τ = 0.95 in 14,222 B, at cosine 0.6150 — so the one-bit
   bound is a Huffman bound, and §6 is corrected to say the honest floor at usable fidelity is the
-  1.39–1.58-bit entropy of the codes. Decoding costs 3× (52 → 155 ms). The coder ships as
+  1.39–1.58-bit entropy of the codes. Decoding costs 3.3–3.8× on non-uniform streams
+  (0.51–0.53 → 1.67–2.40 s) and 63–181× where the codes are uniform and Huffman has the
+  fixed-width path. The coder ships as
   `--entropy rans` (archive version 3): the real encoder reproduces the probe's substitution
   sizes to within 13 header bytes and decodes to identical weights, Huffman stays the default so
   every earlier archive keeps its bytes, and slicing, checkpoints and sparse mode refuse it.
+
+- **The prefix-code tax, timed on the E200HA** — §5.47. The ten settings were re-run on the
+  E200HA (Atom x5-Z8350, two threads, about 3 minutes) and that run is now the section's timing
+  baseline: `docs/data/entropy.json`. Packed bytes and bit rates are unchanged. rANS takes
+  1.67–2.40 s against 0.51–0.53 s for Huffman on the non-uniform streams (3.3–3.8×), while the
+  uniform τ = 0 and K = 16 codes decode in 10.5 and 38.4 ms under the fixed-width path
+  (`aacf7b9`), making rANS 63–181× slower there. The earlier 144–179 ms and 51–64 ms figures
+  were Xeon timings from before that path landed and are superseded; the rate and byte results
+  never depended on the machine.
 
 - **What the sparse archive already does right** — §5.44, Table 43. The paper's own coder already
   sorts and delta-codes positions. Reading the artifact's payload back: positions are

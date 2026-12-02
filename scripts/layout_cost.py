@@ -14,10 +14,14 @@ silent edit to the format every recorded table was measured in.
 Writes docs/data/layout_cost.json (and a .js twin).
 
 Usage:
-    python scripts/layout_cost.py
+    python scripts/layout_cost.py [--tag NAME]
+
+On a second machine pass --tag: the default name is what the published section quotes.
+    python scripts/layout_cost.py --tag e200ha     # writes layout_cost_e200ha.json
 """
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 import tempfile
@@ -67,7 +71,18 @@ def deflate_bytes(artifact) -> int:
         return int(ModelCompressor.save(artifact, Path(tmp) / "a.thebat", container="deflate"))
 
 
+def output_name(tag: str | None) -> str:
+    """Reference filename without a tag; ``<name>_<tag>`` on another machine."""
+    return f"layout_cost_{tag}" if tag else "layout_cost"
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--tag", default=None,
+                        help="suffix the output with this name (no leading underscore); "
+                             "leaves the reference layout_cost.json untouched")
+    args = parser.parse_args()
+    name = output_name(args.tag)
     data = dataset()
     for split in ("x_train", "x_test"):
         data[split] = data[split].reshape(-1, 1, 28, 28)
@@ -110,9 +125,10 @@ def main() -> None:
                 "and payload_bits removed, both saved in the shipped deflate container",
         "models": models,
     }
-    (DATA / "layout_cost.json").write_text(json.dumps(payload, indent=2) + "\n")
-    (DATA / "layout_cost.js").write_text("window.BAT_LAYOUT_COST = " + json.dumps(payload) + ";\n")
-    print(f"wrote {DATA / 'layout_cost.json'}")
+    (DATA / f"{name}.json").write_text(json.dumps(payload, indent=2) + "\n")
+    global_name = "BAT_LAYOUT_COST" + (f"_{args.tag.upper().replace('-', '_')}" if args.tag else "")
+    (DATA / f"{name}.js").write_text(f"window.{global_name} = " + json.dumps(payload) + ";\n")
+    print(f"wrote {DATA / (name + '.json')}")
 
 
 if __name__ == "__main__":

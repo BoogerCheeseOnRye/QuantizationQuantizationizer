@@ -9,10 +9,15 @@ on a battery of synthetic streams including long 255 runs.
 Writes docs/data/sparse_positions.json (and a .js twin).
 
 Usage:
-    python scripts/sparse_positions.py
+    python scripts/sparse_positions.py [--tag NAME]
+
+On a second machine pass --tag: the default name is what the published section
+quotes.
+    python scripts/sparse_positions.py --tag e200ha     # writes sparse_positions_e200ha.json
 """
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 import time
@@ -35,6 +40,11 @@ DATA = ROOT / "docs" / "data"
 REPEATS = 5
 MODES = {"sparse 0.9": dict(mode="sparse", sparsity=0.9),
          "sparse 0.95": dict(mode="sparse", sparsity=0.95)}
+
+
+def output_name(tag: str | None) -> str:
+    """Reference filename without a tag; ``<name>_<tag>`` on another machine."""
+    return f"sparse_positions_{tag}" if tag else "sparse_positions"
 
 
 def loop_positions(symbols) -> np.ndarray:
@@ -81,6 +91,12 @@ def check_equivalence() -> int:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--tag", default=None,
+                        help="suffix the output with this name (no leading underscore); "
+                             "leaves the reference sparse_positions.json untouched")
+    args = parser.parse_args()
+    name = output_name(args.tag)
     cases = check_equivalence()
     data = dataset()
     for split in ("x_train", "x_test"):
@@ -146,10 +162,11 @@ def main() -> None:
         "equivalence_cases": cases,
         "models": models,
     }
-    (DATA / "sparse_positions.json").write_text(json.dumps(payload, indent=2) + "\n")
-    (DATA / "sparse_positions.js").write_text(
-        "window.BAT_SPARSE_POSITIONS = " + json.dumps(payload) + ";\n")
-    print(f"wrote {DATA / 'sparse_positions.json'}")
+    (DATA / f"{name}.json").write_text(json.dumps(payload, indent=2) + "\n")
+    global_name = "BAT_SPARSE_POSITIONS" + (f"_{args.tag.upper().replace('-', '_')}" if args.tag else "")
+    (DATA / f"{name}.js").write_text(
+        f"window.{global_name} = " + json.dumps(payload) + ";\n")
+    print(f"wrote {DATA / (name + '.json')}")
 
 
 if __name__ == "__main__":

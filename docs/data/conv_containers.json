@@ -1,7 +1,7 @@
 {
   "task": "container cost on the same two conv models, seed 0, 3 epochs",
   "machine": {
-    "cpu": "Intel(R) Xeon(R) E-2388G CPU @ 3.20GHz",
+    "cpu": "Intel(R) Atom(TM) x5-Z8350  CPU @ 1.44GHz",
     "threads": 2,
     "torch": "2.15.0+cpu"
   },
@@ -13,46 +13,46 @@
       "parameters": 52138,
       "tensors": 8,
       "fp32_bytes": 208552,
-      "baseline_accuracy": 98.12,
+      "baseline_accuracy": 98.15,
       "schemes": [
         {
           "zip_bytes": 31667,
-          "deflate_bytes": 26555,
-          "packed_bytes": 26614,
-          "payload_bytes": 25638.0,
-          "overhead_bytes": 6029.0,
-          "overhead_percent": 19.0,
+          "deflate_bytes": 26598,
+          "packed_bytes": 26648,
+          "payload_bytes": 25671.0,
+          "overhead_bytes": 5996.0,
+          "overhead_percent": 18.9,
           "scheme": "codebook 16",
           "bits_per_weight": 4.86,
-          "packed_bits_per_weight": 4.08,
+          "packed_bits_per_weight": 4.09,
           "ratio_zip": 6.59,
-          "ratio_packed": 7.84
+          "ratio_packed": 7.83
         },
         {
-          "zip_bytes": 24051,
-          "deflate_bytes": 18629,
-          "packed_bytes": 18851,
-          "payload_bytes": 17883.0,
-          "overhead_bytes": 6168.0,
+          "zip_bytes": 24115,
+          "deflate_bytes": 18696,
+          "packed_bytes": 18912,
+          "payload_bytes": 17944.0,
+          "overhead_bytes": 6171.0,
           "overhead_percent": 25.6,
           "scheme": "codebook 8",
-          "bits_per_weight": 3.69,
-          "packed_bits_per_weight": 2.89,
-          "ratio_zip": 8.67,
-          "ratio_packed": 11.06
+          "bits_per_weight": 3.7,
+          "packed_bits_per_weight": 2.9,
+          "ratio_zip": 8.65,
+          "ratio_packed": 11.03
         },
         {
           "zip_bytes": 13747,
-          "deflate_bytes": 5636,
-          "packed_bytes": 8606,
-          "payload_bytes": 7606.0,
-          "overhead_bytes": 6141.0,
-          "overhead_percent": 44.7,
+          "deflate_bytes": 5657,
+          "packed_bytes": 8611,
+          "payload_bytes": 7614.0,
+          "overhead_bytes": 6133.0,
+          "overhead_percent": 44.6,
           "scheme": "ternary 0.2",
           "bits_per_weight": 2.11,
           "packed_bits_per_weight": 1.32,
           "ratio_zip": 15.17,
-          "ratio_packed": 24.23
+          "ratio_packed": 24.22
         }
       ]
     },
@@ -62,14 +62,14 @@
       "parameters": 23002,
       "tensors": 8,
       "fp32_bytes": 92008,
-      "baseline_accuracy": 98.76,
+      "baseline_accuracy": 98.79,
       "schemes": [
         {
           "zip_bytes": 17715,
-          "deflate_bytes": 12610,
-          "packed_bytes": 12584,
-          "payload_bytes": 11569.0,
-          "overhead_bytes": 6146.0,
+          "deflate_bytes": 12613,
+          "packed_bytes": 12587,
+          "payload_bytes": 11575.0,
+          "overhead_bytes": 6140.0,
           "overhead_percent": 34.7,
           "scheme": "codebook 16",
           "bits_per_weight": 6.16,
@@ -79,29 +79,29 @@
         },
         {
           "zip_bytes": 14579,
-          "deflate_bytes": 9449,
-          "packed_bytes": 9423,
-          "payload_bytes": 8415.0,
-          "overhead_bytes": 6164.0,
-          "overhead_percent": 42.3,
+          "deflate_bytes": 9463,
+          "packed_bytes": 9437,
+          "payload_bytes": 8425.0,
+          "overhead_bytes": 6154.0,
+          "overhead_percent": 42.2,
           "scheme": "codebook 8",
           "bits_per_weight": 5.07,
           "packed_bits_per_weight": 3.28,
           "ratio_zip": 6.31,
-          "ratio_packed": 9.76
+          "ratio_packed": 9.75
         },
         {
           "zip_bytes": 10419,
-          "deflate_bytes": 5266,
-          "packed_bytes": 5355,
-          "payload_bytes": 4314.0,
-          "overhead_bytes": 6105.0,
+          "deflate_bytes": 5264,
+          "packed_bytes": 5358,
+          "payload_bytes": 4318.0,
+          "overhead_bytes": 6101.0,
           "overhead_percent": 58.6,
           "scheme": "ternary 0.2",
           "bits_per_weight": 3.62,
           "packed_bits_per_weight": 1.86,
           "ratio_zip": 8.83,
-          "ratio_packed": 17.18
+          "ratio_packed": 17.17
         }
       ]
     }

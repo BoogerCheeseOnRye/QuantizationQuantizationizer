@@ -15,11 +15,15 @@ questions with bytes rather than estimates:
    size is measured rather than projected.
 
 Usage:
-    python scripts/entropy_probe.py
+    python scripts/entropy_probe.py [--tag NAME]
 Writes docs/data/entropy.json (and a .js twin).
+
+On a second machine pass --tag: the default name is what the published section quotes.
+    python scripts/entropy_probe.py --tag e200ha     # writes entropy_e200ha.json
 """
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 import time
@@ -30,7 +34,9 @@ import torch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "scripts"))
 
+from conv_task import provenance  # noqa: E402
 from weight_sharing import HuffmanCoder, ModelCompressor, RansCoder  # noqa: E402
 
 DATA = ROOT / "docs" / "data"
@@ -131,7 +137,18 @@ def decode_ms(artifact, kind: str, repeats=3) -> float:
     return round(best, 1)
 
 
+def output_name(tag: str | None) -> str:
+    """Reference filename without a tag; ``<name>_<tag>`` on another machine."""
+    return f"entropy_{tag}" if tag else "entropy"
+
+
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--tag", default=None,
+                        help="suffix the output with this name (no leading underscore); "
+                             "leaves the reference entropy.json untouched")
+    args = parser.parse_args()
+    name = output_name(args.tag)
     state = torch.load(MODEL, map_location="cpu", weights_only=True)
     parameters = int(sum(value.numel() for value in state.values()))
     fp32_bytes = parameters * 4
@@ -221,6 +238,7 @@ def main() -> int:
 
     payload = {
         "task": "526k-parameter MLP; symbol streams read back out of the archives the codec wrote",
+        "machine": provenance(),
         "format_check": check,
         "model_parameters": parameters,
         "fp32_bytes": fp32_bytes,
@@ -228,9 +246,10 @@ def main() -> int:
         "rans": {"scale_bits": RansCoder.SCALE_BITS, "renormalisation": "byte", "model": "static order-0"},
         "rows": rows,
     }
-    (DATA / "entropy.json").write_text(json.dumps(payload, indent=2) + "\n")
-    (DATA / "entropy.js").write_text("window.BAT_ENTROPY = " + json.dumps(payload) + ";\n")
-    print(f"wrote {DATA / 'entropy.json'}")
+    (DATA / f"{name}.json").write_text(json.dumps(payload, indent=2) + "\n")
+    global_name = "BAT_ENTROPY" + (f"_{args.tag.upper().replace('-', '_')}" if args.tag else "")
+    (DATA / f"{name}.js").write_text(f"window.{global_name} = " + json.dumps(payload) + ";\n")
+    print(f"wrote {DATA / (name + '.json')}")
     return 0
 
 

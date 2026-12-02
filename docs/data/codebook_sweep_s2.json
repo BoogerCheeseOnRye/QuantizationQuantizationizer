@@ -3,11 +3,11 @@
   "seed": 2,
   "epochs": 3,
   "machine": {
-    "cpu": "Intel(R) Xeon(R) E-2388G CPU @ 3.20GHz",
+    "cpu": "Intel(R) Atom(TM) x5-Z8350  CPU @ 1.44GHz",
     "threads": 2,
     "torch": "2.15.0+cpu"
   },
-  "baseline_accuracy": 98.29,
+  "baseline_accuracy": 98.27,
   "parameters": 23002,
   "note": "codebook mode only; ratios are FP32 bytes over the archive in zip (the frontier tables' container) and in deflate (the CLI default), and every row decodes its own artifact before the accuracy is taken",
   "rows": [
@@ -16,55 +16,55 @@
       "bits_per_symbol": 2.0,
       "archive_bytes": 11891,
       "ratio": 7.74,
-      "deflate_bytes": 6542,
-      "deflate_ratio": 14.06,
-      "accuracy": 97.22,
-      "delta_points": -1.07,
-      "cosine": 0.93383
+      "deflate_bytes": 6521,
+      "deflate_ratio": 14.11,
+      "accuracy": 97.21,
+      "delta_points": -1.06,
+      "cosine": 0.93283
     },
     {
       "codebook_size": 8,
       "bits_per_symbol": 3.0,
       "archive_bytes": 14579,
       "ratio": 6.31,
-      "deflate_bytes": 9491,
-      "deflate_ratio": 9.69,
-      "accuracy": 98.23,
-      "delta_points": -0.06,
-      "cosine": 0.98023
+      "deflate_bytes": 9468,
+      "deflate_ratio": 9.72,
+      "accuracy": 98.3,
+      "delta_points": 0.03,
+      "cosine": 0.98009
     },
     {
       "codebook_size": 16,
       "bits_per_symbol": 4.0,
       "archive_bytes": 17715,
       "ratio": 5.19,
-      "deflate_bytes": 12655,
+      "deflate_bytes": 12658,
       "deflate_ratio": 7.27,
-      "accuracy": 98.47,
+      "accuracy": 98.45,
       "delta_points": 0.18,
-      "cosine": 0.99251
+      "cosine": 0.99225
     },
     {
       "codebook_size": 32,
       "bits_per_symbol": 5.0,
       "archive_bytes": 20851,
       "ratio": 4.41,
-      "deflate_bytes": 15877,
+      "deflate_bytes": 15870,
       "deflate_ratio": 5.8,
-      "accuracy": 98.44,
+      "accuracy": 98.42,
       "delta_points": 0.15,
-      "cosine": 0.99681
+      "cosine": 0.99677
     },
     {
       "codebook_size": 64,
       "bits_per_symbol": 6.0,
       "archive_bytes": 24371,
       "ratio": 3.78,
-      "deflate_bytes": 19314,
-      "deflate_ratio": 4.76,
-      "accuracy": 98.33,
-      "delta_points": 0.04,
-      "cosine": 0.99857
+      "deflate_bytes": 19298,
+      "deflate_ratio": 4.77,
+      "accuracy": 98.22,
+      "delta_points": -0.05,
+      "cosine": 0.99856
     }
   ]
 }

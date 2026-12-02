@@ -1,5 +1,10 @@
 {
   "task": "526k-parameter MLP; symbol streams read back out of the archives the codec wrote",
+  "machine": {
+    "cpu": "Intel(R) Atom(TM) x5-Z8350  CPU @ 1.44GHz",
+    "threads": 2,
+    "torch": "2.15.0+cpu"
+  },
   "format_check": {
     "setting": "ternary \u03c4 = 0.1",
     "huffman_packed_bytes": 114641,
@@ -38,8 +43,8 @@
       "ratio": 26.85,
       "ratio_rans": 26.84,
       "cosine": 0.91889,
-      "decode_ms_huffman": 50.7,
-      "decode_ms_rans": 152.7,
+      "decode_ms_huffman": 10.5,
+      "decode_ms_rans": 1904.1,
       "round_trip": true
     },
     {
@@ -61,8 +66,8 @@
       "ratio": 18.36,
       "ratio_rans": 20.28,
       "cosine": 0.94172,
-      "decode_ms_huffman": 52.5,
-      "decode_ms_rans": 162.1,
+      "decode_ms_huffman": 529.2,
+      "decode_ms_rans": 2003.4,
       "round_trip": true
     },
     {
@@ -84,8 +89,8 @@
       "ratio": 17.8,
       "ratio_rans": 18.51,
       "cosine": 0.95406,
-      "decode_ms_huffman": 53.3,
-      "decode_ms_rans": 157.6,
+      "decode_ms_huffman": 518.0,
+      "decode_ms_rans": 1992.3,
       "round_trip": true
     },
     {
@@ -107,8 +112,8 @@
       "ratio": 17.29,
       "ratio_rans": 18.02,
       "cosine": 0.95507,
-      "decode_ms_huffman": 53.7,
-      "decode_ms_rans": 161.7,
+      "decode_ms_huffman": 533.2,
+      "decode_ms_rans": 2090.3,
       "round_trip": true
     },
     {
@@ -130,8 +135,8 @@
       "ratio": 19.42,
       "ratio_rans": 19.49,
       "cosine": 0.91787,
-      "decode_ms_huffman": 51.8,
-      "decode_ms_rans": 155.3,
+      "decode_ms_huffman": 521.4,
+      "decode_ms_rans": 1974.7,
       "round_trip": true
     },
     {
@@ -153,8 +158,8 @@
       "ratio": 22.39,
       "ratio_rans": 26.23,
       "cosine": 0.81578,
-      "decode_ms_huffman": 51.4,
-      "decode_ms_rans": 150.4,
+      "decode_ms_huffman": 514.3,
+      "decode_ms_rans": 1898.7,
       "round_trip": true
     },
     {
@@ -176,8 +181,8 @@
       "ratio": 24.23,
       "ratio_rans": 36.61,
       "cosine": 0.73425,
-      "decode_ms_huffman": 51.3,
-      "decode_ms_rans": 146.2,
+      "decode_ms_huffman": 507.2,
+      "decode_ms_rans": 1822.5,
       "round_trip": true
     },
     {
@@ -199,8 +204,8 @@
       "ratio": 26.28,
       "ratio_rans": 82.13,
       "cosine": 0.63754,
-      "decode_ms_huffman": 50.5,
-      "decode_ms_rans": 140.3,
+      "decode_ms_huffman": 508.3,
+      "decode_ms_rans": 1698.7,
       "round_trip": true
     },
     {
@@ -222,8 +227,8 @@
       "ratio": 26.8,
       "ratio_rans": 147.96,
       "cosine": 0.61504,
-      "decode_ms_huffman": 51.0,
-      "decode_ms_rans": 139.0,
+      "decode_ms_huffman": 505.9,
+      "decode_ms_rans": 1669.9,
       "round_trip": true
     },
     {
@@ -245,8 +250,8 @@
       "ratio": 7.79,
       "ratio_rans": 7.79,
       "cosine": 0.99876,
-      "decode_ms_huffman": 62.0,
-      "decode_ms_rans": 180.9,
+      "decode_ms_huffman": 38.4,
+      "decode_ms_rans": 2401.1,
       "round_trip": true
     }
   ]

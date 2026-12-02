@@ -14,7 +14,10 @@ storing weights, so nothing here replicates it; it is cited for the framing only
 Writes docs/data/codebook_sweep.json (and a .js twin).
 
 Usage:
-    python scripts/codebook_sweep.py [--seed 0]
+    python scripts/codebook_sweep.py [--seed 0] [--tag e200ha]
+
+On a second machine pass --tag: the default name is the seed file the published means are built
+from, and a re-run on another CPU must not silently replace it.
 """
 from __future__ import annotations
 
@@ -43,6 +46,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--epochs", type=int, default=3)
+    parser.add_argument("--tag", default=None,
+                        help="filename suffix for a run that must not replace a seed file, "
+                             "without the underscore (--tag e200ha writes "
+                             "codebook_sweep_e200ha.json for seed 0 and "
+                             "codebook_sweep_e200ha_s1.json for seed 1)")
     args = parser.parse_args()
 
     data = dataset()
@@ -94,7 +102,8 @@ def main() -> int:
                 "artifact before the accuracy is taken",
         "rows": rows,
     }
-    tag = "" if args.seed == 0 else f"_s{args.seed}"
+    suffix = "" if args.seed == 0 else f"_s{args.seed}"
+    tag = f"_{args.tag}{suffix}" if args.tag else suffix
     (DATA / f"codebook_sweep{tag}.json").write_text(json.dumps(payload, indent=2) + "\n")
     (DATA / f"codebook_sweep{tag}.js").write_text(
         "window.BAT_CODEBOOK_SWEEP = " + json.dumps(payload) + ";\n")

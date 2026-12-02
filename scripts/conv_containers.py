@@ -11,10 +11,15 @@ separates the coded payload from everything the archive spends outside it, so th
 Writes docs/data/conv_containers.json (and a .js twin).
 
 Usage:
-    python scripts/conv_containers.py
+    python scripts/conv_containers.py [--tag NAME]
+
+On a second machine pass --tag: the default name is what the published section
+quotes.
+    python scripts/conv_containers.py --tag e200ha     # writes conv_containers_e200ha.json
 """
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -39,6 +44,11 @@ SCHEMES = {
 }
 
 
+def output_name(tag: str | None) -> str:
+    """Reference filename without a tag; ``<name>_<tag>`` on another machine."""
+    return f"conv_containers_{tag}" if tag else "conv_containers"
+
+
 def measure(state: Dict[str, torch.Tensor], **kwargs) -> Dict[str, float]:
     """Sizes in every container, plus the coded payload and what is left over."""
     compressor = ModelCompressor(**kwargs)
@@ -58,6 +68,12 @@ def measure(state: Dict[str, torch.Tensor], **kwargs) -> Dict[str, float]:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--tag", default=None,
+                        help="suffix the output with this name (no leading underscore); "
+                             "leaves the reference conv_containers.json untouched")
+    args = parser.parse_args()
+    name = output_name(args.tag)
     data = dataset()
     for split in ("x_train", "x_test"):
         data[split] = data[split].reshape(-1, 1, 28, 28)
@@ -104,9 +120,10 @@ def main() -> None:
                 "coded bits the format accounts for, and overhead is everything else in the file",
         "models": rows,
     }
-    (DATA / "conv_containers.json").write_text(json.dumps(payload, indent=2) + "\n")
-    (DATA / "conv_containers.js").write_text("window.BAT_CONV_CONTAINERS = " + json.dumps(payload) + ";\n")
-    print(f"wrote {DATA / 'conv_containers.json'}")
+    (DATA / f"{name}.json").write_text(json.dumps(payload, indent=2) + "\n")
+    global_name = "BAT_CONV_CONTAINERS" + (f"_{args.tag.upper().replace('-', '_')}" if args.tag else "")
+    (DATA / f"{name}.js").write_text(f"window.{global_name} = " + json.dumps(payload) + ";\n")
+    print(f"wrote {DATA / (name + '.json')}")
 
 
 if __name__ == "__main__":

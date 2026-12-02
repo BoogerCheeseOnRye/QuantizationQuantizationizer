@@ -12,10 +12,15 @@ run fails — a speed number never comes from an archive that changed the weight
 Writes docs/data/container_decode.json (and a .js twin).
 
 Usage:
-    python scripts/container_decode.py
+    python scripts/container_decode.py [--tag NAME]
+
+On a second machine pass --tag: the default name is what the published section
+quotes.
+    python scripts/container_decode.py --tag e200ha     # writes container_decode_e200ha.json
 """
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 import tempfile
@@ -39,6 +44,11 @@ MODES = {"codebook 16": dict(mode="codebook", codebook_size=16),
          "ternary 0.2": dict(mode="ternary", threshold=0.2)}
 
 
+def output_name(tag: str | None) -> str:
+    """Reference filename without a tag; ``<name>_<tag>`` on another machine."""
+    return f"container_decode_{tag}" if tag else "container_decode"
+
+
 def best_seconds(fn):
     fn()  # warm the caches
     times = []
@@ -51,6 +61,12 @@ def best_seconds(fn):
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--tag", default=None,
+                        help="suffix the output with this name (no leading underscore); "
+                             "leaves the reference container_decode.json untouched")
+    args = parser.parse_args()
+    name = output_name(args.tag)
     data = dataset()
     for split in ("x_train", "x_test"):
         data[split] = data[split].reshape(-1, 1, 28, 28)
@@ -108,10 +124,11 @@ def main() -> None:
                 "the coder only, and every container is asserted to decode to the same tensors",
         "models": models,
     }
-    (DATA / "container_decode.json").write_text(json.dumps(payload, indent=2) + "\n")
-    (DATA / "container_decode.js").write_text(
-        "window.BAT_CONTAINER_DECODE = " + json.dumps(payload) + ";\n")
-    print(f"wrote {DATA / 'container_decode.json'}")
+    (DATA / f"{name}.json").write_text(json.dumps(payload, indent=2) + "\n")
+    global_name = "BAT_CONTAINER_DECODE" + (f"_{args.tag.upper().replace('-', '_')}" if args.tag else "")
+    (DATA / f"{name}.js").write_text(
+        f"window.{global_name} = " + json.dumps(payload) + ";\n")
+    print(f"wrote {DATA / (name + '.json')}")
 
 
 if __name__ == "__main__":

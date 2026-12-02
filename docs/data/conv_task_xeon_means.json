@@ -1,0 +1,121 @@
+{
+  "task": "MNIST conv net: 8 and 16 channels of 3x3, 64-unit hidden layer",
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "parameters": 52138,
+  "baseline_accuracy": 97.92,
+  "note": "means over conv_task{,_s1,_s2}.json; delta_points is the mean accuracy change against each seed's own FP32 baseline, delta_span the spread of those three changes",
+  "rows": [
+    {
+      "setting": "uncompressed",
+      "archive_bytes": 208552,
+      "ratio": 1.0,
+      "accuracy": 97.92,
+      "delta_points": 0.0,
+      "delta_span": 0.0,
+      "cosine": 1.0
+    },
+    {
+      "setting": "codebook 16",
+      "archive_bytes": 31624,
+      "ratio": 6.6,
+      "accuracy": 97.64,
+      "delta_points": -0.28,
+      "delta_span": 0.33,
+      "cosine": 0.98838
+    },
+    {
+      "setting": "codebook 8",
+      "archive_bytes": 23966,
+      "ratio": 8.7,
+      "accuracy": 97.09,
+      "delta_points": -0.83,
+      "delta_span": 1.49,
+      "cosine": 0.97319
+    },
+    {
+      "setting": "ternary 0.1",
+      "archive_bytes": 15944,
+      "ratio": 13.08,
+      "accuracy": 83.48,
+      "delta_points": -14.44,
+      "delta_span": 18.07,
+      "cosine": 0.85178
+    },
+    {
+      "setting": "ternary 0.2",
+      "archive_bytes": 13982,
+      "ratio": 14.92,
+      "accuracy": 77.44,
+      "delta_points": -20.48,
+      "delta_span": 13.46,
+      "cosine": 0.7472
+    },
+    {
+      "setting": "ternary 0.3",
+      "archive_bytes": 13363,
+      "ratio": 15.61,
+      "accuracy": 47.55,
+      "delta_points": -50.38,
+      "delta_span": 19.49,
+      "cosine": 0.61769
+    },
+    {
+      "setting": "sparse 0.9",
+      "archive_bytes": 16252,
+      "ratio": 12.83,
+      "accuracy": 23.09,
+      "delta_points": -74.83,
+      "delta_span": 12.78,
+      "cosine": 0.75218
+    },
+    {
+      "setting": "sparse 0.95",
+      "archive_bytes": 12626,
+      "ratio": 16.52,
+      "accuracy": 9.08,
+      "delta_points": -88.84,
+      "delta_span": 4.81,
+      "cosine": 0.63876
+    },
+    {
+      "setting": "sparse 0.95, full stack",
+      "archive_bytes": 5416,
+      "ratio": 38.51,
+      "accuracy": 9.08,
+      "delta_points": -88.84,
+      "delta_span": 4.82,
+      "cosine": 0.63876
+    },
+    {
+      "setting": "ternary, trained through the quantiser",
+      "archive_bytes": 13982,
+      "ratio": 14.92,
+      "accuracy": 96.71,
+      "delta_points": -1.21,
+      "delta_span": 0.46,
+      "cosine": null
+    },
+    {
+      "setting": "codebook 16, trained through the quantiser",
+      "archive_bytes": 31688,
+      "ratio": 6.58,
+      "accuracy": 97.71,
+      "delta_points": -0.22,
+      "delta_span": 0.38,
+      "cosine": null
+    },
+    {
+      "setting": "sparse 0.95, trained through the quantiser",
+      "archive_bytes": 12050,
+      "ratio": 17.31,
+      "accuracy": 92.08,
+      "delta_points": -5.84,
+      "delta_span": 3.16,
+      "cosine": null
+    }
+  ]
+}

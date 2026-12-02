@@ -346,43 +346,43 @@ Measured by `python scripts/int_infer.py`, which writes
 
 ## A conv net (§5.48)
 
-MNIST conv net (8 and 16 channels of 3×3, 64-unit hidden layer), 52,138 parameters, 98.12%
+MNIST conv net (8 and 16 channels of 3×3, 64-unit hidden layer), 52,138 parameters, 98.15%
 after three epochs, zip container as in §5.31. The conv layers hold 2.39% of the parameters.
 
 | Setting | Archive | Ratio | Accuracy | Δ points |
 |---|---|---|---|---|
-| uncompressed | 208,552 | 1.00× | 98.12% | — |
-| codebook 16 | 31,667 | 6.59× | 97.77% | −0.35 |
-| codebook 8 | 24,051 | 8.67× | 97.43% | −0.69 |
-| ternary τ = 0.1 | 15,667 | 13.31× | 77.37% | −20.75 |
-| ternary τ = 0.2 | 13,747 | 15.17× | 73.20% | −24.92 |
-| ternary τ = 0.3 | 13,299 | 15.68× | 35.54% | −62.58 |
-| sparse 0.9 | 16,231 | 12.85× | 15.95% | −82.17 |
-| sparse 0.95 | 12,647 | 16.49× | 10.99% | −87.13 |
-| sparse 0.95, full stack | 5,416 | 38.51× | 11.00% | −87.12 |
-| ternary, trained through the quantiser | 14,195 | 14.69× | 96.91% | −1.21 |
-| codebook 16, trained through the quantiser | 31,667 | 6.59× | 97.67% | −0.45 |
-| sparse 0.95, trained through the quantiser | 12,007 | 17.37× | 90.19% | −7.93 |
+| uncompressed | 208,552 | 1.00× | 98.15% | — |
+| codebook 16 | 31,667 | 6.59× | 97.73% | −0.42 |
+| codebook 8 | 24,115 | 8.65× | 97.05% | −1.10 |
+| ternary τ = 0.1 | 15,603 | 13.37× | 82.81% | −15.34 |
+| ternary τ = 0.2 | 13,747 | 15.17× | 75.54% | −22.61 |
+| ternary τ = 0.3 | 13,299 | 15.68× | 36.33% | −61.82 |
+| sparse 0.9 | 16,231 | 12.85× | 16.96% | −81.19 |
+| sparse 0.95 | 12,647 | 16.49× | 9.19% | −88.96 |
+| sparse 0.95, full stack | 5,424 | 38.45× | 9.21% | −88.94 |
+| ternary, trained through the quantiser | 14,131 | 14.76× | 96.12% | −2.03 |
+| codebook 16, trained through the quantiser | 31,731 | 6.57× | 97.73% | −0.42 |
+| sparse 0.95, trained through the quantiser | 12,007 | 17.37× | 87.85% | −10.30 |
 
 Three seeds, 3 epochs each, same architecture and data order:
 
 | Seed | Baseline | Ternary 0.2, post-training | Codebook 16 | Trained ternary | Trained sparse 0.95 |
 |---|---|---|---|---|---|
-| 0 | 98.12% | −24.92 (15.17×) | −0.35 (6.59×) | −1.21 (14.69×) | −7.93 (17.37×) |
-| 1 | 97.80% | −24.99 (14.89×) | −0.41 (6.64×) | −1.44 (15.10×) | −4.82 (17.46×) |
-| 2 | 97.85% | −11.53 (14.69×) | −0.08 (6.56×) | −0.98 (14.96×) | −4.77 (17.10×) |
-| mean | 97.92% | **−20.48** (14.92×) | **−0.28** (6.60×) | **−1.21** (14.92×) | **−5.84** (17.31×) |
+| 0 | 98.15% | −22.61 (15.17×) | −0.42 (6.59×) | −2.03 (14.76×) | −10.30 (17.37×) |
+| 1 | 97.88% | −27.14 (14.89×) | −0.44 (6.63×) | −1.39 (15.31×) | −4.75 (17.46×) |
+| 2 | 97.78% | −12.31 (14.69×) | −0.19 (6.56×) | −1.65 (14.96×) | −5.00 (17.10×) |
+| mean | 97.94% | **−20.69** (14.92×) | **−0.35** (6.59×) | **−1.69** (15.01×) | **−6.68** (17.31×) |
 
-The codebook frontier transfers (−0.28 mean, span 0.33, against −0.18 on the MLP's three
-seeds), trained ternary does better here than on the MLP (−1.21 mean against −2.34), and the
-51.94× sparse result does not follow the model down in size: trained 0.95 averages −5.84 points
-at 17.31×. Seed 0's −7.93 was the worst of the three draws, so the single-seed sentence this
+The codebook frontier transfers (−0.35 mean, span 0.25, against −0.18 on the MLP's three
+seeds), trained ternary does better here than on the MLP (−1.69 mean against −2.34), and the
+51.94× sparse result does not follow the model down in size: trained 0.95 averages −6.68 points
+at 17.31×. Seed 0's −10.30 was the worst of the three draws, so the single-seed sentence this
 section first carried overstated the loss; the mean is what stands. The post-training ternary arm
-has an even wider spread — 73.20%, 72.81%, 86.32%, a 13.5-point span for −20.48 mean at 14.92× —
+has an even wider spread — 75.54%, 70.74%, 85.47%, a 14.83-point span for −20.69 mean at 14.92× —
 against the MLP's −12.87 mean (span 15.6) at 19.89×, so on this geometry the same quantiser costs
 about eight more points and the comparison is only meaningful between means.
 
-Under K = 16 the per-layer report prices conv1 at 12.889 bits/weight and fc1 at 3.901 — a
+Under K = 16 the per-layer report prices conv1 at 12.889 bits/weight and fc1 at 3.906 — a
 16-entry fp32 codebook is 7.1 bits/weight at 72 weights before the first index, plus 0.44
 bits/weight for the per-channel scale. Pooling the four per-tensor tables into one shared table
 (in normalised space, with four added fp32 scales) saves at most 1,408 bits = 176 B, 0.56% of
@@ -391,39 +391,41 @@ the archive: the mechanism is real, the quantity is not.
 Measured by `python scripts/conv_task.py` at `--seed 0`, `--seed 1` and `--seed 2`, which write
 [`docs/data/conv_task.json`](docs/data/conv_task.json) and its `_s1`/`_s2` twins.
 
-### The same seed on a second CPU
+### The earlier Xeon run
 
-Seed 0 was re-run on an ASUS E200HA: Intel Atom x5-Z8350, two threads, torch 2.15.0+cpu, venv and
-pip cache on an ext4 microSD, 212 s against roughly 120 s on the reference machine. Every arm
-landed within 2.37 points of the reference draw — codebook 16 by 0.07, trained ternary by 0.82,
-trained sparse by 2.37 — except post-training ternary at τ = 0.1, which moved 5.41 points the
-better way (−20.75 to −15.34), which is less than that arm's own spread across the three
-reference seeds — 18.07 points, from −20.75 to −2.68 — and less than the 19.49-point
-spread of τ = 0.3. Archive sizes moved by 64 bytes on four arms, 8 bytes on the full stack,
-and were otherwise identical. The threshold arms are the unstable ones on every machine, so
-the second CPU's disagreement sits inside seed noise the section already quotes.
+The reference is the ASUS E200HA: Intel Atom x5-Z8350, two threads, torch 2.15.0+cpu, venv and
+pip cache on an ext4 microSD. The earlier Xeon E-2388G run stays within 2.40 points of it on
+every arm — codebook 16 by 0.07, trained ternary by 0.48, trained sparse by 0.84 — with the
+biggest move at post-training ternary τ = 0.1, which lands 2.40 points the better way on the
+E200HA (−12.04 against −14.44), inside that arm's spread on either machine (16.56 on the E200HA,
+18.07 on the Xeon) and inside τ = 0.3's (14.65 and 19.49). Mean archive sizes sit within 86
+bytes. The threshold arms are the unstable ones on every machine, so the Xeon's disagreement
+sits inside seed noise the section already quotes.
 
-The sparse negative reproduces: post-training 0.95 keeps 9.19% at 16.49× and the full stack 9.21%
-at 38.45×, against 10.99% and 11.00% on the reference machine, chance on both. Training is
-reproducible on the CPU that made a run, not across CPUs, so the ranking and the means are what a
-reader should expect to reproduce. Data: [`docs/data/conv_hardware.json`](docs/data/conv_hardware.json).
+The sparse negative reproduces: post-training 0.95 keeps 8.54% and the full stack 8.54% at
+38.51×, against 9.08% on the Xeon, chance on both. Training is reproducible on the CPU that made
+a run, not across CPUs, so the ranking and the means are what a reader should expect to
+reproduce. Run time is not: seed 0 took 2,168 s on 11/29 against 712 and 703 s for seeds 1 and
+2, its first training pass 246 s against 150–153 s, and the 212 s this subsection used to report
+is withdrawn. Data: [`docs/data/conv_task_means.json`](docs/data/conv_task_means.json); the
+earlier run is [`docs/data/conv_task_xeon_means.json`](docs/data/conv_task_xeon_means.json).
 
 ## A conv-dominant model (§5.49)
 
 MNIST conv net with 16, 32 and 48 channels of 3×3 pooled to 3×3 and a 432-weight classifier:
 23,002 parameters, 81.18% of them kernels, the first convolution holding nine weights per output
 channel. Three seeds, 3 epochs, zip container as everywhere since §5.31 unless a row says
-otherwise. Baselines 98.76%, 98.68% and 98.29%.
+otherwise. Baselines 98.79%, 98.69% and 98.27%.
 
 | Setting | Ratio (zip) | Δ points, mean of three seeds (span) |
 |---|---|---|
-| codebook 16 | 5.19× | −0.04 (0.49) |
-| codebook 8 | 6.31× | −0.21 (0.35) |
-| ternary 0.2, post-training | 8.83× | −10.75 (13.07) |
-| ternary, trained through the quantiser | 9.11× | −1.91 (0.59) |
-| codebook 16, trained through the quantiser | 5.19× | −0.13 (0.33) |
-| sparse 0.95, trained through the quantiser | 9.01× | −5.20 (2.21) |
-| sparse 0.95, full stack, post-training | 27.70× | −86.64 (3.11) |
+| codebook 16 | 5.19× | −0.02 (0.38) |
+| codebook 8 | 6.32× | −0.18 (0.36) |
+| ternary 0.2, post-training | 8.90× | −12.94 (11.13) |
+| ternary, trained through the quantiser | 8.96× | −1.62 (0.52) |
+| codebook 16, trained through the quantiser | 5.19× | −0.14 (0.46) |
+| sparse 0.95, trained through the quantiser | 8.97× | −5.46 (0.87) |
+| sparse 0.95, full stack, post-training | 27.62× | −85.70 (5.97) |
 
 ### Where a small archive spends its bytes
 
@@ -433,17 +435,25 @@ barely moves between models.
 
 | Model | Scheme | zip | deflate | packed | Outside payload | Share of zip |
 |---|---|---|---|---|---|---|
-| §5.48, 52,138 weights | codebook 16 | 31,667 B | 26,555 B | 26,614 B | 6,029 B | 19.0% |
-| §5.48, 52,138 weights | codebook 8 | 24,051 B | 18,629 B | 18,851 B | 6,168 B | 25.6% |
-| §5.48, 52,138 weights | ternary 0.2 | 13,747 B | 5,636 B | 8,606 B | 6,141 B | 44.7% |
-| conv-dominant, 23,002 weights | codebook 16 | 17,715 B | 12,610 B | 12,584 B | 6,146 B | 34.7% |
-| conv-dominant, 23,002 weights | codebook 8 | 14,579 B | 9,449 B | 9,423 B | 6,164 B | 42.3% |
-| conv-dominant, 23,002 weights | ternary 0.2 | 10,419 B | 5,266 B | 5,355 B | 6,105 B | 58.6% |
+| §5.48, 52,138 weights | codebook 16 | 31,667 B | 26,598 B | 26,648 B | 5,996 B | 18.9% |
+| §5.48, 52,138 weights | codebook 8 | 24,115 B | 18,696 B | 18,912 B | 6,171 B | 25.6% |
+| §5.48, 52,138 weights | ternary 0.2 | 13,747 B | 5,657 B | 8,611 B | 6,133 B | 44.6% |
+| conv-dominant, 23,002 weights | codebook 16 | 17,715 B | 12,613 B | 12,587 B | 6,140 B | 34.7% |
+| conv-dominant, 23,002 weights | codebook 8 | 14,579 B | 9,463 B | 9,437 B | 6,154 B | 42.2% |
+| conv-dominant, 23,002 weights | ternary 0.2 | 10,419 B | 5,264 B | 5,358 B | 6,101 B | 58.6% |
 
 Reproduce with `python scripts/conv_containers.py`; data in
 [`docs/data/conv_containers.json`](docs/data/conv_containers.json). The frontier numbers come from
 `python scripts/conv_dominant.py --seed 0/1/2`, which write
 [`docs/data/conv_dominant.json`](docs/data/conv_dominant.json) and its `_s1`/`_s2` twins.
+
+### The earlier Xeon containers
+
+The earlier Xeon run has the same zip size on all six arms. Deflate and packed move by at most
+67 B, and the outside-payload share stays put (18.9–44.6% on the smaller model, 34.7–58.6% on
+the conv-dominant one). Those byte moves are the torch and zlib builds, not the CPU; the argument
+is the per-tensor share, and that is unchanged.
+Data: [`docs/data/conv_containers_xeon.json`](docs/data/conv_containers_xeon.json).
 
 ### The frontier in each container
 
@@ -453,22 +463,23 @@ are lossless, so this compares size only. The full-stack row is deflate-specific
 | Setting | zip | deflate | packed |
 |---|---|---|---|
 | uncompressed | — | — | — |
-| codebook 16 | 5.19× | 7.29× | 7.30× |
-| codebook 8 | 6.31× | 9.74× | 9.75× |
+| codebook 16 | 5.19× | 7.28× | 7.30× |
+| codebook 8 | 6.32× | 9.75× | 9.76× |
 | ternary 0.1 | 8.24× | 15.08× | 14.96× |
-| ternary 0.2 | 8.89× | 17.73× | 17.34× |
-| ternary 0.3 | 9.37× | 22.73× | 19.26× |
+| ternary 0.2 | 8.90× | 17.70× | 17.32× |
+| ternary 0.3 | 9.35× | 22.60× | 19.23× |
 | sparse 0.9 | 7.66× | 17.37× | 14.98× |
-| sparse 0.95 | 8.84× | 24.72× | 20.60× |
+| sparse 0.95 | 8.84× | 24.73× | 20.60× |
 | sparse 0.95, full stack | — | 27.62× | — |
-| ternary, trained through the quantiser | 9.02× | 18.98× | 17.89× |
+| ternary, trained through the quantiser | 8.96× | 18.38× | 17.62× |
 | codebook 16, trained through the quantiser | 5.19× | 7.28× | 7.29× |
-| sparse 0.95, trained through the quantiser | 8.97× | 25.49× | 21.08× |
+| sparse 0.95, trained through the quantiser | 8.97× | 25.49× | 21.09× |
 
-Codebook 16 goes 5.19× to 7.29× and the trained ternary arm to 18.98×, which makes the container a
+Codebook 16 goes 5.19× to 7.28× and the trained ternary arm to 18.38×, which makes the container a
 larger lever on this model than K = 16 versus K = 8. Two caveats keep it from being a one-line
 switch: deflate is 26 bytes *larger* than packed for codebook 16 and codebook 8 on this model,
-because the payload is already entropy-coded, so its 4–20% win is a ternary and sparse phenomenon;
+because the payload is already entropy-coded, so its win here is a ternary phenomenon — 1.7% on
+the conv-dominant model and 34.5% on the 52,138-weight one;
 and deflate inflates the whole stream on load, a cost this paper has not measured here. The CLI
 default moved to `deflate` on this evidence; the paper's tables keep zip, since re-basing them
 would change every number without changing a model.
@@ -480,12 +491,12 @@ to identical tensors.
 
 | Model | Mode | Container | Bytes | Load | Decode | Container share |
 |---|---|---|---|---|---|---|
-| §5.48, 52,138 weights | codebook 16 | zip | 31,215 B | 2.58 ms | 11.64 ms | 18.1% |
-| §5.48, 52,138 weights | codebook 16 | packed | 26,614 B | 0.43 ms | 11.54 ms | 3.6% |
-| §5.48, 52,138 weights | codebook 16 | deflate | 26,555 B | 0.52 ms | 8.30 ms | 5.9% |
-| conv-dominant, 23,002 weights | codebook 16 | zip | 17,327 B | 1.17 ms | 3.52 ms | 25.0% |
-| conv-dominant, 23,002 weights | codebook 16 | packed | 12,584 B | 0.21 ms | 3.54 ms | 5.6% |
-| conv-dominant, 23,002 weights | codebook 16 | deflate | 12,610 B | 0.20 ms | 3.40 ms | 5.6% |
+| §5.48, 52,138 weights | codebook 16 | zip | 31,279 B | 10.35 ms | 69.58 ms | 12.9% |
+| §5.48, 52,138 weights | codebook 16 | packed | 26,648 B | 2.16 ms | 67.58 ms | 3.1% |
+| §5.48, 52,138 weights | codebook 16 | deflate | 26,598 B | 2.63 ms | 69.75 ms | 3.6% |
+| conv-dominant, 23,002 weights | codebook 16 | zip | 17,327 B | 11.43 ms | 33.35 ms | 25.5% |
+| conv-dominant, 23,002 weights | codebook 16 | packed | 12,587 B | 2.21 ms | 35.90 ms | 5.8% |
+| conv-dominant, 23,002 weights | codebook 16 | deflate | 12,613 B | 2.55 ms | 34.42 ms | 6.9% |
 
 Inflating zlib is cheaper than unpickling a zip here, so the default change is a win on both axes
 on the model it was chosen for. The sizes in this table are files on disk; the frontier tables
@@ -495,6 +506,15 @@ that bias is stated rather than applied.
 Reproduce with `python scripts/container_decode.py`; data in
 [`docs/data/container_decode.json`](docs/data/container_decode.json).
 
+### The load cost on the earlier Xeon
+
+Same weights, same assertion that every container decodes identically, re-timed on the earlier
+Xeon. The ordering is unchanged: on conv-dominant codebook 16, the Xeon loads deflate in 0.20 ms
+against 1.17 ms for zip, so its container share is 5.6% against 25.0%. The conv net shows the
+same direction, 0.52 ms against 2.58 ms. Load and decode are 4–11× faster there than on the
+E200HA reference, which is why the check is tagged rather than substituted.
+Data: [`docs/data/container_decode_xeon.json`](docs/data/container_decode_xeon.json).
+
 ### The price of a fixed-width code
 
 Min of five repeats, seed 0; every flat archive is asserted to decode to the same tensors as
@@ -502,21 +522,32 @@ the Huffman one. Ratio is FP32 bytes over artifact bytes.
 
 | Model | Mode | Bits/symbol | Archive | Decompress |
 |---|---|---|---|---|
-| §5.48 conv net | codebook 8 | 2.724 → 3.000 (+10.1%) | 8.67× → 8.07× (+7.5%) | 6.01 → 1.00 ms (6.03×) |
-| §5.48 conv net | codebook 16 | 3.892 → 4.000 (+2.8%) | 6.59× → 6.43× (+2.4%) | 6.80 → 1.06 ms (6.42×) |
-| §5.48 conv net | ternary 0.2 | 1.107 → 2.000 (+80.7%) | 15.17× → 10.66× (+42.4%) | 5.54 → 0.85 ms (6.50×) |
-| §5.48 conv net | sparse 0.95 | 4.613 → 8.000 (+73.4%) | 16.49× → 16.49× (+0.0%) | 1.55 → 1.58 ms (0.98×) |
-| conv-dominant | codebook 8 | 2.884 → 3.000 (+4.0%) | 6.31× → 6.18× (+2.2%) | 2.95 → 0.67 ms (4.37×) |
-| conv-dominant | codebook 16 | 3.929 → 4.000 (+1.8%) | 5.19× → 5.16× (+0.7%) | 3.29 → 0.71 ms (4.61×) |
-| conv-dominant | ternary 0.2 | 1.354 → 2.000 (+47.7%) | 8.83× → 7.53× (+17.2%) | 2.72 → 0.61 ms (4.44×) |
-| conv-dominant | sparse 0.95 | 5.147 → 8.000 (+55.4%) | 8.84× → 8.84× (+0.0%) | 1.21 → 1.19 ms (1.01×) |
+| §5.48 conv net | codebook 8 | 2.734 → 3.000 (+9.7%) | 8.65× → 8.07× (+7.2%) | 61.03 → 9.17 ms (6.66×) |
+| §5.48 conv net | codebook 16 | 3.897 → 4.000 (+2.6%) | 6.59× → 6.43× (+2.4%) | 68.05 → 9.92 ms (6.86×) |
+| §5.48 conv net | ternary 0.2 | 1.108 → 2.000 (+80.5%) | 15.17× → 10.66× (+42.4%) | 55.45 → 9.23 ms (6.01×) |
+| §5.48 conv net | sparse 0.95 | 4.636 → 8.000 (+72.6%) | 16.49× → 16.49× (+0.0%) | 15.92 → 16.23 ms (0.98×) |
+| conv-dominant | codebook 8 | 2.887 → 3.000 (+3.9%) | 6.31× → 6.18× (+2.2%) | 30.38 → 8.01 ms (3.79×) |
+| conv-dominant | codebook 16 | 3.932 → 4.000 (+1.7%) | 5.19× → 5.16× (+0.7%) | 33.69 → 7.85 ms (4.29×) |
+| conv-dominant | ternary 0.2 | 1.356 → 2.000 (+47.5%) | 8.83× → 7.53× (+17.2%) | 27.51 → 7.21 ms (3.81×) |
+| conv-dominant | sparse 0.95 | 5.138 → 8.000 (+55.7%) | 8.84× → 8.84× (+0.0%) | 12.77 → 13.36 ms (0.96×) |
 
 Codebook archives are where the swap is nearly free; ternary pays for it and sparse does
 not change, because its positions and raw values never consult a code width. The walk's own
 cost is unchanged, so this is purely a property of the stored code.
 
 Reproduce with `python scripts/decode_speed.py`; data in
-[`docs/data/decode_speed.json`](docs/data/decode_speed.json).
+[`docs/data/decode_speed.json`](docs/data/decode_speed.json). On another machine pass
+`--tag NAME`, which writes `decode_speed_NAME.json` and leaves that reference file alone.
+
+### The flat-code probe on the earlier Xeon
+
+The earlier Xeon run is 9–12× faster on every arm: conv-net codebook 16 walk 6.15 ms against
+60.74 ms on the E200HA and whole-archive decompress 6.80 ms against 68.05 ms; conv-dominant
+codebook 8 2.44 ms against 24.64 ms and 2.95 ms against 30.38 ms. The flat arm keeps its win
+over the walk (13.23× against 13.48× on codebook 16) and its archive cost is the same 2.4%,
+7.5% on codebook 8 against 7.2%, 42.4% on ternary and 0.0% on sparse, where flat is still
+untouched. Sparse decompress still gains nothing there (0.98× against 0.96×).
+Data: [`docs/data/decode_speed_xeon.json`](docs/data/decode_speed_xeon.json).
 
 ### The sparse position walk
 
@@ -525,17 +556,28 @@ the whole layer path and both are asserted to return identical tensors.
 
 | Model | Mode | Gaps | Positions | Decompress |
 |---|---|---|---|---|
-| §5.48 conv net | sparse 0.9 | 5,271 | 0.45 → 0.09 ms (4.79×) | 2.28 → 1.92 ms (1.19×) |
-| §5.48 conv net | sparse 0.95 | 2,674 | 0.21 → 0.07 ms (3.20×) | 1.61 → 1.70 ms (0.95×) |
-| conv-dominant | sparse 0.9 | 2,294 | 0.18 → 0.06 ms (2.84×) | 1.40 → 1.33 ms (1.05×) |
-| conv-dominant | sparse 0.95 | 1,150 | 0.09 → 0.05 ms (1.73×) | 1.14 → 1.15 ms (0.99×) |
+| §5.48 conv net | sparse 0.9 | 5,268 | 2.85 → 1.09 ms (2.62×) | 22.15 → 22.41 ms (0.99×) |
+| §5.48 conv net | sparse 0.95 | 2,672 | 1.50 → 1.06 ms (1.42×) | 16.70 → 16.40 ms (1.02×) |
+| conv-dominant | sparse 0.9 | 2,294 | 1.29 → 0.93 ms (1.38×) | 15.74 → 15.76 ms (1.00×) |
+| conv-dominant | sparse 0.95 | 1,149 | 0.68 → 0.86 ms (0.79×) | 12.77 → 13.35 ms (0.96×) |
 
 Equivalence is checked on 46 synthetic streams full of 255 runs before
-any archive is timed. The step got faster and the decoder barely moved, which is worth
-recording as such: sparse decode is dominated by the scatter and the scale gather.
+any archive is timed. On the E200HA reference the cumsum wins on three streams, 1.38–2.62×, and
+loses on the smallest: conv-dominant sparse 0.95 is 0.68 ms for the loop and 0.86 ms for the
+cumsum (0.79×) at 1,149 gaps, where the fixed overhead dominates. The decoder barely moves
+(0.96–1.02×), which is worth recording as such: sparse decode is dominated by the scatter and the
+scale gather. The step is a win where there are enough symbols to amortise it, not unconditionally.
 
 Reproduce with `python scripts/sparse_positions.py`; data in
 [`docs/data/sparse_positions.json`](docs/data/sparse_positions.json).
+
+### Sparse positions on the earlier Xeon
+
+The same equivalence cases pass on the earlier Xeon, where the cumsum wins all four streams:
+4.79× and 3.20× on the conv net, 2.84× and 1.73× on the conv-dominant model. Whole-archive
+decompress is 0.95–1.19×, so the same conclusion holds without the small-stream exception. The
+E200HA reference is where that exception lives.
+Data: [`docs/data/sparse_positions_xeon.json`](docs/data/sparse_positions_xeon.json).
 
 ### Where the fixed cost sits
 
@@ -544,25 +586,25 @@ archive writes, `framing` is what the container adds per tensor (deflate removes
 
 | Model | Mode | Tables | Layout | Framing | Total |
 |---|---|---|---|---|---|
-| §5.48 conv net | codebook 16 | 64 B | 1,192 B | 4,837 B | 31,667 B |
-| §5.48 conv net | ternary 0.2 | 12 B | 1,192 B | 4,949 B | 13,747 B |
-| §5.48 conv net | sparse 0.95 | 1,024 B | 1,310 B | 5,775 B | 12,647 B |
-| conv-dominant | codebook 16 | 64 B | 1,209 B | 4,937 B | 17,715 B |
-| conv-dominant | ternary 0.2 | 12 B | 1,208 B | 4,897 B | 10,419 B |
-| conv-dominant | sparse 0.95 | 1,024 B | 1,331 B | 5,743 B | 10,407 B |
+| §5.48 conv net | codebook 16 | 64 B | 1,192 B | 4,804 B | 31,667 B |
+| §5.48 conv net | ternary 0.2 | 12 B | 1,192 B | 4,941 B | 13,747 B |
+| §5.48 conv net | sparse 0.95 | 1,024 B | 1,310 B | 5,768 B | 12,647 B |
+| conv-dominant | codebook 16 | 64 B | 1,209 B | 4,931 B | 17,715 B |
+| conv-dominant | ternary 0.2 | 12 B | 1,208 B | 4,893 B | 10,419 B |
+| conv-dominant | sparse 0.95 | 1,024 B | 1,331 B | 5,744 B | 10,407 B |
 
 One Huffman table per archive, priced against the shipped container:
 
 | Model | Mode | Tables pooled | Deflate | Plus payload bits |
 |---|---|---|---|---|
-| §5.48 conv net | codebook 16 | 48 B | 26,555 → 26,594 B | +0.1% |
-| §5.48 conv net | ternary 0.2 | 9 B | 5,636 → 5,638 B | +0.0% |
-| §5.48 conv net | sparse 0.95 | 768 B | 5,788 → 5,719 B | +1.0% |
-| conv-dominant | codebook 16 | 48 B | 12,610 → 12,602 B | +0.2% |
-| conv-dominant | ternary 0.2 | 9 B | 5,266 → 5,269 B | +0.1% |
-| conv-dominant | sparse 0.95 | 768 B | 3,712 → 3,616 B | +4.8% |
+| §5.48 conv net | codebook 16 | 48 B | 26,598 → 26,607 B | +0.1% |
+| §5.48 conv net | ternary 0.2 | 9 B | 5,657 → 5,661 B | +0.0% |
+| §5.48 conv net | sparse 0.95 | 768 B | 5,784 → 5,708 B | +1.1% |
+| conv-dominant | codebook 16 | 48 B | 12,613 → 12,612 B | +0.1% |
+| conv-dominant | ternary 0.2 | 9 B | 5,264 → 5,266 B | +0.1% |
+| conv-dominant | sparse 0.95 | 768 B | 3,714 → 3,611 B | +4.9% |
 
-Sparse is the only arm where it helps, and by 2.6% after compression; codebook and
+Sparse is the only arm where it helps, and by 1.3% after compression; codebook and
 ternary are a wash. Declined: a new archive version for that is not a trade worth making.
 
 Reproduce with `python scripts/archive_overhead.py`; data in
@@ -576,16 +618,28 @@ saved in the shipped deflate container.
 
 | Model | Mode | Layout raw | Layout deflated | Share | Redundant fields |
 |---|---|---|---|---|---|
-| §5.48 conv net | codebook 16 | 1,213 B | 399 B | 1.5% | 81 B (0.3%) |
-| §5.48 conv net | ternary 0.2 | 1,213 B | 422 B | 7.5% | 106 B (1.9%) |
-| §5.48 conv net | sparse 0.95 | 1,331 B | 461 B | 8.0% | 115 B (2.0%) |
-| conv-dominant | codebook 16 | 1,230 B | 404 B | 3.2% | 84 B (0.7%) |
-| conv-dominant | ternary 0.2 | 1,229 B | 425 B | 8.1% | 97 B (1.8%) |
-| conv-dominant | sparse 0.95 | 1,352 B | 466 B | 12.6% | 100 B (2.7%) |
+| §5.48 conv net | codebook 16 | 1,213 B | 400 B | 1.5% | 84 B (0.3%) |
+| §5.48 conv net | ternary 0.2 | 1,213 B | 422 B | 7.5% | 104 B (1.8%) |
+| §5.48 conv net | sparse 0.95 | 1,331 B | 462 B | 8.0% | 105 B (1.8%) |
+| conv-dominant | codebook 16 | 1,230 B | 403 B | 3.2% | 83 B (0.7%) |
+| conv-dominant | ternary 0.2 | 1,229 B | 423 B | 8.0% | 100 B (1.9%) |
+| conv-dominant | sparse 0.95 | 1,352 B | 465 B | 12.5% | 105 B (2.8%) |
 
 Neither is applied by default: both move every new archive's bytes, and the recorded
 tables were measured with the current header. They are the case for a version 4 with
 positional fields, not for a silent edit.
+
+Reproduce with `python scripts/layout_cost.py`; data in
+[`docs/data/layout_cost.json`](docs/data/layout_cost.json). On another machine pass
+`--tag NAME`, which writes `layout_cost_NAME.json` and leaves that reference file alone.
+
+### The layout probe on the earlier Xeon
+
+The earlier Xeon layout has identical raw bytes — 1,213 / 1,213 / 1,331 B and
+1,230 / 1,229 / 1,352 B. Its deflated sizes differ by at most 2 B and the lean saving by up
+to 10 B, because zlib's output differs between builds; that is why the invariant is raw
+layout, not the compressed byte counts.
+Data: [`docs/data/layout_cost_xeon.json`](docs/data/layout_cost_xeon.json).
 
 ### The codebook sweep
 
@@ -594,21 +648,30 @@ Ratio is FP32 bytes over the archive, zip and the shipped deflate container.
 
 | K | zip | deflate | Δ points | span | cosine |
 |---|---|---|---|---|---|
-| 4 | 7.78× | 14.15× | -1.91 | 3.15 | 0.93204 |
-| 8 | 6.31× | 9.74× | -0.21 | 0.35 | 0.97909 |
-| 16 | 5.19× | 7.29× | -0.04 | 0.49 | 0.99211 |
-| 32 | 4.41× | 5.8× | +0.04 | 0.18 | 0.99655 |
-| 64 | 3.78× | 4.77× | -0.01 | 0.09 | 0.99842 |
+| 4 | 7.75× | 14.15× | -1.64 | 2.52 | 0.93180 |
+| 8 | 6.32× | 9.75× | -0.18 | 0.36 | 0.97920 |
+| 16 | 5.19× | 7.28× | -0.02 | 0.38 | 0.99215 |
+| 32 | 4.41× | 5.8× | +0.03 | 0.26 | 0.99664 |
+| 64 | 3.78× | 4.77× | -0.03 | 0.06 | 0.99847 |
 
-Flat from K = 8 up, vertical at K = 4. The K = 16 and K = 8 means reproduce §5.49's recorded
-−0.04 and −0.21 exactly, which is the cross-check that lets the sections be compared.
+Flat from K = 8 up, vertical at K = 4. The K = 16 and K = 8 means land at −0.02 and −0.18 on
+the reference, which is the cross-check that lets the sections be compared.
 
 Reproduce with `python scripts/codebook_sweep.py --seed 0/1/2`; data in
 [`docs/data/codebook_sweep.json`](docs/data/codebook_sweep.json) and
 [`docs/data/codebook_sweep_means.json`](docs/data/codebook_sweep_means.json).
 
-Reproduce with `python scripts/layout_cost.py`; data in
-[`docs/data/layout_cost.json`](docs/data/layout_cost.json).
+### The earlier Xeon sweep
+
+The reference took 713, 714 and 502 s on the E200HA (Atom x5-Z8350, two threads, torch
+2.15.0+cpu, 4 GB, the venv and pip cache on the microSD). The earlier Xeon sweep lands within
+0.27 points of it at every K: K = 4 gives −1.91 against −1.64, K = 8 −0.21 against −0.18,
+K = 16 −0.04 against −0.02. K = 4 stays the knee and K = 8 the best ratio; the three flat arms
+at K ≥ 16 sit within 0.1 points of each other and two of them swap order, so the ranking's low
+end and the means travel while the ties do not. Zip archives move by at most 128 bytes and
+deflate streams by at most 53. The per-seed spread is 2.52 points at K = 4 and 0.06 at K = 64,
+so no single draw does. Data:
+[`docs/data/codebook_sweep_xeon_means.json`](docs/data/codebook_sweep_xeon_means.json).
 
 ## Prefix vs arithmetic coding (§5.47)
 
@@ -634,12 +697,24 @@ entropy. Context buys nothing — H₁ is at most 0.0002 bits below H₀ on the 
 K = 16) — so the
 stream is memoryless under neighbouring weights. Below one bit per weight only where the model
 is gone: at τ = 0.95 the entropy is 0.0204 bits/weight and the archive is 148× at cosine 0.615,
-which is why §6 now calls the one-bit bound a Huffman bound. Decoding the payload takes
-144–179 ms against 51–64 ms.
+which is why §6 now calls the one-bit bound a Huffman bound.
+
+### Timing baseline
+
+Every decode time in this section was measured on the ASUS E200HA (Atom x5-Z8350, two threads,
+about 3 minutes); the packed sizes and bit rates do not depend on the machine. rANS takes
+1.67–2.40 s against 0.51–0.53 s for Huffman on the non-uniform streams, 3.3–3.8× slower. The
+uniform τ = 0 and K = 16 rows are cheaper still under the fixed-width path — 10.5 and 38.4 ms —
+so rANS costs 63–181× there. This re-baselines §5.47's timings; the earlier 144–179 ms and
+51–64 ms figures were recorded on the Xeon before that path landed (commit `aacf7b9`) and are
+superseded. The E200HA run is the reference in `entropy.json`; no tagged duplicate remains.
+Data: [`docs/data/entropy.json`](docs/data/entropy.json).
+
 
 Measured by `python scripts/entropy_probe.py`, which writes
 [`docs/data/entropy.json`](docs/data/entropy.json) and verifies every rANS payload by decoding
-it back. The coder is also an option in the format (`--entropy rans`, archive version 3): the
+it back. On another machine pass `--tag NAME` to write `entropy_NAME.json` instead, keeping the
+reference unchanged. The coder is also an option in the format (`--entropy rans`, archive version 3): the
 same model through the real encoder is 114,641 → 103,781 B at τ = 0.1 — 13 bytes above the
 substitution figure, which is the header key that records the choice — and it decodes to
 bit-identical weights.

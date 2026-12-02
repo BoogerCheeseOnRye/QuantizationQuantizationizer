@@ -1,7 +1,7 @@
 {
   "task": "sparse position reconstruction: Python walk against a cumulative sum",
   "machine": {
-    "cpu": "Intel(R) Xeon(R) E-2388G CPU @ 3.20GHz",
+    "cpu": "Intel(R) Atom(TM) x5-Z8350  CPU @ 1.44GHz",
     "threads": 2,
     "torch": "2.15.0+cpu"
   },
@@ -14,25 +14,25 @@
       "modes": [
         {
           "mode": "sparse 0.9",
-          "positions": 5271,
-          "loop_ms": 0.45,
-          "vector_ms": 0.09,
-          "positions_speedup": 4.79,
-          "decompress_loop_ms": 2.28,
-          "decompress_vector_ms": 1.92,
-          "decompress_speedup": 1.19,
-          "weights_per_second": 27153680
+          "positions": 5268,
+          "loop_ms": 2.85,
+          "vector_ms": 1.09,
+          "positions_speedup": 2.62,
+          "decompress_loop_ms": 22.15,
+          "decompress_vector_ms": 22.41,
+          "decompress_speedup": 0.99,
+          "weights_per_second": 2326632
         },
         {
           "mode": "sparse 0.95",
-          "positions": 2674,
-          "loop_ms": 0.21,
-          "vector_ms": 0.07,
-          "positions_speedup": 3.2,
-          "decompress_loop_ms": 1.61,
-          "decompress_vector_ms": 1.7,
-          "decompress_speedup": 0.95,
-          "weights_per_second": 30697237
+          "positions": 2672,
+          "loop_ms": 1.5,
+          "vector_ms": 1.06,
+          "positions_speedup": 1.42,
+          "decompress_loop_ms": 16.7,
+          "decompress_vector_ms": 16.4,
+          "decompress_speedup": 1.02,
+          "weights_per_second": 3179062
         }
       ]
     },
@@ -43,24 +43,24 @@
         {
           "mode": "sparse 0.9",
           "positions": 2294,
-          "loop_ms": 0.18,
-          "vector_ms": 0.06,
-          "positions_speedup": 2.84,
-          "decompress_loop_ms": 1.4,
-          "decompress_vector_ms": 1.33,
-          "decompress_speedup": 1.05,
-          "weights_per_second": 17250158
+          "loop_ms": 1.29,
+          "vector_ms": 0.93,
+          "positions_speedup": 1.38,
+          "decompress_loop_ms": 15.74,
+          "decompress_vector_ms": 15.76,
+          "decompress_speedup": 1.0,
+          "weights_per_second": 1459250
         },
         {
           "mode": "sparse 0.95",
-          "positions": 1150,
-          "loop_ms": 0.09,
-          "vector_ms": 0.05,
-          "positions_speedup": 1.73,
-          "decompress_loop_ms": 1.14,
-          "decompress_vector_ms": 1.15,
-          "decompress_speedup": 0.99,
-          "weights_per_second": 20053459
+          "positions": 1149,
+          "loop_ms": 0.68,
+          "vector_ms": 0.86,
+          "positions_speedup": 0.79,
+          "decompress_loop_ms": 12.77,
+          "decompress_vector_ms": 13.35,
+          "decompress_speedup": 0.96,
+          "weights_per_second": 1723553
         }
       ]
     }

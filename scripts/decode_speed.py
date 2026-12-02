@@ -15,10 +15,14 @@ allowed to come from a stream that changed its symbols — the two must decode i
 Writes docs/data/decode_speed.json (and a .js twin).
 
 Usage:
-    python scripts/decode_speed.py
+    python scripts/decode_speed.py [--tag NAME]
+
+On a second machine pass --tag: the default name is what the published section quotes.
+    python scripts/decode_speed.py --tag e200ha     # writes decode_speed_e200ha.json
 """
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 import time
@@ -68,7 +72,18 @@ def coded_streams(artifact):
         yield coder, symbols
 
 
+def output_name(tag: str | None) -> str:
+    """Reference filename without a tag; ``<name>_<tag>`` on another machine."""
+    return f"decode_speed_{tag}" if tag else "decode_speed"
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--tag", default=None,
+                        help="suffix the output with this name (no leading underscore); "
+                             "leaves the reference decode_speed.json untouched")
+    args = parser.parse_args()
+    name = output_name(args.tag)
     data = dataset()
     for split in ("x_train", "x_test"):
         data[split] = data[split].reshape(-1, 1, 28, 28)
@@ -155,9 +170,10 @@ def main() -> None:
                 "decode back to the archive's own symbols, and bits are counted with encoded_bits",
         "models": models,
     }
-    (DATA / "decode_speed.json").write_text(json.dumps(payload, indent=2) + "\n")
-    (DATA / "decode_speed.js").write_text("window.BAT_DECODE_SPEED = " + json.dumps(payload) + ";\n")
-    print(f"wrote {DATA / 'decode_speed.json'}")
+    (DATA / f"{name}.json").write_text(json.dumps(payload, indent=2) + "\n")
+    global_name = "BAT_DECODE_SPEED" + (f"_{args.tag.upper().replace('-', '_')}" if args.tag else "")
+    (DATA / f"{name}.js").write_text(f"window.{global_name} = " + json.dumps(payload) + ";\n")
+    print(f"wrote {DATA / (name + '.json')}")
 
 
 if __name__ == "__main__":

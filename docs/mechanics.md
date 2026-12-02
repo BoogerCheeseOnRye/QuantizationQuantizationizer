@@ -181,9 +181,9 @@ Coverage includes:
   and the score reduces to gain × speed
 - deflate container: round-trips equal to the packed artifact, saves and loads by
   magic-byte sniffing, is byte-deterministic, and rejects tampered or truncated streams.
-  It wins where the payload carries redundancy (4–20% over ternary and sparse) and can
-  lose by the zlib framing where it does not: §5.49 measures 12,610 B against packed's
-  12,584 B for codebook 16 on a 23k-parameter model, so "never larger than packed" was
+  It wins where the payload carries redundancy (up to a third over packed on the ternary arm)
+  and can lose by the zlib framing where it does not: §5.49 measures 12,613 B against packed's
+  12,587 B for codebook 16 on a 23k-parameter model, so "never larger than packed" was
   too strong a claim
 - flat codes (`--flat`): every symbol the same width, so decode is a reshape and one
   table lookup; bit-exact against the walk, +0.7% of the archive for codebook 16 and

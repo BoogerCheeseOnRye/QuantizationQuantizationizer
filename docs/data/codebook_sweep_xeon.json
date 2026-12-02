@@ -1,0 +1,70 @@
+{
+  "task": "conv-dominant codebook sweep, accuracy and bytes at a fixed seed",
+  "seed": 0,
+  "epochs": 3,
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) E-2388G CPU @ 3.20GHz",
+    "threads": 2,
+    "torch": "2.15.0+cpu"
+  },
+  "baseline_accuracy": 98.76,
+  "parameters": 23002,
+  "note": "codebook mode only; ratios are FP32 bytes over the archive in zip (the frontier tables' container) and in deflate (the CLI default), and every row decodes its own artifact before the accuracy is taken",
+  "rows": [
+    {
+      "codebook_size": 4,
+      "bits_per_symbol": 2.0,
+      "archive_bytes": 11827,
+      "ratio": 7.78,
+      "deflate_bytes": 6490,
+      "deflate_ratio": 14.18,
+      "accuracy": 94.86,
+      "delta_points": -3.9,
+      "cosine": 0.93108
+    },
+    {
+      "codebook_size": 8,
+      "bits_per_symbol": 3.0,
+      "archive_bytes": 14579,
+      "ratio": 6.31,
+      "deflate_bytes": 9449,
+      "deflate_ratio": 9.74,
+      "accuracy": 98.35,
+      "delta_points": -0.41,
+      "cosine": 0.97876
+    },
+    {
+      "codebook_size": 16,
+      "bits_per_symbol": 4.0,
+      "archive_bytes": 17715,
+      "ratio": 5.19,
+      "deflate_bytes": 12610,
+      "deflate_ratio": 7.3,
+      "accuracy": 98.45,
+      "delta_points": -0.31,
+      "cosine": 0.99218
+    },
+    {
+      "codebook_size": 32,
+      "bits_per_symbol": 5.0,
+      "archive_bytes": 20851,
+      "ratio": 4.41,
+      "deflate_bytes": 15853,
+      "deflate_ratio": 5.8,
+      "accuracy": 98.75,
+      "delta_points": -0.01,
+      "cosine": 0.99666
+    },
+    {
+      "codebook_size": 64,
+      "bits_per_symbol": 6.0,
+      "archive_bytes": 24371,
+      "ratio": 3.78,
+      "deflate_bytes": 19298,
+      "deflate_ratio": 4.77,
+      "accuracy": 98.75,
+      "delta_points": -0.01,
+      "cosine": 0.99844
+    }
+  ]
+}
