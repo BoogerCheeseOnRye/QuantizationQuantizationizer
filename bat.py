@@ -55,10 +55,95 @@ def load_tensors(path: str) -> Dict[str, torch.Tensor]:
         raise click.ClickException(f"could not read {path}: {exc}") from exc
 
 
+def parse_layer_codebook(pairs) -> dict:
+    """Turn repeated ``--layer-codebook LAYER=K`` options into a mapping."""
+    sizes = {}
+    for pair in pairs:
+        name, _, raw = str(pair).rpartition("=")
+        if not name or not raw:
+            raise click.BadParameter(f"--layer-codebook takes LAYER=K, got {pair!r}")
+        try:
+            sizes[name] = int(raw)
+        except ValueError as exc:
+            raise click.BadParameter(f"--layer-codebook {pair!r}: K must be an integer") from exc
+    return sizes
+
+
+def _row_auto_sentinel(raw, pair) -> str:
+    """Normalise 'auto' or 'auto:SAVE:BAND' so an artifact records one spelling."""
+    text = str(raw).lower()
+    if text == "auto":
+        return "auto"
+    if text.startswith("auto:"):
+        parts = text.split(":")
+        try:
+            saving, band = float(parts[1]), float(parts[2])
+        except (IndexError, ValueError) as exc:
+            raise click.BadParameter(
+                f"--row-codebook {pair!r}: 'auto' takes no numbers, or auto:SAVE:BAND, "
+                "e.g. auto:0.10:0.25") from exc
+        if len(parts) != 3 or not 0.0 <= saving < 1.0 or band < 0.0:
+            raise click.BadParameter(
+                f"--row-codebook {pair!r}: 'auto:SAVE:BAND' needs 0 <= SAVE < 1 "
+                "and BAND >= 0")
+        return f"auto:{saving:g}:{band:g}"
+    raise click.BadParameter(f"--row-codebook {pair!r}: SHARE must be a number or 'auto'")
+
+
+def parse_row_codebook(pairs) -> dict:
+    """Turn repeated ``--row-codebook LAYER=SHARE`` options into a mapping."""
+    shares = {}
+    for pair in pairs:
+        text = str(pair)
+        if "=" not in text:
+            shares["*"] = _row_auto_sentinel(text, pair)
+            continue
+        name, _, raw = text.rpartition("=")
+        if not name or not raw:
+            raise click.BadParameter(f"--row-codebook takes LAYER=SHARE, got {pair!r}")
+        if raw.lower().startswith("auto"):
+            shares[name] = _row_auto_sentinel(raw, pair)
+            continue
+        try:
+            shares[name] = float(raw)
+        except ValueError as exc:
+            raise click.BadParameter(
+                f"--row-codebook {pair!r}: SHARE must be a number or 'auto'") from exc
+    return shares
+
+
+def parse_block_policy(pairs) -> dict:
+    """LAYER=auto or LAYER=N:SHARE, repeatable, like the row policy but for blocks."""
+    policies = {}
+    for pair in pairs:
+        name, _, value = pair.partition("=")
+        if not name or not value:
+            raise click.BadParameter(f"expected LAYER=auto or LAYER=N:SHARE, got {pair!r}")
+        if value.startswith("auto"):
+            band = value.partition(":")[2] or "0"
+            try:
+                if float(band) < 0:
+                    raise ValueError
+            except ValueError as exc:
+                raise click.BadParameter(f"auto band must be non-negative: {pair!r}") from exc
+        else:
+            blocks, _, share = value.partition(":")
+            try:
+                count, fraction = int(blocks), float(share)
+            except ValueError as exc:
+                raise click.BadParameter(
+                    f"expected LAYER=auto or LAYER=N:SHARE, got {pair!r}") from exc
+            if not 2 <= count <= 4096 or not 0.0 < fraction <= 1.0:
+                raise click.BadParameter(f"block count or share out of range: {pair!r}")
+        policies[name] = value
+    return policies
+
+
 def build_compressor(
     mode, threshold, codebook_size, block_size, prune_ratio, sparsity=0.95,
     scale="mean", container="deflate", code_values=False, side_dtype="fp32",
-    entropy="huffman", flat=False,
+    entropy="huffman", flat=False, layer_codebook_sizes=None, row_codebook_shares=None,
+    codebook_blocks=0, block_share=1.0, block_policies=None,
 ) -> ModelCompressor:
     if isinstance(threshold, str) and threshold != "auto":
         try:
@@ -79,6 +164,11 @@ def build_compressor(
             side_dtype=side_dtype,
             entropy=entropy,
             flat=flat,
+            layer_codebook_sizes=layer_codebook_sizes,
+            row_codebook_shares=row_codebook_shares,
+            codebook_blocks=codebook_blocks,
+            block_share=block_share,
+            block_policies=block_policies,
         )
     except ValueError as exc:
         raise click.BadParameter(str(exc)) from exc
@@ -92,7 +182,11 @@ def compressor_options(function):
             type=click.Choice(ModelCompressor.MODES),
             default=DEFAULT_CRITERIA,
             show_default=True,
-            help="ternary: 1-bit codes; codebook: k-means weight sharing.",
+            help=(
+                "ternary: 1-bit codes; codebook: k-means weight sharing; lossless: every "
+                "tensor stored whole and split into significance planes, so the archive "
+                "decodes to the original weights bit for bit."
+            ),
         ),
         click.option(
             "--threshold",
@@ -101,6 +195,68 @@ def compressor_options(function):
             help="Relative zero cut-off (ternary mode), or 'auto' for a per-layer search.",
         ),
         click.option("--codebook-size", default=64, show_default=True, help="Codebook entries (codebook mode)."),
+        click.option(
+            "--layer-codebook",
+            "layer_codebook",
+            multiple=True,
+            metavar="LAYER=K",
+            help=(
+                "Give one tensor its own codebook size, repeatable: "
+                "--layer-codebook conv1.weight=4. Tensors not named keep --codebook-size. "
+                "Recorded in the header; needs no new archive version, because every layer "
+                "already stores the codebook it was encoded against (paper §5.52)."
+            ),
+        ),
+        click.option(
+            "--row-codebook",
+            "row_codebook",
+            multiple=True,
+            metavar="LAYER=SHARE",
+            help=(
+                "Give every row of one tensor its own codebook, spending SHARE of what "
+                "all its rows at --codebook-size would cost: --row-codebook fc1.weight=0.8, "
+                "or --row-codebook auto to let every tensor decide (paper §5.59); "
+                "auto:SAVE:BAND accepts only rows that save SAVE of the plain payload "
+                "within BAND of its error (paper §5.61). "
+                "Rows are downgraded to K/2 and K/4 where that adds least error per byte "
+                "saved; each row's size is stored, so decoding needs no policy (paper §5.57)."
+            ),
+        ),
+        click.option(
+            "--codebook-blocks",
+            "codebook_blocks",
+            default=0,
+            show_default=True,
+            metavar="N",
+            help=(
+                "Cut every encoded 2-D tensor into N contiguous blocks of rows, one codebook "
+                "and Huffman table per block, so a group of rows shares the tables the "
+                "per-row layer gives each of them (paper §5.64). 0 is off."
+            ),
+        ),
+        click.option(
+            "--block-codebook",
+            "block_codebook",
+            multiple=True,
+            metavar="LAYER=auto|N:SHARE",
+            help=(
+                "Block one tensor, or '*' for every encoded tensor, at N groups and a budget "
+                "share. 'auto' takes the block layer only when its payload is smaller than "
+                "the single codebook's, which is the per-tensor form (paper §5.67)."
+            ),
+        ),
+        click.option(
+            "--block-share",
+            "block_share",
+            default=1.0,
+            show_default=True,
+            metavar="F",
+            help=(
+                "Budget for the block layer's per-block K, as a fraction of every block at "
+                "the full codebook; below 1 each block is walked down the same levels the "
+                "row layer uses (paper §5.65). Needs --codebook-blocks."
+            ),
+        ),
         click.option("--block-size", default=8, show_default=True, help="Output channels per prune block."),
         click.option("--prune-ratio", default=0.0, show_default=True, help="Fraction of blocks to prune (0-1)."),
         click.option("--sparsity", default=0.95, show_default=True, help="Target sparsity (sparse mode)."),
@@ -203,6 +359,11 @@ def compress(
     side_dtype,
     entropy,
     flat,
+    layer_codebook,
+    row_codebook,
+    codebook_blocks,
+    block_share,
+    block_codebook,
 ):
     """Compress a model into a .thebat archive."""
     reject_batch_suffix(output)
@@ -211,15 +372,23 @@ def compress(
     original_bytes = int(get_model_size(state, in_bytes=True))
     click.echo(f"   {len(state)} tensors, {human_bytes(original_bytes)} of FP32")
 
+    per_layer = parse_layer_codebook(layer_codebook)
+    per_row = parse_row_codebook(row_codebook)
     compressor = build_compressor(
         mode, threshold, codebook_size, block_size, prune_ratio, sparsity, scale_mode,
-        container, code_values, side_dtype, entropy, flat,
+        container, code_values, side_dtype, entropy, flat, per_layer, per_row, codebook_blocks,
+        block_share, parse_block_policy(block_codebook),
     )
     click.echo(
         f"   mode={mode} threshold={threshold} codebook={codebook_size} "
         f"block={block_size} prune={prune_ratio} sparse={sparsity} scale={scale_mode}"
         + (" flat" if flat else "")
     )
+    if per_layer:
+        click.echo("   per-layer codebook: " + ", ".join(f"{name}={size}" for name, size in per_layer.items()))
+    if per_row:
+        click.echo("   per-row codebook:   " + ", ".join(
+            f"{name} at {share:.0%} of all rows" for name, share in per_row.items()))
     result = compressor.compress(state)
     artifact, report = result["artifact"], result["report"]
 
@@ -304,13 +473,16 @@ def analyze(model_path, threshold, limit):
 @compressor_options
 def estimate(
     model_path, mode, threshold, codebook_size, block_size, prune_ratio, sparsity,
-    scale_mode, container, code_values, side_dtype, entropy,
+    scale_mode, container, code_values, side_dtype, entropy, layer_codebook, row_codebook,
+    codebook_blocks, block_share, block_codebook,
 ):
     """Encode in memory and report the measured compression (no file written)."""
     state = load_tensors(model_path)
     compressor = build_compressor(
         mode, threshold, codebook_size, block_size, prune_ratio, sparsity, scale_mode,
-        container, code_values, side_dtype, entropy,
+        container, code_values, side_dtype, entropy, False,
+        parse_layer_codebook(layer_codebook), parse_row_codebook(row_codebook), codebook_blocks,
+        block_share, parse_block_policy(block_codebook),
     )
     report = compressor.compress(state)["report"]
 
@@ -342,13 +514,16 @@ def estimate(
 @compressor_options
 def verify(
     model_path, mode, threshold, codebook_size, block_size, prune_ratio, sparsity,
-    scale_mode, container, code_values, side_dtype, entropy,
+    scale_mode, container, code_values, side_dtype, entropy, layer_codebook, row_codebook,
+    codebook_blocks, block_share, block_codebook,
 ):
     """Compress, decompress and compare against the original weights."""
     state = load_tensors(model_path)
     compressor = build_compressor(
         mode, threshold, codebook_size, block_size, prune_ratio, sparsity, scale_mode,
-        container, code_values, side_dtype, entropy,
+        container, code_values, side_dtype, entropy, False,
+        parse_layer_codebook(layer_codebook), parse_row_codebook(row_codebook), codebook_blocks,
+        block_share, parse_block_policy(block_codebook),
     )
     artifact = compressor.compress(state)["artifact"]
     metrics = compressor.verify(artifact, state)

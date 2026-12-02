@@ -1,0 +1,114 @@
+{
+  "task": "the row-grained codebook layer as an archive, on the digit net",
+  "model": "digit",
+  "rows": {
+    "fc1.weight": {
+      "width": 784,
+      "ratio": 5.9,
+      "spread": 0.174
+    },
+    "fc2.weight": {
+      "width": 128,
+      "ratio": 1.19,
+      "spread": 0.057
+    }
+  },
+  "seed": 1,
+  "targets": [
+    "fc1.weight"
+  ],
+  "shares": [
+    1.0,
+    0.9,
+    0.8,
+    0.7,
+    0.6
+  ],
+  "levels": [
+    8,
+    16
+  ],
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) E-2388G CPU @ 3.20GHz",
+    "threads": 2,
+    "torch": "2.15.0+cpu"
+  },
+  "parameters": 101770,
+  "fp32_bytes": 407080,
+  "baseline_accuracy": 96.16,
+  "archives": [
+    {
+      "label": "one codebook, K = 8",
+      "target": "fc1.weight",
+      "kind": "codebook",
+      "kinds": {
+        "fc1.weight": "codebook",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "zip_bytes": 40781,
+      "deflate_bytes": 35335,
+      "layer_payload_bytes": 35946.0,
+      "rows_at": null,
+      "container_round_trip": true,
+      "accuracy": 95.84,
+      "delta_points": -0.32
+    },
+    {
+      "label": "one codebook, K = 16",
+      "target": "fc1.weight",
+      "kind": "codebook",
+      "kinds": {
+        "fc1.weight": "codebook",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "zip_bytes": 54477,
+      "deflate_bytes": 50300,
+      "layer_payload_bytes": 49590.0,
+      "rows_at": null,
+      "container_round_trip": true,
+      "accuracy": 95.97,
+      "delta_points": -0.19
+    },
+    {
+      "label": "rows auto, every tensor",
+      "target": null,
+      "kind": null,
+      "kinds": {
+        "fc1.weight": "codebook",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "zip_bytes": 54477,
+      "deflate_bytes": 50300,
+      "layer_payload_bytes": null,
+      "rows_at": null,
+      "container_round_trip": true,
+      "accuracy": 95.97,
+      "delta_points": -0.19
+    },
+    {
+      "label": "rows fc1.weight auto",
+      "target": "fc1.weight",
+      "kind": "codebook",
+      "kinds": {
+        "fc1.weight": "codebook",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "zip_bytes": 54477,
+      "deflate_bytes": 50300,
+      "layer_payload_bytes": 49590.0,
+      "rows_at": null,
+      "container_round_trip": true,
+      "accuracy": 95.97,
+      "delta_points": -0.19
+    }
+  ],
+  "note": "every archive is measured from the artifact in both containers and decoded; each decodes through packed+zlib again and is asserted to give the same weights, so the container in the table is the container that ships"
+}

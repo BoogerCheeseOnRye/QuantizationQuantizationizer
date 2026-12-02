@@ -1,0 +1,93 @@
+{
+  "task": "the per-tensor block policy on the digit net",
+  "model": "digit",
+  "metric": "accuracy",
+  "targets": [
+    "fc1.weight"
+  ],
+  "rows": {
+    "fc1.weight": {
+      "width": 784,
+      "ratio": 5.28,
+      "spread": 0.211
+    },
+    "fc2.weight": {
+      "width": 128,
+      "ratio": 1.18,
+      "spread": 0.048
+    }
+  },
+  "seed": 2,
+  "configs": [
+    "plain, K = 16",
+    "block auto"
+  ],
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) E-2388G CPU @ 3.20GHz",
+    "threads": 2,
+    "torch": "2.15.0+cpu"
+  },
+  "parameters": 101770,
+  "baseline": 96.31,
+  "archives": [
+    {
+      "label": "plain, K = 16",
+      "target": "fc1.weight",
+      "kind": "codebook",
+      "kinds": {
+        "fc1.weight": "codebook",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "zip_bytes": 54477,
+      "deflate_bytes": 50283,
+      "layer_payload_bytes": 49566.0,
+      "rows_at": null,
+      "block_rows": null,
+      "container_round_trip": true,
+      "accuracy": 96.18,
+      "value": 96.18,
+      "delta": -0.13
+    },
+    {
+      "label": "block auto",
+      "target": "fc1.weight",
+      "kind": "codebook-blocks",
+      "kinds": {
+        "fc1.weight": "codebook-blocks",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "zip_bytes": 46143,
+      "deflate_bytes": 41078,
+      "layer_payload_bytes": 40383.0,
+      "rows_at": null,
+      "block_rows": [
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8
+      ],
+      "container_round_trip": true,
+      "accuracy": 96.15,
+      "value": 96.15,
+      "delta": -0.16
+    }
+  ]
+}

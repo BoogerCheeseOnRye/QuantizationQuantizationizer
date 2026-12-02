@@ -16,11 +16,16 @@ archive decoded and checked). Fidelity is over encoded weights.
 |---|---|---|---|---|---|
 | ternary, τ = 0 | 83,065 B | **25.33×** | 1.26 | 0.8663 | 0.01425 |
 | ternary, τ = 0.1 | 119,353 B | 17.63× | 1.81 | 0.9068 | 0.01229 |
-| ternary, τ = 0.2 | 123,001 B | 17.11× | 1.87 | 0.9328 | 0.01132 |
+| ternary, τ = 0.2 | 113,384 B | **18.56×** (17.11× zip) | 1.73 (1.87 zip) | 0.9328 | 0.01132 |
 | ternary, τ = 0.3 | 126,393 B | 16.65× | 1.92 | 0.9426 | 0.01160 |
 | ternary, τ = 0.1, prune 75% | 97,785 B | 21.52× | 1.49 | 0.4581 | 0.02538 |
 | codebook, K = 16 | 274,745 B | 7.66× | 4.18 | 0.9980 | 0.00178 |
 | codebook, K = 64 | 406,457 B | 5.18× | 6.18 | 0.9999 | 0.00045 |
+
+The τ = 0.2 row is the shipped deflate container, from
+[`data/control_526k.json`](data/control_526k.json); every other row is the zip container
+that `results.json` records. The same τ = 0.2 codes are 123,001 B (17.11×) in zip, the
+figure Table 18 keeps.
 
 **MLP, trained (distillation)** — 74,256 parameters, 297 KB FP32:
 
@@ -672,6 +677,246 @@ end and the means travel while the ties do not. Zip archives move by at most 128
 deflate streams by at most 53. The per-seed spread is 2.52 points at K = 4 and 0.06 at K = 64,
 so no single draw does. Data:
 [`docs/data/codebook_sweep_xeon_means.json`](docs/data/codebook_sweep_xeon_means.json).
+
+### Which tensor should get the bits
+
+Per-tensor replacement on the same net: one tensor decoded from a codebook while the other three
+stay FP32, three seeds, 3 epochs. At K = 16 every tensor is indifferent (means −0.03 to +0.03);
+at K = 8 only the classifier moves (−0.17 mean, −0.26 worst); at K = 4 the classifier is what
+breaks (−0.68 mean, −1.39 worst) while conv3, 60.1% of the weights, costs 0.10 points for
+3,562 B. Kernels at K = 4 with fc at K = 16 is 6,706 B of payload and −0.42 mean (span 0.54);
+interpolating the uniform curve at that payload predicts −1.22, so the mixture is 0.80 points
+above the chord, and above it on every seed — the uniform frontier is not convex in K. It does
+not beat spending the bytes: uniform K = 8 is 1,718 B more for 0.21 points better, and the
+greedy path at the K = 8 payload is −0.11 with a 0.67-point span against −0.21 with 0.35.
+
+Payload bytes are exact per tensor; a mixed archive is not built, because the format stores one
+mode per archive, so the container and table bytes of a mixture are not priced. Reproduce with
+`python scripts/layer_choice.py --seed 0/1/2` then `--means`; data in
+[`docs/data/layer_choice.json`](docs/data/layer_choice.json) and its seeds, means in
+[`docs/data/layer_choice_means.json`](docs/data/layer_choice_means.json).
+
+### The field, written
+
+`ModelCompressor(layer_codebook_sizes=...)` and `bat.py compress --layer-codebook
+conv1.weight=4` (repeatable) write mixtures. Kernels at K = 4 with the classifier at K = 16,
+three seeds: 13,043 B zip, 7,727 B deflate (11.90×), −0.42 (span 0.54), against uniform
+K = 8's 14,579 B, 9,450 B (9.74×), −0.21 (0.35). 1,723 B of deflate for 21 B of header map,
+and the archive still says version 2: every layer stores the codebook it was encoded against,
+so a mixture needs no new format version — §5.51's "version 4" guess is corrected in place in
+§5.52. §5.51's payload-only estimate was 182 B low. The decode is asserted tensor-equal to
+the stitched mixture, which is why the accuracy matches §5.51 to two decimals.
+
+Reproduce with `python scripts/mixed_archive.py --seed 0/1/2` then `--means`; data in
+[`docs/data/mixed_archive.json`](docs/data/mixed_archive.json) and its seeds, means in
+[`docs/data/mixed_archive_means.json`](docs/data/mixed_archive_means.json).
+
+### Enumerating the assignment
+
+All 16 assignments of K = 4 or K = 16 to the four weight tensors, three seeds, each a real
+archive measured in zip and deflate and scored. Two rows answer the budget question: the best
+mean accuracy under the K = 8 archive's size is 16/16/4/16 (only conv3 small) at 14,216 B zip,
+9,063 B deflate and −0.13, but with a 0.75 span whose mean rests on one seed's +0.32; the row
+that saves bytes at equal mean accuracy is 16/4/4/16 — conv2 and conv3 at 4 — at 13,107 B zip,
+7,818 B deflate and −0.21 (span 0.43), against uniform K = 8's 14,579 B, 9,450 B and −0.21:
+1,632 B of deflate, 17.3%, for the same mean accuracy. The greedy walk's endpoint (4/4/4/16)
+is 95 B smaller at −0.42, a frontier point the walk could not trade upward because it ranked
+steps by payload and had no stopping rule. The grid also shows losses are not additive:
+4/16/4/4 is −2.51 with a 4.82 span, worse than all-K = 4 (−1.91) at 1,287 more bytes, though
+conv2 alone costs 0.17 at K = 4. Per-tensor argmins are not per-tensor optima.
+
+Reproduce with `python scripts/layer_search.py --seed 0/1/2` then `--means` (21 s per seed
+once the weights are trained); data in
+[`docs/data/layer_search.json`](docs/data/layer_search.json) and its seeds, means in
+[`docs/data/layer_search_means.json`](docs/data/layer_search_means.json).
+
+### The middle level
+
+The same enumeration with K = 8 allowed per tensor: 81 assignments, 98 s per seed, 13 points
+on the frontier. 8/8/8/16 — kernels at 8, classifier at 16 — is 15,283 B zip and 10,090 B
+deflate for −0.05 (span 0.17), against uniform K = 16's 17,715 B, 12,624 B and −0.04 (0.49):
+2,534 B of deflate, 20.1%, for the same mean and a narrower spread. It also retires §5.52's
+assignment: 16/4/4/8 reaches its −0.42 in 7,210 B, 513 B less. The budget answer does not
+move — 16/4/4/16 is still the cheapest archive matching uniform K = 8's mean at 7,818 B —
+because the classifier wants more than four entries and does not need sixteen.
+
+Reproduce with `python scripts/layer_search.py --levels 4 8 16 --output layer_frontier`
+(`--seed 0/1/2`, then `--means --output layer_frontier`); data in
+[`docs/data/layer_frontier.json`](docs/data/layer_frontier.json) and its seeds, means and
+frontier in [`docs/data/layer_frontier_means.json`](docs/data/layer_frontier_means.json).
+
+### The field on a model with one big matrix (§5.55)
+
+The same 81 assignments on §5.48's conv net, where `fc1` is 50,176 of the 52,040 weight
+parameters (96.4%). The frontier collapses into three steps, one per K of `fc1` (11,750–12,440 B
+of deflate at 4, 18,306–18,904 at 8, 26,127–26,485 at 16); inside a step the other three
+tensors move at most 690 B, across one step 5,866 B. So at the K = 8 archive's size the best
+assignment, 8/4/8/16, is 18,560 B of deflate — exactly what `--codebook-size 8` costs — for
+−0.52 against −0.83 with a 1.49 span, and at the K = 16 size the best, 8/16/16/16, saves 39 B
+(0.15%) for 0.06 points. §5.54's 20.1% was the geometry of a model whose four tensors hold
+0.6/20.1/60.4/18.9% of the weights, not a property of the field.
+
+Reproduce with `python scripts/layer_search.py --model conv --epochs 3 --levels 4 8 16
+--output conv_grid` (`--seed 0/1/2`, then `--means --output conv_grid`); data in
+[`docs/data/conv_grid.json`](docs/data/conv_grid.json) and its seeds, means and frontier in
+[`docs/data/conv_grid_means.json`](docs/data/conv_grid_means.json).
+
+### The row, inside the one big matrix (§5.56)
+
+`fc1`'s 64 rows of 784 weights, each with its own codebook, walked down from K = 16 towards 4
+in order of error added per byte saved (129 steps, 10 s per seed), with the other three tensors
+decoded from their K = 16 archives. Rows cost more first: the all-16 row layer is 29,878 B of
+payload against 24,427 B for one codebook (4,096 B of that the codebooks) for 0.01 points less
+accuracy. At 75% of the all-16 cost (22 rows at 4, 13 at 8, 29 at 16) the layer is 23,949 B for
+−0.27 against the single codebook's 25,986 B for −0.28: 2,037 B, 7.8%, at the same mean.
+
+The first version of this measurement scored the rows with the kernels left in FP32 while the
+single-codebook curve used their K = 16 decodes, which credited the rows with 0.42 points; the
+probe now decodes the reference archive and uses it as the basis for every arm.
+
+Reproduce with `python scripts/row_codebook.py --seed 0/1/2` (then `--means`); data in
+[`docs/data/row_codebook.json`](docs/data/row_codebook.json) and its seeds, means in
+[`docs/data/row_codebook_means.json`](docs/data/row_codebook_means.json).
+
+### The row layer, in the archive (§5.57)
+
+The row layer ships as `--row-codebook LAYER=SHARE`: every row carries its own codebook, Huffman
+table, stream and stored K, the archive stays version 2, and decoding re-runs no policy. As
+archives, 64 rows at 16 cost 31,538 B of deflate against the single codebook's 26,524 B for
+0.01 points less; the budget walk pays it back — 25,821 B at 80% (703 B, 2.6% smaller, 0.02
+points better on the mean) and 23,042 B at 70% (3,482 B, 13.1% smaller, 0.03 points worse),
+3.67 bits per weight against 4.23. At 20,074 B (60%) the rows are −0.51 where the K = 8-to-16
+chord interpolates to −0.73. Every archive decodes through packed and zlib to the same weights.
+
+Reproduce with `python scripts/row_archive.py --seed 0/1/2 --reuse` (then `--means`); data in
+[`docs/data/row_archive.json`](docs/data/row_archive.json) and its seeds, means in
+[`docs/data/row_archive_means.json`](docs/data/row_archive_means.json).
+
+### Where the row stops paying (§5.58)
+
+The same option on the 23k conv-dominant net, where the widest row is 432 weights: `fc` is
+10×432, `conv3` 48×288, `conv2` 32×144, and a 16-entry codebook costs 0.65, 1.19, 1.78 and 3.56
+bits per weight respectively. At 432 the 60% budget saves 323 B (2.6%) for 0.29 points and the
+70% budget 128 B (1.0%) for 0.08; at 288 the 60% budget saves 458 B (3.6%) for 0.01; at 144 the
+rows are never smaller than `--codebook-size 16` — the best is 614 B bigger and 0.06 points
+worse. So §5.57's 13.1% is a property of wide rows, and the 2.6%/3.6% here sit inside the
+0.4–0.5-point seed spans.
+
+Reproduce with `python scripts/row_archive.py --model conv-dominant
+--targets fc.weight,conv3.weight,conv2.weight --output row_small --seed 0/1/2 --reuse`, then
+`--means --output row_small`; data in
+[`docs/data/row_small.json`](docs/data/row_small.json) and its seeds, means in
+[`docs/data/row_small_means.json`](docs/data/row_small_means.json).
+
+### Letting the archive choose (§5.59)
+
+`--row-codebook LAYER=auto` fits the single codebook the archive would have written, gives the
+row walk exactly its payload minus the per-row bookkeeping, and keeps the rows only if their
+summed reconstruction error is lower — no data outside the tensor, and nothing recorded when it
+declines. On the 52k net it takes fc1: 26,036 B of deflate against 26,524 B, 488 B or 1.8%
+smaller for 0.01 points, accepting on two of three seeds and declining on the third. On the 23k
+net it declines fc, conv3 and conv2 on all three seeds and the archives are byte-identical to
+the plain 12,624 B. So the option is safe on an unmeasured model: a decline costs nothing, an
+accept is never larger.
+
+Reproduce with `python scripts/row_archive.py --auto-only --seed 0/1/2 --reuse` (add
+`--model conv-dominant --targets fc.weight,conv3.weight,conv2.weight --output row_auto_small`
+for the 23k net), then `--means`; data in
+[`docs/data/row_auto_means.json`](docs/data/row_auto_means.json) and
+[`docs/data/row_auto_small_means.json`](docs/data/row_auto_small_means.json).
+
+### A third model, and what a guard cannot see (§5.60)
+
+`--row-codebook auto` without a tensor name offers every encoded weight to §5.59's policy. On
+the 52k net it takes fc1 — 26,037 B of deflate against 26,524 B, 487 B or 1.8%, one byte inside
+§5.59's 488 because the header records `"*"` instead of the tensor name. On the 23k conv-dominant
+net and on §5.31's MNIST classifier (784 → 128 → 10, 101,770 weights, FP32 96.10/96.16/96.31%) it
+declines every tensor on every seed and both archives are byte-identical to the plain ones
+(12,624 B and 50,334 B).
+
+The MLP is where the guard costs something. Its fc1 (128×784) at a 70% row budget is 42,456 B
+of deflate against 50,334 B for `--codebook-size 16`: 7,878 B or 15.7% smaller, more than the
+13.1% §5.57 measured on the conv net, for 0.09 points. The row curve is flat in accuracy all the
+way down to 60% (36,749 B, −0.12), and `auto` still declines it because at matched payload the
+row plan's squared error is higher. Two candidate explanations fail: width is the same 784 on
+both tensors that pay and don't, and the MLP's rows are the more extreme of the two (row-norm
+max/min 4.85 and spread 0.197 against the conv net's 3.50 and 0.403), so "the rows differ more"
+does not predict the win either.
+
+Reproduce with `python scripts/local.sh rowbare` (it trains the MLP and caches it in
+`tmp/digit_state*.pt`); data in [`docs/data/row_bare_means.json`](docs/data/row_bare_means.json),
+[`docs/data/row_bare_small_means.json`](docs/data/row_bare_small_means.json),
+[`docs/data/row_bare_mlp_means.json`](docs/data/row_bare_mlp_means.json) and
+[`docs/data/row_mlp_means.json`](docs/data/row_mlp_means.json), each seed file carrying its
+tensors' row widths, norm ratios and spreads under `rows`.
+
+### A looser guard, and who sets it (§5.61)
+
+`--row-codebook auto:SAVE:BAND` walks the row budgets from 100% down to 50% in 5% steps and
+keeps the smallest payload that saves at least SAVE of the single codebook's and stays within
+BAND of its squared error; bare `auto` is the same guard with both numbers zero and reproduces
+§5.60 to the byte.
+
+At SAVE = 10% no model accepts at band 0.25 (the conv net on one seed of three), the conv net
+accepts on two seeds at 0.50 and all three at 0.75, and the MLP on two seeds at 0.75 and all
+three at 1.00. The 23k conv-dominant net declines every band up to 1.00 and writes the plain
+archive, 12,624 B.
+
+At band 1.00 the conv net's fc1 comes to 20,555 B of deflate against 26,524 B — 5,969 B or
+22.5% — for 0.21 points (on seed 0 its 64 rows end as 24 at K = 4 and 40 at K = 8, none at 16).
+The MLP's fc1 comes to 42,461 B against 50,334 B, 7,873 B or 15.6%, for +0.09 points: §5.60's
+declined win, now taken. Across every seed a decline is byte-identical to the plain archive.
+
+Reproduce with `python scripts/local.sh rowguard`; data in
+[`docs/data/row_guard_means.json`](docs/data/row_guard_means.json),
+[`docs/data/row_guard_small_means.json`](docs/data/row_guard_small_means.json) and
+[`docs/data/row_guard_mlp_means.json`](docs/data/row_guard_mlp_means.json), each seed file
+recording the policy each tensor took under `row_policy`.
+
+### The row layer on a transformer, in both directions (§5.62)
+
+The row layer's last three models all had 784-wide rows. The 2-layer, 96-wide character model
+of §5.31 offers the same 36,864 weights in both row directions: `linear1` is 384×96 and
+`linear2` is 96×384. Trained three times on TinyShakespeare (1,200 steps, FP32 held-out
+2.7724/2.8110/2.8033 bits per character), it is the first transformer the row layer sees.
+
+On `linear2` the rows are a wash. Forced at a 70% budget they save 429 B of deflate (0.3%)
+and the held-out loss is 0.0008 bits/char *lower* than plain K = 16; at 60% they save 2,832 B
+(2.2%) for 0.0009 higher. Both sit inside the plain archive's 0.0183 seed span. At 100% they
+cost 4.9%. Both the bare guard and `auto:0.10:1.00` decline every tensor of the model, and the
+archives are byte-identical to the plain 131,472 B.
+
+On `linear1`, the same weights cut the other way, the rows never repay their tables: 156,713 B
+at 100% (19.2% larger than plain) and still 140,402 B at 60% (6.8%), with the loss no better
+(0.0519 against 0.0475). The paying tensor also has the narrower row spread (1.51 max/min,
+0.088 against 1.76 and 0.103), so spread predicts the wrong one again.
+
+Reproduce with `python scripts/local.sh transformerrows`; data in
+[`docs/data/transformer_rows_means.json`](docs/data/transformer_rows_means.json), each seed
+file recording both tensors' row widths, norm ratios and spreads under `rows`.
+
+### The shape §5.57 predicted, at 1,024 rows of 64 (§5.63)
+
+§5.57 predicted that 1,024 rows of 64 weights would stop paying; every row measured since was
+96 to 784 wide. This probe builds the shape: MNIST at 8×8 through a 64 → 1,024 → 10 MLP
+(76,810 parameters, three seeds, FP32 94.98/94.78/94.90%), whose `fc1` is 1,024 rows of 64 and
+85.3% of the parameters.
+
+Every row budget loses. The K = 16 archive is 41,980 B of deflate; rows at 100% are 107,978 B
+(2.57×), and even the most aggressive 60% budget is 71,496 B (1.70×). Accuracy does not
+change — the mean stays between −0.17 and −0.20 against −0.25 for plain, inside a 0.2–0.3
+span — so the rows pay 70% more bytes for nothing. At 60% the walk leaves 29 rows at K = 4,
+910 at K = 8 and 85 at K = 16, so 995 of 1,024 rows still pay at least 0.5 B/weight for their
+codebook.
+
+Bare `auto` declines every tensor on all three seeds, byte-identically. The 10%/1.00 band
+declines on two seeds and accepts on the third, where it takes `fc2` — 10 rows of 1,024, the
+model's only wide matrix — for 735 B of that seed's archive and 0.18 points.
+
+Reproduce with `python scripts/local.sh narrowrows`; data in
+[`docs/data/narrow_rows_means.json`](docs/data/narrow_rows_means.json), each seed file
+carrying the tensor's row width, norm ratio and spread under `rows`.
+
 
 ## Prefix vs arithmetic coding (§5.47)
 

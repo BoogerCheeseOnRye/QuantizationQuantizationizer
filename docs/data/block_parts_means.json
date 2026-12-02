@@ -1,0 +1,229 @@
+{
+  "task": "which tensors carry the conv net's block win, means of three seeds",
+  "model": "conv",
+  "targets": [
+    "fc1.weight"
+  ],
+  "shares": [],
+  "policies": null,
+  "rows": {
+    "fc1.weight": {
+      "width": 784
+    }
+  },
+  "levels": [
+    16
+  ],
+  "blocks": null,
+  "budgets": null,
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) E-2388G CPU @ 3.20GHz",
+    "threads": 2,
+    "torch": "2.15.0+cpu"
+  },
+  "baselines": [
+    98.12,
+    97.8,
+    97.85
+  ],
+  "archives": [
+    {
+      "label": "plain, K = 16",
+      "target": "fc1.weight",
+      "kind": "codebook",
+      "kinds": {
+        "conv1.weight": "codebook",
+        "conv1.bias": "raw",
+        "conv2.weight": "codebook",
+        "conv2.bias": "raw",
+        "fc1.weight": "codebook",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "rows_at": null,
+      "block_rows": null,
+      "zip_bytes": 31624,
+      "deflate_bytes": 26524,
+      "layer_payload_bytes": 24427.0,
+      "delta_points": -0.28,
+      "delta_span": 0.33,
+      "container_round_trip": true,
+      "accepted": 0
+    },
+    {
+      "label": "global blocks 16 @ 0.8",
+      "target": "fc1.weight",
+      "kind": "codebook-blocks",
+      "kinds": {
+        "conv1.weight": "codebook-blocks",
+        "conv1.bias": "raw",
+        "conv2.weight": "codebook-blocks",
+        "conv2.bias": "raw",
+        "fc1.weight": "codebook-blocks",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook-blocks",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "rows_at": null,
+      "block_rows": [
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "zip_bytes": 34072,
+      "deflate_bytes": 24141,
+      "layer_payload_bytes": 20475.0,
+      "delta_points": -0.27,
+      "delta_span": 0.41,
+      "container_round_trip": true,
+      "accepted": 0
+    },
+    {
+      "label": "policy every tensor @ 0.8",
+      "target": "fc1.weight",
+      "kind": "codebook-blocks",
+      "kinds": {
+        "conv1.weight": "codebook-blocks",
+        "conv1.bias": "raw",
+        "conv2.weight": "codebook-blocks",
+        "conv2.bias": "raw",
+        "fc1.weight": "codebook-blocks",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook-blocks",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "rows_at": null,
+      "block_rows": [
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "zip_bytes": 34072,
+      "deflate_bytes": 24149,
+      "layer_payload_bytes": 20475.0,
+      "delta_points": -0.27,
+      "delta_span": 0.41,
+      "container_round_trip": true,
+      "accepted": 0
+    },
+    {
+      "label": "policy fc1 only @ 0.8",
+      "target": "fc1.weight",
+      "kind": "codebook-blocks",
+      "kinds": {
+        "conv1.weight": "codebook",
+        "conv1.bias": "raw",
+        "conv2.weight": "codebook",
+        "conv2.bias": "raw",
+        "fc1.weight": "codebook-blocks",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "rows_at": null,
+      "block_rows": [
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "zip_bytes": 28924,
+      "deflate_bytes": 22427,
+      "layer_payload_bytes": 20475.0,
+      "delta_points": -0.5,
+      "delta_span": 0.82,
+      "container_round_trip": true,
+      "accepted": 0
+    },
+    {
+      "label": "policy auto",
+      "target": "fc1.weight",
+      "kind": "codebook-blocks",
+      "kinds": {
+        "conv1.weight": "codebook",
+        "conv1.bias": "raw",
+        "conv2.weight": "codebook",
+        "conv2.bias": "raw",
+        "fc1.weight": "codebook-blocks",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "rows_at": null,
+      "block_rows": [
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "zip_bytes": 28924,
+      "deflate_bytes": 22426,
+      "layer_payload_bytes": 20475.0,
+      "delta_points": -0.5,
+      "delta_span": 0.82,
+      "container_round_trip": true,
+      "accepted": 0
+    }
+  ]
+}

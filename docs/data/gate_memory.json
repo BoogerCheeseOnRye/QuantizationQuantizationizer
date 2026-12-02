@@ -1,0 +1,146 @@
+{
+  "task": "one tensor holding a machine with memory: the program and its data in eight cells, fetched, executed and written back",
+  "machine": {
+    "name": "five-bit accumulator with an eight-cell store",
+    "instruction_set": {
+      "00": "ADD k",
+      "01": "XOR k",
+      "10": "ST k",
+      "11": "HLT"
+    },
+    "registers": {
+      "A": 5,
+      "PC": 3,
+      "memory": 40
+    },
+    "cells": 8,
+    "cell_bits": 5,
+    "state_bits": 48,
+    "gates": 530,
+    "fetch_gates": 206,
+    "execute_gates": 276,
+    "latch_gates": 48,
+    "entries": 307930,
+    "fp32_bytes": 1231720,
+    "connections": 1478,
+    "clocks": 5,
+    "latch_rule": "the last state_bits gate rows are the register file, in order"
+  },
+  "program": {
+    "cells": [
+      5,
+      22,
+      6,
+      24,
+      0,
+      3,
+      0,
+      0
+    ],
+    "disassembly": [
+      "ADD 5",
+      "ST 6",
+      "ADD 6",
+      "HLT",
+      "-",
+      "3 (constant)",
+      "-",
+      "-"
+    ],
+    "effect": "A = 2A + 6 mod 32, and cell 6 ends holding A + 3"
+  },
+  "reference": {
+    "inputs": 32,
+    "basis": "every 5-bit input",
+    "answers": 32,
+    "stores": 32,
+    "halted": 32
+  },
+  "encoders": [
+    {
+      "mode": "lossless",
+      "options": {},
+      "bytes": 4307,
+      "ratio": 285.98,
+      "weights_exact": true,
+      "answers": 32,
+      "stores": 32,
+      "halted": 32,
+      "inputs": 32
+    },
+    {
+      "mode": "codebook",
+      "options": {
+        "layer_codebook_sizes": {
+          "gates": 3
+        }
+      },
+      "bytes": 2624,
+      "ratio": 469.41,
+      "weights_exact": true,
+      "answers": 32,
+      "stores": 32,
+      "halted": 32,
+      "inputs": 32
+    },
+    {
+      "mode": "ternary",
+      "options": {
+        "threshold": 0.0
+      },
+      "bytes": 2739,
+      "ratio": 449.7,
+      "weights_exact": false,
+      "answers": 32,
+      "stores": 32,
+      "halted": 32,
+      "inputs": 32
+    },
+    {
+      "mode": "codebook",
+      "options": {
+        "layer_codebook_sizes": {
+          "gates": 2
+        }
+      },
+      "bytes": 1688,
+      "ratio": 729.69,
+      "weights_exact": false,
+      "answers": 2,
+      "stores": 1,
+      "halted": 0,
+      "inputs": 32
+    },
+    {
+      "mode": "sparse",
+      "options": {
+        "sparsity": 0.99
+      },
+      "bytes": 2447,
+      "ratio": 503.36,
+      "weights_exact": true,
+      "answers": 32,
+      "stores": 32,
+      "halted": 32,
+      "inputs": 32
+    }
+  ],
+  "pipeline": {
+    "code": [
+      "the clock",
+      "the latch rule",
+      "the initial state"
+    ],
+    "weights": [
+      "the fetch",
+      "the datapath",
+      "the store",
+      "the program counter"
+    ],
+    "data": [
+      "the program",
+      "the constant in cell 5",
+      "the operand"
+    ]
+  }
+}

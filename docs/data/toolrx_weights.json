@@ -1,0 +1,170 @@
+{
+  "task": "toolrx's tool router stored as a linear layer, under every encoder",
+  "source": {
+    "repo": "github.com/BoogerCheeseOnRye/toolrx",
+    "files": [
+      "toolrx/micro_model.json",
+      "toolrx/tests.json",
+      "toolrx/tokhash.py"
+    ],
+    "tools": 27,
+    "dimensions": 4096,
+    "queries": 35,
+    "labelled_queries": 21
+  },
+  "matrix": {
+    "shape": [
+      27,
+      4096
+    ],
+    "nonzeros": 31784,
+    "zero_fraction": 0.7126,
+    "min_margin": 0.000273,
+    "median_margin": 0.0364,
+    "fp32_bytes": 442368
+  },
+  "reference": {
+    "routes_matching_a_layer": 35,
+    "labels_matching_toolrx": 21,
+    "labels_total": 21,
+    "note": "the layer's argmax is toolrx's argmax for every query; the reference labels are the 21 toolrx pins, which the router also passes"
+  },
+  "encoders": [
+    {
+      "mode": "lossless",
+      "options": {},
+      "bytes": 161121,
+      "ratio": 2.75,
+      "routes_preserved": 35,
+      "routes_total": 35,
+      "labels_preserved": 21,
+      "labels_total": 21,
+      "exact": true
+    },
+    {
+      "mode": "codebook",
+      "options": {
+        "layer_codebook_sizes": {
+          "router.weight": 4
+        }
+      },
+      "bytes": 15812,
+      "ratio": 27.98,
+      "routes_preserved": 31,
+      "routes_total": 35,
+      "labels_preserved": 19,
+      "labels_total": 21,
+      "exact": false
+    },
+    {
+      "mode": "codebook",
+      "options": {
+        "layer_codebook_sizes": {
+          "router.weight": 16
+        }
+      },
+      "bytes": 22989,
+      "ratio": 19.24,
+      "routes_preserved": 32,
+      "routes_total": 35,
+      "labels_preserved": 20,
+      "labels_total": 21,
+      "exact": false
+    },
+    {
+      "mode": "codebook",
+      "options": {
+        "layer_codebook_sizes": {
+          "router.weight": 64
+        }
+      },
+      "bytes": 31202,
+      "ratio": 14.18,
+      "routes_preserved": 32,
+      "routes_total": 35,
+      "labels_preserved": 20,
+      "labels_total": 21,
+      "exact": false
+    },
+    {
+      "mode": "codebook",
+      "options": {
+        "layer_codebook_sizes": {
+          "router.weight": 256
+        }
+      },
+      "bytes": 40086,
+      "ratio": 11.04,
+      "routes_preserved": 33,
+      "routes_total": 35,
+      "labels_preserved": 20,
+      "labels_total": 21,
+      "exact": false
+    },
+    {
+      "mode": "ternary",
+      "options": {
+        "threshold": 0.0
+      },
+      "bytes": 12732,
+      "ratio": 34.74,
+      "routes_preserved": 6,
+      "routes_total": 35,
+      "labels_preserved": 5,
+      "labels_total": 21,
+      "exact": false
+    },
+    {
+      "mode": "ternary",
+      "options": {
+        "threshold": 0.01
+      },
+      "bytes": 12605,
+      "ratio": 35.09,
+      "routes_preserved": 10,
+      "routes_total": 35,
+      "labels_preserved": 9,
+      "labels_total": 21,
+      "exact": false
+    },
+    {
+      "mode": "ternary",
+      "options": {
+        "threshold": 0.05
+      },
+      "bytes": 7829,
+      "ratio": 56.5,
+      "routes_preserved": 23,
+      "routes_total": 35,
+      "labels_preserved": 16,
+      "labels_total": 21,
+      "exact": false
+    },
+    {
+      "mode": "ternary",
+      "options": {
+        "threshold": 0.2
+      },
+      "bytes": 1703,
+      "ratio": 259.76,
+      "routes_preserved": 20,
+      "routes_total": 35,
+      "labels_preserved": 13,
+      "labels_total": 21,
+      "exact": false
+    },
+    {
+      "mode": "sparse",
+      "options": {
+        "prune_ratio": 0.7126
+      },
+      "bytes": 7577,
+      "ratio": 58.38,
+      "routes_preserved": 5,
+      "routes_total": 35,
+      "labels_preserved": 3,
+      "labels_total": 21,
+      "exact": false
+    }
+  ]
+}

@@ -308,6 +308,19 @@ pre code { background: none; padding: 0; color: inherit; font-size: inherit; }
 }
 .paper th:first-child, .paper td:first-child { text-align: left; }
 .paper thead th { border-bottom: 1px solid var(--ink-faint); font-weight: 600; }
+/* Four tables have more columns than this reading column can hold with nowrap cells,
+   so they ran into the right margin; letting their cells wrap keeps them inside it. */
+.paper table.tight th, .paper table.tight td { white-space: normal; }
+/* Table 122 is eight short columns in the 704 px reading column: tighter padding and type
+   keep every cell on one line inside the column instead of running into the right margin. */
+.paper table.compact { font-size: 0.76rem; }
+.paper table.compact th, .paper table.compact td { padding: 0.3rem 0.25rem; }
+@media (max-width: 900px) {
+  .paper table.compact { font-size: 0.72rem; }
+  .paper table.compact th, .paper table.compact td { padding: 0.25rem 0.3rem; }
+}
+/* Table 32's last column is prose, not numbers: wrapping it needs the left edge. */
+.paper table.prose td:last-child { text-align: left; }
 .paper tbody tr.highlight { background: #fbf4ea; }
 
 .paper figure { margin: 1.2rem 0 1.4rem; }

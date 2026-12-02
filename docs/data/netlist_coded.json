@@ -1,0 +1,126 @@
+{
+  "task": "the order-1 arithmetic coder \u00a75.95 could not get to round-trip",
+  "note": "adaptive order-1 byte model, 32-bit interval coder, no table transmitted; every stream decoded and compared to its original bytes",
+  "totals": {
+    "raw_bytes": 7198,
+    "coded_bytes": 5115,
+    "deflated_bytes": 3390,
+    "archive": 8980,
+    "connections": 3641
+  },
+  "floor_bytes": 2021.6000000000001,
+  "coded_over_floor": 2.53,
+  "coded_above_deflate_percent": 50.9,
+  "archive_over_coded": 1.756,
+  "seconds": 0.21,
+  "circuits": [
+    {
+      "name": "8-bit adder",
+      "connections": 166,
+      "raw_bytes": 289,
+      "coded_bytes": 237,
+      "deflated_bytes": 189,
+      "archive": 620,
+      "round_trip": true,
+      "coded_bytes_per_connection": 1.428,
+      "coded_over_deflate": 1.254,
+      "coded_over_archive": 0.382
+    },
+    {
+      "name": "16-bit adder",
+      "connections": 342,
+      "raw_bytes": 679,
+      "coded_bytes": 509,
+      "deflated_bytes": 356,
+      "archive": 897,
+      "round_trip": true,
+      "coded_bytes_per_connection": 1.488,
+      "coded_over_deflate": 1.43,
+      "coded_over_archive": 0.567
+    },
+    {
+      "name": "24-bit adder",
+      "connections": 518,
+      "raw_bytes": 1039,
+      "coded_bytes": 748,
+      "deflated_bytes": 502,
+      "archive": 1164,
+      "round_trip": true,
+      "coded_bytes_per_connection": 1.444,
+      "coded_over_deflate": 1.49,
+      "coded_over_archive": 0.643
+    },
+    {
+      "name": "4-bit multiplier",
+      "connections": 562,
+      "raw_bytes": 1103,
+      "coded_bytes": 778,
+      "deflated_bytes": 520,
+      "archive": 1264,
+      "round_trip": true,
+      "coded_bytes_per_connection": 1.384,
+      "coded_over_deflate": 1.496,
+      "coded_over_archive": 0.616
+    },
+    {
+      "name": "6-bit multiplier",
+      "connections": 1414,
+      "raw_bytes": 2922,
+      "coded_bytes": 1906,
+      "deflated_bytes": 1156,
+      "archive": 2605,
+      "round_trip": true,
+      "coded_bytes_per_connection": 1.348,
+      "coded_over_deflate": 1.649,
+      "coded_over_archive": 0.732
+    },
+    {
+      "name": "12-bit incrementer",
+      "connections": 133,
+      "raw_bytes": 238,
+      "coded_bytes": 201,
+      "deflated_bytes": 156,
+      "archive": 566,
+      "round_trip": true,
+      "coded_bytes_per_connection": 1.511,
+      "coded_over_deflate": 1.288,
+      "coded_over_archive": 0.355
+    },
+    {
+      "name": "16-bit incrementer",
+      "connections": 181,
+      "raw_bytes": 334,
+      "coded_bytes": 273,
+      "deflated_bytes": 208,
+      "archive": 641,
+      "round_trip": true,
+      "coded_bytes_per_connection": 1.508,
+      "coded_over_deflate": 1.312,
+      "coded_over_archive": 0.426
+    },
+    {
+      "name": "8-bit barrel shifter",
+      "connections": 241,
+      "raw_bytes": 468,
+      "coded_bytes": 357,
+      "deflated_bytes": 224,
+      "archive": 763,
+      "round_trip": true,
+      "coded_bytes_per_connection": 1.481,
+      "coded_over_deflate": 1.594,
+      "coded_over_archive": 0.468
+    },
+    {
+      "name": "4-to-16 decoder",
+      "connections": 84,
+      "raw_bytes": 126,
+      "coded_bytes": 106,
+      "deflated_bytes": 79,
+      "archive": 460,
+      "round_trip": true,
+      "coded_bytes_per_connection": 1.262,
+      "coded_over_deflate": 1.342,
+      "coded_over_archive": 0.23
+    }
+  ]
+}

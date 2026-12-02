@@ -1,0 +1,66 @@
+{
+  "task": "the row-grained codebook layer as an archive, on the conv net",
+  "model": "conv",
+  "seed": 0,
+  "targets": [
+    "fc1.weight"
+  ],
+  "shares": [
+    "auto"
+  ],
+  "levels": [
+    8,
+    16
+  ],
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) E-2388G CPU @ 3.20GHz",
+    "threads": 2,
+    "torch": "2.15.0+cpu"
+  },
+  "parameters": 52138,
+  "fp32_bytes": 208552,
+  "baseline_accuracy": 98.12,
+  "archives": [
+    {
+      "label": "one codebook, K = 8",
+      "target": "fc1.weight",
+      "kind": "codebook",
+      "zip_bytes": 24051,
+      "deflate_bytes": 18629,
+      "layer_payload_bytes": 17072.0,
+      "rows_at": null,
+      "container_round_trip": true,
+      "accuracy": 97.43,
+      "delta_points": -0.69
+    },
+    {
+      "label": "one codebook, K = 16",
+      "target": "fc1.weight",
+      "kind": "codebook",
+      "zip_bytes": 31667,
+      "deflate_bytes": 26555,
+      "layer_payload_bytes": 24469.0,
+      "rows_at": null,
+      "container_round_trip": true,
+      "accuracy": 97.77,
+      "delta_points": -0.35
+    },
+    {
+      "label": "rows fc1.weight auto",
+      "target": "fc1.weight",
+      "kind": "codebook-rows",
+      "zip_bytes": 32682,
+      "deflate_bytes": 25772,
+      "layer_payload_bytes": 24621.0,
+      "rows_at": {
+        "4": 22,
+        "8": 4,
+        "16": 38
+      },
+      "container_round_trip": true,
+      "accuracy": 97.73,
+      "delta_points": -0.39
+    }
+  ],
+  "note": "every archive is measured from the artifact in both containers and decoded; each decodes through packed+zlib again and is asserted to give the same weights, so the container in the table is the container that ships"
+}

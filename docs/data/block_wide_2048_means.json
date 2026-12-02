@@ -1,0 +1,92 @@
+{
+  "task": "the block policy on a 2048x784 tensor, means of three seeds",
+  "model": "wide-mlp",
+  "width": 2048,
+  "target": "fc1.weight",
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "configs": [
+    "plain, K = 16",
+    "block auto",
+    "block auto:2"
+  ],
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) E-2388G CPU @ 3.20GHz",
+    "threads": 2,
+    "torch": "2.15.0+cpu"
+  },
+  "archives": [
+    {
+      "width": 2048,
+      "parameters": 1628170,
+      "label": "plain, K = 16",
+      "kinds": {
+        "fc1.weight": "codebook",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "zip_bytes": 811832,
+      "deflate_bytes": 806886,
+      "layer_payload_bytes": 789864.0,
+      "accuracy": 97.43,
+      "delta_points": -0.15,
+      "delta_span": 0.18,
+      "baselines": [
+        97.91,
+        97.48,
+        97.37
+      ],
+      "container_round_trip": true
+    },
+    {
+      "width": 2048,
+      "parameters": 1628170,
+      "label": "block auto",
+      "kinds": {
+        "fc1.weight": "codebook",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "zip_bytes": 811832,
+      "deflate_bytes": 806886,
+      "layer_payload_bytes": 789864.0,
+      "accuracy": 97.43,
+      "delta_points": -0.15,
+      "delta_span": 0.18,
+      "baselines": [
+        97.91,
+        97.48,
+        97.37
+      ],
+      "container_round_trip": true
+    },
+    {
+      "width": 2048,
+      "parameters": 1628170,
+      "label": "block auto:2",
+      "kinds": {
+        "fc1.weight": "codebook-blocks",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "zip_bytes": 644031,
+      "deflate_bytes": 632889,
+      "layer_payload_bytes": 621060.7,
+      "accuracy": 97.32,
+      "delta_points": -0.27,
+      "delta_span": 0.27,
+      "baselines": [
+        97.91,
+        97.48,
+        97.37
+      ],
+      "container_round_trip": true
+    }
+  ]
+}

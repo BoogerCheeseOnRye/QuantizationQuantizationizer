@@ -1,0 +1,384 @@
+{
+  "task": "the block policy at 784 weights and four row counts",
+  "model": "wide-mlp",
+  "seed": 0,
+  "rows": {
+    "R=32": {
+      "width": 784
+    },
+    "R=64": {
+      "width": 784
+    },
+    "R=96": {
+      "width": 784
+    },
+    "R=256": {
+      "width": 784
+    }
+  },
+  "configs": [
+    "plain, K = 16",
+    "block auto",
+    "block auto:2"
+  ],
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) E-2388G CPU @ 3.20GHz",
+    "threads": 2,
+    "torch": "2.15.0+cpu"
+  },
+  "archives": [
+    {
+      "label": "plain, K = 16",
+      "target": "fc1.weight",
+      "kind": "codebook",
+      "kinds": {
+        "fc1.weight": "codebook",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "zip_bytes": 16525,
+      "deflate_bytes": 13018,
+      "layer_payload_bytes": 12472.0,
+      "rows_at": null,
+      "block_rows": null,
+      "container_round_trip": true,
+      "accuracy": 93.47,
+      "hidden": 32,
+      "parameters": 25450,
+      "baseline": 93.96,
+      "delta_points": -0.49
+    },
+    {
+      "label": "block auto",
+      "target": "fc1.weight",
+      "kind": "codebook",
+      "kinds": {
+        "fc1.weight": "codebook",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "zip_bytes": 16525,
+      "deflate_bytes": 13018,
+      "layer_payload_bytes": 12472.0,
+      "rows_at": null,
+      "block_rows": null,
+      "container_round_trip": true,
+      "accuracy": 93.47,
+      "hidden": 32,
+      "parameters": 25450,
+      "baseline": 93.96,
+      "delta_points": -0.49
+    },
+    {
+      "label": "block auto:2",
+      "target": "fc1.weight",
+      "kind": "codebook-blocks",
+      "kinds": {
+        "fc1.weight": "codebook-blocks",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "zip_bytes": 15423,
+      "deflate_bytes": 10860,
+      "layer_payload_bytes": 10361.0,
+      "rows_at": null,
+      "block_rows": [
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "container_round_trip": true,
+      "accuracy": 93.33,
+      "hidden": 32,
+      "parameters": 25450,
+      "baseline": 93.96,
+      "delta_points": -0.63
+    },
+    {
+      "label": "plain, K = 16",
+      "target": "fc1.weight",
+      "kind": "codebook",
+      "kinds": {
+        "fc1.weight": "codebook",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "zip_bytes": 29197,
+      "deflate_bytes": 25504,
+      "layer_payload_bytes": 24877.0,
+      "rows_at": null,
+      "block_rows": null,
+      "container_round_trip": true,
+      "accuracy": 94.87,
+      "hidden": 64,
+      "parameters": 50890,
+      "baseline": 95.1,
+      "delta_points": -0.23
+    },
+    {
+      "label": "block auto",
+      "target": "fc1.weight",
+      "kind": "codebook-blocks",
+      "kinds": {
+        "fc1.weight": "codebook-blocks",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "zip_bytes": 26047,
+      "deflate_bytes": 21316,
+      "layer_payload_bytes": 20819.0,
+      "rows_at": null,
+      "block_rows": [
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "container_round_trip": true,
+      "accuracy": 94.85,
+      "hidden": 64,
+      "parameters": 50890,
+      "baseline": 95.1,
+      "delta_points": -0.25
+    },
+    {
+      "label": "block auto:2",
+      "target": "fc1.weight",
+      "kind": "codebook-blocks",
+      "kinds": {
+        "fc1.weight": "codebook-blocks",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "zip_bytes": 26047,
+      "deflate_bytes": 21317,
+      "layer_payload_bytes": 20819.0,
+      "rows_at": null,
+      "block_rows": [
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "container_round_trip": true,
+      "accuracy": 94.85,
+      "hidden": 64,
+      "parameters": 50890,
+      "baseline": 95.1,
+      "delta_points": -0.25
+    },
+    {
+      "label": "plain, K = 16",
+      "target": "fc1.weight",
+      "kind": "codebook",
+      "kinds": {
+        "fc1.weight": "codebook",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "zip_bytes": 41869,
+      "deflate_bytes": 37832,
+      "layer_payload_bytes": 37257.0,
+      "rows_at": null,
+      "block_rows": null,
+      "container_round_trip": true,
+      "accuracy": 95.8,
+      "hidden": 96,
+      "parameters": 76330,
+      "baseline": 96.06,
+      "delta_points": -0.26
+    },
+    {
+      "label": "block auto",
+      "target": "fc1.weight",
+      "kind": "codebook",
+      "kinds": {
+        "fc1.weight": "codebook",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "zip_bytes": 41869,
+      "deflate_bytes": 37832,
+      "layer_payload_bytes": 37257.0,
+      "rows_at": null,
+      "block_rows": null,
+      "container_round_trip": true,
+      "accuracy": 95.8,
+      "hidden": 96,
+      "parameters": 76330,
+      "baseline": 96.06,
+      "delta_points": -0.26
+    },
+    {
+      "label": "block auto:2",
+      "target": "fc1.weight",
+      "kind": "codebook-blocks",
+      "kinds": {
+        "fc1.weight": "codebook-blocks",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook-blocks",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "zip_bytes": 36979,
+      "deflate_bytes": 31113,
+      "layer_payload_bytes": 30638.0,
+      "rows_at": null,
+      "block_rows": [
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6
+      ],
+      "container_round_trip": true,
+      "accuracy": 95.8,
+      "hidden": 96,
+      "parameters": 76330,
+      "baseline": 96.06,
+      "delta_points": -0.26
+    },
+    {
+      "label": "plain, K = 16",
+      "target": "fc1.weight",
+      "kind": "codebook",
+      "kinds": {
+        "fc1.weight": "codebook",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "zip_bytes": 105165,
+      "deflate_bytes": 100452,
+      "layer_payload_bytes": 99121.0,
+      "rows_at": null,
+      "block_rows": null,
+      "container_round_trip": true,
+      "accuracy": 96.81,
+      "hidden": 256,
+      "parameters": 203530,
+      "baseline": 97.01,
+      "delta_points": -0.2
+    },
+    {
+      "label": "block auto",
+      "target": "fc1.weight",
+      "kind": "codebook",
+      "kinds": {
+        "fc1.weight": "codebook",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "zip_bytes": 105165,
+      "deflate_bytes": 100452,
+      "layer_payload_bytes": 99121.0,
+      "rows_at": null,
+      "block_rows": null,
+      "container_round_trip": true,
+      "accuracy": 96.81,
+      "hidden": 256,
+      "parameters": 203530,
+      "baseline": 97.01,
+      "delta_points": -0.2
+    },
+    {
+      "label": "block auto:2",
+      "target": "fc1.weight",
+      "kind": "codebook-blocks",
+      "kinds": {
+        "fc1.weight": "codebook-blocks",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook-blocks",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "zip_bytes": 87475,
+      "deflate_bytes": 80612,
+      "layer_payload_bytes": 79896.0,
+      "rows_at": null,
+      "block_rows": [
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16
+      ],
+      "container_round_trip": true,
+      "accuracy": 96.73,
+      "hidden": 256,
+      "parameters": 203530,
+      "baseline": 97.01,
+      "delta_points": -0.28
+    }
+  ]
+}

@@ -1,0 +1,71 @@
+{
+  "task": "what the lossless mode costs when the tensor already sits on someone else's grid",
+  "model": {
+    "checkpoint": "test_model.pt",
+    "parameters": 526080,
+    "fp32_bytes": 2104320
+  },
+  "variants": [
+    {
+      "variant": "fp32 as trained",
+      "zeros_percent": 0.05,
+      "bytes": 1724103,
+      "ratio": 1.221,
+      "bits_per_weight": 26.218,
+      "exact": true,
+      "max_error": 0.0
+    },
+    {
+      "variant": "fp16 grid",
+      "zeros_percent": 0.05,
+      "bytes": 920097,
+      "ratio": 2.287,
+      "bits_per_weight": 13.992,
+      "exact": true,
+      "max_error": 1.53e-05
+    },
+    {
+      "variant": "int8 grid",
+      "zeros_percent": 0.44,
+      "bytes": 1367102,
+      "ratio": 1.539,
+      "bits_per_weight": 20.789,
+      "exact": true,
+      "max_error": 0.000246
+    },
+    {
+      "variant": "ternary grid",
+      "zeros_percent": 0.05,
+      "bytes": 67079,
+      "ratio": 31.371,
+      "bits_per_weight": 1.02,
+      "exact": true,
+      "max_error": 0.0327
+    },
+    {
+      "variant": "90% zeros",
+      "zeros_percent": 89.96,
+      "bytes": 332568,
+      "ratio": 6.327,
+      "bits_per_weight": 5.057,
+      "exact": true,
+      "max_error": 0.0581
+    },
+    {
+      "variant": "97% zeros",
+      "zeros_percent": 96.95,
+      "bytes": 129127,
+      "ratio": 16.297,
+      "bits_per_weight": 1.964,
+      "exact": true,
+      "max_error": 0.0607
+    }
+  ],
+  "alphabet_bits": {
+    "fp32": 32.0,
+    "fp16 grid": 16.0,
+    "int8 grid": 8.0,
+    "ternary grid": 1.585
+  },
+  "note": "every row is archived with --mode lossless and decoded tensor for tensor; the column that moves is bytes, not fidelity"
+}

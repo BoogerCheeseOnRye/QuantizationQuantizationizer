@@ -1,0 +1,133 @@
+{
+  "task": "why codebook K=16 collapses at 135M: defect or genuine quantisation loss",
+  "generated_by": "scripts/diagnose_codebook.py",
+  "model": "HuggingFaceTB/SmolLM2-135M",
+  "revision": "93efa2f097d58c2a74874c7e644dbc9b0cee75a2",
+  "tokens": 8192,
+  "context": 1024,
+  "codebook": {
+    "entries": 16,
+    "bytes": 64
+  },
+  "inversion": {
+    "tensor": "model.layers.0.mlp.down_proj.weight",
+    "max_abs_diff": 0.0
+  },
+  "per_tensor": [
+    {
+      "name": "model.embed_tokens.weight",
+      "cosine": 0.951147,
+      "relative_rmse": 0.321631,
+      "elements": 28311552
+    },
+    {
+      "name": "model.layers.18.self_attn.k_proj.weight",
+      "cosine": 0.97085,
+      "relative_rmse": 0.250108,
+      "elements": 110592
+    },
+    {
+      "name": "model.layers.0.self_attn.o_proj.weight",
+      "cosine": 0.972973,
+      "relative_rmse": 0.232758,
+      "elements": 331776
+    },
+    {
+      "name": "model.layers.28.mlp.up_proj.weight",
+      "cosine": 0.975747,
+      "relative_rmse": 0.219386,
+      "elements": 884736
+    },
+    {
+      "name": "model.layers.0.self_attn.q_proj.weight",
+      "cosine": 0.97978,
+      "relative_rmse": 0.201696,
+      "elements": 331776
+    },
+    {
+      "name": "model.layers.17.self_attn.q_proj.weight",
+      "cosine": 0.980371,
+      "relative_rmse": 0.199242,
+      "elements": 331776
+    },
+    {
+      "name": "model.layers.19.self_attn.q_proj.weight",
+      "cosine": 0.980983,
+      "relative_rmse": 0.196031,
+      "elements": 331776
+    },
+    {
+      "name": "model.layers.17.self_attn.k_proj.weight",
+      "cosine": 0.981472,
+      "relative_rmse": 0.19407,
+      "elements": 110592
+    },
+    {
+      "name": "model.layers.0.self_attn.k_proj.weight",
+      "cosine": 0.982253,
+      "relative_rmse": 0.188989,
+      "elements": 110592
+    },
+    {
+      "name": "model.layers.24.self_attn.o_proj.weight",
+      "cosine": 0.982519,
+      "relative_rmse": 0.187099,
+      "elements": 331776
+    },
+    {
+      "name": "model.layers.27.mlp.up_proj.weight",
+      "cosine": 0.984129,
+      "relative_rmse": 0.177831,
+      "elements": 884736
+    },
+    {
+      "name": "model.layers.14.self_attn.k_proj.weight",
+      "cosine": 0.984491,
+      "relative_rmse": 0.176818,
+      "elements": 110592
+    }
+  ],
+  "ppl": {
+    "checkpoint [2k]": {
+      "ppl": 20.1105,
+      "tokens": 2046
+    },
+    "codebook [2k]": {
+      "ppl": 2418847.2619,
+      "tokens": 2046
+    },
+    "codebook [8k]": {
+      "ppl": 8157196.5705,
+      "tokens": 8184
+    },
+    "codebook_with_embedding_kept [2k]": {
+      "ppl": 236436.1686,
+      "tokens": 2046
+    },
+    "codebook_only_embedding [2k]": {
+      "ppl": 253.4311,
+      "tokens": 2046
+    },
+    "int8_per_tensor [2k]": {
+      "ppl": 21.3519,
+      "tokens": 2046
+    },
+    "int8_per_channel [2k]": {
+      "ppl": 20.1384,
+      "tokens": 2046
+    },
+    "int4_per_tensor [2k]": {
+      "ppl": 282354858.6417,
+      "tokens": 2046
+    },
+    "int4_per_channel [2k]": {
+      "ppl": 67.036,
+      "tokens": 2046
+    },
+    "int4_grouped_128 [2k]": {
+      "ppl": 33.1808,
+      "tokens": 2046
+    }
+  },
+  "verdict": "genuine quantisation loss in a per-tensor, scale-free codebook: the decoder inverts the nearest-entry assignment exactly (0.0 difference), no tensor is anomalous (worst cosine 0.9512, the embedding), the longer slice is worse, and 4-bit survives only with per-channel (67.04) or grouped-128 (33.18) scales. int8 per-tensor scores 21.35, so the pipeline is sound and the collapse is the missing per-channel scale, not the codebook or the decoder."
+}

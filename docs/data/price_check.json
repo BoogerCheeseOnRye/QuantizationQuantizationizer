@@ -1,0 +1,75 @@
+{
+  "task": "a pre-registered held-out test of \u00a75.89's price rule on four circuits it never saw",
+  "rule": {
+    "fixed": 350,
+    "slope": 2.0,
+    "form": "350 + 2.0 \u00d7 connections"
+  },
+  "line": {
+    "slope": 2.1493,
+    "intercept": -25.0,
+    "r2": 0.9939
+  },
+  "circuits": [
+    {
+      "name": "16-bit adder",
+      "note": "ripple-carry, 16 bits",
+      "rows": 109,
+      "entries": 15696,
+      "connections": 342,
+      "budget": 1034,
+      "line": 710,
+      "measured": 897,
+      "budget_error_percent": -13.25,
+      "line_error_percent": 26.33,
+      "bytes_per_connection": 2.623
+    },
+    {
+      "name": "16-bit incrementer",
+      "note": "carry chain, one operand fixed",
+      "rows": 61,
+      "entries": 4880,
+      "connections": 181,
+      "budget": 712,
+      "line": 364,
+      "measured": 641,
+      "budget_error_percent": -9.97,
+      "line_error_percent": 76.09,
+      "bytes_per_connection": 3.541
+    },
+    {
+      "name": "6-bit multiplier",
+      "note": "schoolbook, partial sums",
+      "rows": 477,
+      "entries": 234684,
+      "connections": 1414,
+      "budget": 3178,
+      "line": 3014,
+      "measured": 2605,
+      "budget_error_percent": -18.03,
+      "line_error_percent": -13.57,
+      "bytes_per_connection": 1.842
+    },
+    {
+      "name": "8-bit barrel shifter",
+      "note": "three mux stages",
+      "rows": 97,
+      "entries": 10767,
+      "connections": 241,
+      "budget": 832,
+      "line": 493,
+      "measured": 763,
+      "budget_error_percent": -8.29,
+      "line_error_percent": 54.77,
+      "bytes_per_connection": 3.166
+    }
+  ],
+  "summary": {
+    "budget_worst_percent": 18.03,
+    "budget_mean_percent": -12.38,
+    "line_worst_percent": 76.09,
+    "line_mean_percent": 35.91,
+    "budget_wins": 3,
+    "circuits": 4
+  }
+}

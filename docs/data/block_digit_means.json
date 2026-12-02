@@ -1,0 +1,232 @@
+{
+  "task": "the budgeted block layer on a second 784-wide tensor, means of three seeds",
+  "model": "digit",
+  "targets": [
+    "fc1.weight"
+  ],
+  "shares": [],
+  "policies": null,
+  "rows": {
+    "fc1.weight": {
+      "width": 784,
+      "ratio": 4.85,
+      "spread": 0.197
+    },
+    "fc2.weight": {
+      "width": 128,
+      "ratio": 1.21,
+      "spread": 0.058
+    }
+  },
+  "levels": [
+    16
+  ],
+  "blocks": null,
+  "budgets": null,
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) E-2388G CPU @ 3.20GHz",
+    "threads": 2,
+    "torch": "2.15.0+cpu"
+  },
+  "baselines": [
+    96.1,
+    96.16,
+    96.31
+  ],
+  "archives": [
+    {
+      "label": "plain, K = 16",
+      "target": "fc1.weight",
+      "kind": "codebook",
+      "kinds": {
+        "fc1.weight": "codebook",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "rows_at": null,
+      "block_rows": null,
+      "zip_bytes": 54477,
+      "deflate_bytes": 50334,
+      "layer_payload_bytes": 49584.0,
+      "delta_points": -0.18,
+      "delta_span": 0.08,
+      "container_round_trip": true,
+      "accepted": 0
+    },
+    {
+      "label": "blocks 16, budget 0.9",
+      "target": "fc1.weight",
+      "kind": "codebook-blocks",
+      "kinds": {
+        "fc1.weight": "codebook-blocks",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook-blocks",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "rows_at": null,
+      "block_rows": [
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8
+      ],
+      "zip_bytes": 53107,
+      "deflate_bytes": 47230,
+      "layer_payload_bytes": 45721.3,
+      "delta_points": -0.11,
+      "delta_span": 0.11,
+      "container_round_trip": true,
+      "accepted": 0
+    },
+    {
+      "label": "blocks 16, budget 0.8",
+      "target": "fc1.weight",
+      "kind": "codebook-blocks",
+      "kinds": {
+        "fc1.weight": "codebook-blocks",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook-blocks",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "rows_at": null,
+      "block_rows": [
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8
+      ],
+      "zip_bytes": 47624,
+      "deflate_bytes": 41437,
+      "layer_payload_bytes": 40433.7,
+      "delta_points": -0.2,
+      "delta_span": 0.1,
+      "container_round_trip": true,
+      "accepted": 0
+    },
+    {
+      "label": "blocks 16, budget 0.7",
+      "target": "fc1.weight",
+      "kind": "codebook-blocks",
+      "kinds": {
+        "fc1.weight": "codebook-blocks",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook-blocks",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "rows_at": null,
+      "block_rows": [
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8
+      ],
+      "zip_bytes": 42227,
+      "deflate_bytes": 35539,
+      "layer_payload_bytes": 35128.7,
+      "delta_points": -0.35,
+      "delta_span": 0.39,
+      "container_round_trip": true,
+      "accepted": 0
+    },
+    {
+      "label": "blocks 32, budget 0.8",
+      "target": "fc1.weight",
+      "kind": "codebook-blocks",
+      "kinds": {
+        "fc1.weight": "codebook-blocks",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook-blocks",
+        "fc2.bias": "raw"
+      },
+      "row_policy": null,
+      "rows_at": null,
+      "block_rows": [
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "zip_bytes": 49352,
+      "deflate_bytes": 43021,
+      "layer_payload_bytes": 42074.0,
+      "delta_points": -0.17,
+      "delta_span": 0.2,
+      "container_round_trip": true,
+      "accepted": 0
+    }
+  ]
+}

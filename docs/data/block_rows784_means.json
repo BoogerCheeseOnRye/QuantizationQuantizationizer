@@ -1,0 +1,299 @@
+{
+  "task": "the block policy at 784 weights and four row counts, means of three seeds",
+  "model": "wide-mlp",
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "rows": {
+    "R=32": {
+      "width": 784
+    },
+    "R=64": {
+      "width": 784
+    },
+    "R=96": {
+      "width": 784
+    },
+    "R=256": {
+      "width": 784
+    }
+  },
+  "configs": [
+    "plain, K = 16",
+    "block auto",
+    "block auto:2"
+  ],
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) E-2388G CPU @ 3.20GHz",
+    "threads": 2,
+    "torch": "2.15.0+cpu"
+  },
+  "archives": [
+    {
+      "hidden": 32,
+      "parameters": 25450,
+      "label": "plain, K = 16",
+      "kinds": {
+        "fc1.weight": "codebook",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "zip_bytes": 16525,
+      "deflate_bytes": 13029,
+      "accuracy": 93.84,
+      "delta_points": -0.2,
+      "delta_span": 0.55,
+      "baselines": [
+        93.96,
+        94.08,
+        94.09
+      ],
+      "container_round_trip": true
+    },
+    {
+      "hidden": 32,
+      "parameters": 25450,
+      "label": "block auto",
+      "kinds": {
+        "fc1.weight": "codebook",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "zip_bytes": 16525,
+      "deflate_bytes": 13029,
+      "accuracy": 93.84,
+      "delta_points": -0.2,
+      "delta_span": 0.55,
+      "baselines": [
+        93.96,
+        94.08,
+        94.09
+      ],
+      "container_round_trip": true
+    },
+    {
+      "hidden": 32,
+      "parameters": 25450,
+      "label": "block auto:2",
+      "kinds": {
+        "fc1.weight": "codebook-blocks",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "zip_bytes": 15760,
+      "deflate_bytes": 10932,
+      "accuracy": 93.7,
+      "delta_points": -0.34,
+      "delta_span": 0.57,
+      "baselines": [
+        93.96,
+        94.08,
+        94.09
+      ],
+      "container_round_trip": true
+    },
+    {
+      "hidden": 64,
+      "parameters": 50890,
+      "label": "plain, K = 16",
+      "kinds": {
+        "fc1.weight": "codebook",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "zip_bytes": 29176,
+      "deflate_bytes": 25452,
+      "accuracy": 94.92,
+      "delta_points": -0.23,
+      "delta_span": 0.04,
+      "baselines": [
+        95.1,
+        95.24,
+        95.12
+      ],
+      "container_round_trip": true
+    },
+    {
+      "hidden": 64,
+      "parameters": 50890,
+      "label": "block auto",
+      "kinds": {
+        "fc1.weight": "codebook-blocks",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "zip_bytes": 27076,
+      "deflate_bytes": 22682,
+      "accuracy": 94.95,
+      "delta_points": -0.2,
+      "delta_span": 0.15,
+      "baselines": [
+        95.1,
+        95.24,
+        95.12
+      ],
+      "container_round_trip": true
+    },
+    {
+      "hidden": 64,
+      "parameters": 50890,
+      "label": "block auto:2",
+      "kinds": {
+        "fc1.weight": "codebook-blocks",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "zip_bytes": 26026,
+      "deflate_bytes": 21313,
+      "accuracy": 94.91,
+      "delta_points": -0.25,
+      "delta_span": 0.29,
+      "baselines": [
+        95.1,
+        95.24,
+        95.12
+      ],
+      "container_round_trip": true
+    },
+    {
+      "hidden": 96,
+      "parameters": 76330,
+      "label": "plain, K = 16",
+      "kinds": {
+        "fc1.weight": "codebook",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "zip_bytes": 41869,
+      "deflate_bytes": 37943,
+      "accuracy": 95.83,
+      "delta_points": -0.09,
+      "delta_span": 0.34,
+      "baselines": [
+        96.06,
+        95.84,
+        95.88
+      ],
+      "container_round_trip": true
+    },
+    {
+      "hidden": 96,
+      "parameters": 76330,
+      "label": "block auto",
+      "kinds": {
+        "fc1.weight": "codebook",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "zip_bytes": 38020,
+      "deflate_bytes": 33301,
+      "accuracy": 95.79,
+      "delta_points": -0.13,
+      "delta_span": 0.2,
+      "baselines": [
+        96.06,
+        95.84,
+        95.88
+      ],
+      "container_round_trip": true
+    },
+    {
+      "hidden": 96,
+      "parameters": 76330,
+      "label": "block auto:2",
+      "kinds": {
+        "fc1.weight": "codebook-blocks",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook-blocks",
+        "fc2.bias": "raw"
+      },
+      "zip_bytes": 36663,
+      "deflate_bytes": 31032,
+      "accuracy": 95.62,
+      "delta_points": -0.3,
+      "delta_span": 0.49,
+      "baselines": [
+        96.06,
+        95.84,
+        95.88
+      ],
+      "container_round_trip": true
+    },
+    {
+      "hidden": 256,
+      "parameters": 203530,
+      "label": "plain, K = 16",
+      "kinds": {
+        "fc1.weight": "codebook",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "zip_bytes": 104973,
+      "deflate_bytes": 100242,
+      "accuracy": 96.67,
+      "delta_points": -0.25,
+      "delta_span": 0.15,
+      "baselines": [
+        97.01,
+        96.76,
+        96.99
+      ],
+      "container_round_trip": true
+    },
+    {
+      "hidden": 256,
+      "parameters": 203530,
+      "label": "block auto",
+      "kinds": {
+        "fc1.weight": "codebook",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "zip_bytes": 92782,
+      "deflate_bytes": 87021,
+      "accuracy": 96.67,
+      "delta_points": -0.25,
+      "delta_span": 0.14,
+      "baselines": [
+        97.01,
+        96.76,
+        96.99
+      ],
+      "container_round_trip": true
+    },
+    {
+      "hidden": 256,
+      "parameters": 203530,
+      "label": "block auto:2",
+      "kinds": {
+        "fc1.weight": "codebook-blocks",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook-blocks",
+        "fc2.bias": "raw"
+      },
+      "zip_bytes": 87095,
+      "deflate_bytes": 80303,
+      "accuracy": 96.67,
+      "delta_points": -0.25,
+      "delta_span": 0.08,
+      "baselines": [
+        97.01,
+        96.76,
+        96.99
+      ],
+      "container_round_trip": true
+    }
+  ]
+}

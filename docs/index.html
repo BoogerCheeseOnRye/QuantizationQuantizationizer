@@ -39,8 +39,8 @@
         <div class="label">best measured ratio (1.26 bits/weight)</div>
       </div>
       <div class="stat">
-        <div class="value">17.11×</div>
-        <div class="label">at cosine 0.933 (ternary τ = 0.2)</div>
+        <div class="value">18.56×</div>
+        <div class="label">at cosine 0.933 (ternary τ = 0.2, deflate; 17.11× in zip)</div>
       </div>
       <div class="stat">
         <div class="value">30 / 30</div>
@@ -88,8 +88,9 @@
       reloading and decoding reproduces the same tensors bit-for-bit, and the
       analytic error model reproduces the decoded error exactly. The
       <em>quantisation</em> is lossy by construction — a ternary weight cannot
-      represent an arbitrary FP32 value. Both facts are measured separately on the
-      <a href="visualize.html">measurements page</a>.
+      represent an arbitrary FP32 value — but <code>--mode lossless</code> keeps every
+      tensor exactly and still saves 15–18% of a float32 checkpoint. Both facts are
+      measured separately on the <a href="visualize.html">measurements page</a>.
     </p>
 
     <div class="note">

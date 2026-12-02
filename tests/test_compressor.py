@@ -172,3 +172,90 @@ def test_tiny_layers_are_stored_raw():
     assert artifact["layers"]["weight"]["kind"] == "raw"
     state = ModelCompressor().decompress(artifact)
     assert torch.equal(state["weight"], model.weight)
+
+
+def test_lossless_mode_returns_the_exact_tensors(model, tmp_path):
+    compressor = ModelCompressor(mode="lossless", container="deflate")
+    artifact = compressor.compress(model)["artifact"]
+    assert all(layer["kind"] == "planes" for layer in artifact["layers"].values())
+
+    for container in ("zip", "packed", "deflate"):
+        path = tmp_path / f"lossless-{container}.thebat"
+        ModelCompressor.save(artifact, path, container=container)
+        rebuilt = ModelCompressor().decompress(ModelCompressor.load(path))
+        for name, tensor in model.state_dict().items():
+            assert rebuilt[name].dtype == tensor.dtype, name
+            assert rebuilt[name].shape == tensor.shape, name
+            assert torch.equal(rebuilt[name], tensor), name
+
+    metrics = compressor.verify(artifact, model.state_dict())
+    assert metrics["max_abs_error"] == 0.0
+    assert metrics["rmse"] == 0.0
+
+
+def test_lossless_mode_keeps_buffers_odd_shapes_and_dtypes():
+    state = {
+        "steps": torch.tensor(7, dtype=torch.int64),
+        "double": torch.linspace(-1.0, 1.0, 15, dtype=torch.float64).reshape(5, 3),
+        "empty": torch.zeros(0, 4),
+        "flags": torch.tensor([True, False, True]),
+    }
+    compressor = ModelCompressor(mode="lossless")
+    artifact = compressor.compress(state)["artifact"]
+    rebuilt = compressor.decompress(artifact)
+
+    for name, tensor in state.items():
+        assert rebuilt[name].dtype == tensor.dtype, name
+        assert torch.equal(rebuilt[name], tensor), name
+    assert torch.equal(compressor.decompress_slice(artifact, "double", 1, 4),
+                       state["double"].reshape(-1)[1:4])
+
+
+def test_lossless_mode_refuses_every_lossy_option():
+    for options in ({"prune_ratio": 0.5}, {"side_dtype": "fp16"},
+                    {"layer_codebook_sizes": {"fc1": 8}}, {"row_codebook_shares": {"*": 0.5}},
+                    {"codebook_blocks": 4}, {"block_policies": {"*": "auto"}}):
+        with pytest.raises(ValueError):
+            ModelCompressor(mode="lossless", **options)
+
+
+def test_the_lossless_back_end_codes_each_plane_as_its_own_stream():
+    state = {"weight": torch.randn(48, 12) * 0.5, "bias": torch.linspace(-0.3, 0.3, 12)}
+    compressor = ModelCompressor(mode="lossless", container="deflate")
+    artifact = compressor.compress(state)["artifact"]
+    for layer in artifact["layers"].values():
+        assert len(layer["coders"]) == layer["itemsize"]
+        assert len(layer["stream_sizes"]) == layer["itemsize"]
+        assert set(layer["coders"]) <= {"deflate", "rans"}
+        assert int(layer["streams"].numel()) == sum(layer["stream_sizes"])
+        # Only the exponent plane is offered to the arithmetic coder.
+        assert layer["coders"][:-1] == ["deflate"] * (layer["itemsize"] - 1)
+    rebuilt = compressor.decompress(artifact)
+    for name, tensor in state.items():
+        assert torch.equal(rebuilt[name], tensor), name
+
+
+def test_archives_written_before_the_plane_streams_still_load():
+    state = {"weight": torch.randn(20, 5), "bias": torch.randn(5)}
+    compressor = ModelCompressor(mode="lossless")
+    artifact = compressor.compress(state)["artifact"]
+    legacy = {}
+    for name, layer in artifact["layers"].items():
+        whole = state[name].detach().cpu().contiguous()
+        itemsize = int(whole.element_size())
+        planes = whole.reshape(-1).view(torch.uint8).reshape(-1, itemsize).T.reshape(-1).clone()
+        legacy[name] = {
+            "name": name,
+            "kind": "planes",
+            "shape": tuple(whole.shape),
+            "dtype": str(whole.dtype).replace("torch.", ""),
+            "numel": int(whole.numel()),
+            "itemsize": itemsize,
+            "planes": planes,
+            "payload_bits": int(planes.numel()) * 8,
+        }
+    older = dict(artifact)
+    older["layers"] = legacy
+    rebuilt = compressor.decompress(older)
+    for name, tensor in state.items():
+        assert torch.equal(rebuilt[name], tensor), name

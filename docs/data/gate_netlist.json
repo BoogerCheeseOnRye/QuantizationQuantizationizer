@@ -1,0 +1,365 @@
+{
+  "task": "a gate netlist stored as one tensor of weights in {-1, 0, +1}",
+  "rule": {
+    "gate": "wire = 1 if sum(W[i, j] * wire_j) >= 0 else 0",
+    "alphabet": [
+      -1,
+      0,
+      1
+    ],
+    "constants": [
+      1.0,
+      2.0,
+      4.0
+    ],
+    "layout": "2n operand wires, 3 constant wires, one wire per gate",
+    "gates_per_bit": "a full adder is 7 gates: parity in 6, carry in 1"
+  },
+  "circuits": [
+    {
+      "name": "addition",
+      "bits": 4,
+      "gates": 25,
+      "inputs": 8,
+      "weights": 78,
+      "entries": 900,
+      "zero_fraction": 0.913333,
+      "fp32_bytes": 3600,
+      "lossless_bytes": 593,
+      "bytes_per_gate": 23.72,
+      "bytes_per_weight": 7.603,
+      "cases": 256,
+      "basis": "exhaustive",
+      "correct": 256,
+      "exact_weights": true
+    },
+    {
+      "name": "addition",
+      "bits": 8,
+      "gates": 53,
+      "inputs": 16,
+      "weights": 166,
+      "entries": 3816,
+      "zero_fraction": 0.956499,
+      "fp32_bytes": 15264,
+      "lossless_bytes": 822,
+      "bytes_per_gate": 15.509,
+      "bytes_per_weight": 4.952,
+      "cases": 65536,
+      "basis": "exhaustive",
+      "correct": 65536,
+      "exact_weights": true
+    },
+    {
+      "name": "addition",
+      "bits": 16,
+      "gates": 109,
+      "inputs": 32,
+      "weights": 342,
+      "entries": 15696,
+      "zero_fraction": 0.978211,
+      "fp32_bytes": 62784,
+      "lossless_bytes": 1270,
+      "bytes_per_gate": 11.651,
+      "bytes_per_weight": 3.713,
+      "cases": 65536,
+      "basis": "sampled",
+      "correct": 65536,
+      "exact_weights": true
+    },
+    {
+      "name": "addition",
+      "bits": 32,
+      "gates": 221,
+      "inputs": 64,
+      "weights": 694,
+      "entries": 63648,
+      "zero_fraction": 0.989096,
+      "fp32_bytes": 254592,
+      "lossless_bytes": 2126,
+      "bytes_per_gate": 9.62,
+      "bytes_per_weight": 3.063,
+      "cases": 65536,
+      "basis": "sampled",
+      "correct": 65536,
+      "exact_weights": true
+    },
+    {
+      "name": "multiplication",
+      "bits": 4,
+      "gates": 191,
+      "inputs": 8,
+      "weights": 562,
+      "entries": 38582,
+      "zero_fraction": 0.985434,
+      "fp32_bytes": 154328,
+      "lossless_bytes": 1934,
+      "bytes_per_gate": 10.126,
+      "bytes_per_weight": 3.441,
+      "cases": 256,
+      "basis": "exhaustive",
+      "correct": 256,
+      "exact_weights": true
+    }
+  ],
+  "encoders": [
+    {
+      "circuit": "addition 8-bit",
+      "mode": "lossless",
+      "options": {},
+      "bytes": 822,
+      "ratio": 18.57,
+      "bytes_per_weight": 4.952,
+      "weights_exact": true,
+      "cases": 65536,
+      "cases_correct": 65536,
+      "function_exact": true
+    },
+    {
+      "circuit": "addition 8-bit",
+      "mode": "codebook",
+      "options": {
+        "layer_codebook_sizes": {
+          "gates": 2
+        }
+      },
+      "bytes": 520,
+      "ratio": 29.35,
+      "bytes_per_weight": 3.133,
+      "weights_exact": false,
+      "cases": 65536,
+      "cases_correct": 321,
+      "function_exact": false
+    },
+    {
+      "circuit": "addition 8-bit",
+      "mode": "codebook",
+      "options": {
+        "layer_codebook_sizes": {
+          "gates": 3
+        }
+      },
+      "bytes": 615,
+      "ratio": 24.82,
+      "bytes_per_weight": 3.705,
+      "weights_exact": true,
+      "cases": 65536,
+      "cases_correct": 65536,
+      "function_exact": true
+    },
+    {
+      "circuit": "addition 8-bit",
+      "mode": "codebook",
+      "options": {
+        "layer_codebook_sizes": {
+          "gates": 4
+        }
+      },
+      "bytes": 614,
+      "ratio": 24.86,
+      "bytes_per_weight": 3.699,
+      "weights_exact": true,
+      "cases": 65536,
+      "cases_correct": 65536,
+      "function_exact": true
+    },
+    {
+      "circuit": "addition 8-bit",
+      "mode": "ternary",
+      "options": {
+        "threshold": 0.0
+      },
+      "bytes": 620,
+      "ratio": 24.62,
+      "bytes_per_weight": 3.735,
+      "weights_exact": false,
+      "cases": 65536,
+      "cases_correct": 65536,
+      "function_exact": true
+    },
+    {
+      "circuit": "addition 8-bit",
+      "mode": "ternary",
+      "options": {
+        "threshold": 0.05
+      },
+      "bytes": 624,
+      "ratio": 24.46,
+      "bytes_per_weight": 3.759,
+      "weights_exact": false,
+      "cases": 65536,
+      "cases_correct": 65536,
+      "function_exact": true
+    },
+    {
+      "circuit": "addition 8-bit",
+      "mode": "sparse",
+      "options": {
+        "sparsity": 0.5
+      },
+      "bytes": 671,
+      "ratio": 22.75,
+      "bytes_per_weight": 4.042,
+      "weights_exact": true,
+      "cases": 65536,
+      "cases_correct": 65536,
+      "function_exact": true
+    },
+    {
+      "circuit": "addition 8-bit",
+      "mode": "sparse",
+      "options": {
+        "sparsity": 0.99
+      },
+      "bytes": 470,
+      "ratio": 32.48,
+      "bytes_per_weight": 2.831,
+      "weights_exact": false,
+      "cases": 65536,
+      "cases_correct": 6,
+      "function_exact": false
+    },
+    {
+      "circuit": "multiplication 4-bit",
+      "mode": "lossless",
+      "options": {},
+      "bytes": 1934,
+      "ratio": 79.8,
+      "bytes_per_weight": 3.441,
+      "weights_exact": true,
+      "cases": 256,
+      "cases_correct": 256,
+      "function_exact": true
+    },
+    {
+      "circuit": "multiplication 4-bit",
+      "mode": "codebook",
+      "options": {
+        "layer_codebook_sizes": {
+          "gates": 2
+        }
+      },
+      "bytes": 840,
+      "ratio": 183.72,
+      "bytes_per_weight": 1.495,
+      "weights_exact": false,
+      "cases": 256,
+      "cases_correct": 3,
+      "function_exact": false
+    },
+    {
+      "circuit": "multiplication 4-bit",
+      "mode": "codebook",
+      "options": {
+        "layer_codebook_sizes": {
+          "gates": 3
+        }
+      },
+      "bytes": 1232,
+      "ratio": 125.27,
+      "bytes_per_weight": 2.192,
+      "weights_exact": true,
+      "cases": 256,
+      "cases_correct": 256,
+      "function_exact": true
+    },
+    {
+      "circuit": "multiplication 4-bit",
+      "mode": "codebook",
+      "options": {
+        "layer_codebook_sizes": {
+          "gates": 4
+        }
+      },
+      "bytes": 1236,
+      "ratio": 124.86,
+      "bytes_per_weight": 2.199,
+      "weights_exact": true,
+      "cases": 256,
+      "cases_correct": 256,
+      "function_exact": true
+    },
+    {
+      "circuit": "multiplication 4-bit",
+      "mode": "ternary",
+      "options": {
+        "threshold": 0.0
+      },
+      "bytes": 1264,
+      "ratio": 122.09,
+      "bytes_per_weight": 2.249,
+      "weights_exact": false,
+      "cases": 256,
+      "cases_correct": 256,
+      "function_exact": true
+    },
+    {
+      "circuit": "multiplication 4-bit",
+      "mode": "ternary",
+      "options": {
+        "threshold": 0.05
+      },
+      "bytes": 1262,
+      "ratio": 122.29,
+      "bytes_per_weight": 2.246,
+      "weights_exact": false,
+      "cases": 256,
+      "cases_correct": 256,
+      "function_exact": true
+    },
+    {
+      "circuit": "multiplication 4-bit",
+      "mode": "sparse",
+      "options": {
+        "sparsity": 0.5
+      },
+      "bytes": 1308,
+      "ratio": 117.99,
+      "bytes_per_weight": 2.327,
+      "weights_exact": true,
+      "cases": 256,
+      "cases_correct": 256,
+      "function_exact": true
+    },
+    {
+      "circuit": "multiplication 4-bit",
+      "mode": "sparse",
+      "options": {
+        "sparsity": 0.99
+      },
+      "bytes": 857,
+      "ratio": 180.08,
+      "bytes_per_weight": 1.525,
+      "weights_exact": false,
+      "cases": 256,
+      "cases_correct": 0,
+      "function_exact": false
+    }
+  ],
+  "examples": [
+    {
+      "a": 5,
+      "b": 7,
+      "sum": 12,
+      "gates": 53,
+      "gates_lit": 15,
+      "agrees": true
+    },
+    {
+      "a": 123,
+      "b": 45,
+      "sum": 168,
+      "gates": 53,
+      "gates_lit": 35,
+      "agrees": true
+    },
+    {
+      "a": 255,
+      "b": 1,
+      "sum": 256,
+      "gates": 53,
+      "gates_lit": 38,
+      "agrees": true
+    }
+  ]
+}

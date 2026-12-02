@@ -1,0 +1,139 @@
+{
+  "task": "per-row codebooks inside fc1 of the 52k conv net",
+  "model": "conv",
+  "seed": 1,
+  "target": "fc1.weight",
+  "rows": 64,
+  "row_weights": 784,
+  "levels": [
+    4,
+    8,
+    16
+  ],
+  "budgets": [
+    1.0,
+    0.95,
+    0.9,
+    0.85,
+    0.8,
+    0.75
+  ],
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) E-2388G CPU @ 3.20GHz",
+    "threads": 2,
+    "torch": "2.15.0+cpu"
+  },
+  "parameters": 52138,
+  "fp32_bytes": 208552,
+  "baseline_accuracy": 97.8,
+  "other_payload_bits": {
+    "conv1.weight": 928,
+    "conv1.bias": 256,
+    "conv2.weight": 5200,
+    "conv2.bias": 512,
+    "fc1.bias": 2048,
+    "fc2.weight": 3192,
+    "fc2.bias": 320
+  },
+  "whole": [
+    {
+      "level": 4,
+      "layer_payload_bits": 85448,
+      "payload_bytes": 12238.0,
+      "accuracy": 94.45,
+      "delta_points": -3.35
+    },
+    {
+      "level": 8,
+      "layer_payload_bits": 133968,
+      "payload_bytes": 18303.0,
+      "accuracy": 97.15,
+      "delta_points": -0.65
+    },
+    {
+      "level": 16,
+      "layer_payload_bits": 193808,
+      "payload_bytes": 25783.0,
+      "accuracy": 97.39,
+      "delta_points": -0.41
+    }
+  ],
+  "per_row": {
+    "steps": 129,
+    "start_layer_payload_bits": 238728,
+    "end_layer_payload_bits": 103640,
+    "checkpoints": [
+      {
+        "budget_share": 1.0,
+        "rows_at": {
+          "16": 64
+        },
+        "layer_payload_bits": 238728,
+        "payload_bytes": 31398.0,
+        "accuracy": 97.44,
+        "delta_points": -0.36
+      },
+      {
+        "budget_share": 0.95,
+        "rows_at": {
+          "4": 0,
+          "8": 11,
+          "16": 53
+        },
+        "layer_payload_bits": 226616,
+        "payload_bytes": 29884.0,
+        "accuracy": 97.44,
+        "delta_points": -0.36
+      },
+      {
+        "budget_share": 0.9,
+        "rows_at": {
+          "4": 0,
+          "8": 22,
+          "16": 42
+        },
+        "layer_payload_bits": 214520,
+        "payload_bytes": 28372.0,
+        "accuracy": 97.44,
+        "delta_points": -0.36
+      },
+      {
+        "budget_share": 0.85,
+        "rows_at": {
+          "4": 10,
+          "8": 14,
+          "16": 40
+        },
+        "layer_payload_bits": 202800,
+        "payload_bytes": 26907.0,
+        "accuracy": 97.44,
+        "delta_points": -0.36
+      },
+      {
+        "budget_share": 0.8,
+        "rows_at": {
+          "4": 21,
+          "8": 4,
+          "16": 39
+        },
+        "layer_payload_bits": 191160,
+        "payload_bytes": 25452.0,
+        "accuracy": 97.42,
+        "delta_points": -0.38
+      },
+      {
+        "budget_share": 0.75,
+        "rows_at": {
+          "4": 22,
+          "8": 12,
+          "16": 30
+        },
+        "layer_payload_bits": 179208,
+        "payload_bytes": 23958.0,
+        "accuracy": 97.44,
+        "delta_points": -0.36
+      }
+    ]
+  },
+  "note": "payload bits are the Huffman stream, its code lengths and the codebook, the same fields the archive stores; the rest of the model is decoded from its K = 16 archive, so only fc1's granularity changes down a column"
+}

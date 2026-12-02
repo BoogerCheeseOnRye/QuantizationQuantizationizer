@@ -1,0 +1,20 @@
+{
+  "task": "the perplexity harness against transformers on the same token ids",
+  "generated_by": "scripts/check_perplexity.py",
+  "model": "HuggingFaceTB/SmolLM2-135M",
+  "revision": "93efa2f097d58c2a74874c7e644dbc9b0cee75a2",
+  "text": "README.md + docs/mechanics.md, first 20000 characters",
+  "tokens": 2048,
+  "context": 1024,
+  "transformers": "5.24.1",
+  "torch": "2.15.0+cpu",
+  "aliases": {},
+  "reference_ppl": 20.110476,
+  "harness_ppl": 20.110476,
+  "delta_percent": 7.5e-07,
+  "predicted_tokens": {
+    "reference": 2046,
+    "harness": 2046
+  },
+  "harness_seconds": 4.84
+}

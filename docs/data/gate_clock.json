@@ -1,0 +1,200 @@
+{
+  "task": "one tensor holding five cycles of a machine, with the clock unrolled into rows",
+  "machine": {
+    "name": "\u00a75.85's machine, its clock written out five times",
+    "clocks": 5,
+    "rows": 2415,
+    "rows_per_clock": 482,
+    "constant_rows": 5,
+    "state_bits": 48,
+    "entries": 5851545,
+    "fp32_bytes": 23406180,
+    "connections": 6914,
+    "zero_fraction": 0.998818,
+    "rows_one_clock": 487,
+    "entries_one_clock": 241065,
+    "evaluations": 1
+  },
+  "program": {
+    "cells": [
+      5,
+      22,
+      6,
+      24,
+      0,
+      3,
+      0,
+      0
+    ],
+    "disassembly": [
+      "ADD 5",
+      "ST 6",
+      "ADD 6",
+      "HLT",
+      "-",
+      "3 (constant)",
+      "-",
+      "-"
+    ],
+    "effect": "A = 2A + 6 mod 32, and cell 6 ends holding A + 3"
+  },
+  "reference": {
+    "inputs": 32,
+    "basis": "every 5-bit input",
+    "answers_per_clock": [
+      32,
+      32,
+      32,
+      32,
+      32
+    ],
+    "stores": 32,
+    "halted": 32
+  },
+  "encoders": [
+    {
+      "mode": "lossless",
+      "options": {},
+      "bytes": 23502,
+      "bytes_one_clock": 3440,
+      "bytes_per_clock": 5016,
+      "ratio": 995.92,
+      "weights_exact": true,
+      "answers": [
+        32,
+        32,
+        32,
+        32,
+        32
+      ],
+      "answers_final": 32,
+      "stores": 32,
+      "halted": 32,
+      "inputs": 32,
+      "gates_lit": 666
+    },
+    {
+      "mode": "codebook",
+      "options": {
+        "layer_codebook_sizes": {
+          "gates": 3
+        }
+      },
+      "bytes": 14976,
+      "bytes_one_clock": 2419,
+      "bytes_per_clock": 3139,
+      "ratio": 1562.91,
+      "weights_exact": true,
+      "answers": [
+        32,
+        32,
+        32,
+        32,
+        32
+      ],
+      "answers_final": 32,
+      "stores": 32,
+      "halted": 32,
+      "inputs": 32,
+      "gates_lit": 666
+    },
+    {
+      "mode": "ternary",
+      "options": {
+        "threshold": 0.0
+      },
+      "bytes": 15131,
+      "bytes_one_clock": 2520,
+      "bytes_per_clock": 3153,
+      "ratio": 1546.9,
+      "weights_exact": false,
+      "answers": [
+        32,
+        32,
+        32,
+        32,
+        32
+      ],
+      "answers_final": 32,
+      "stores": 32,
+      "halted": 32,
+      "inputs": 32,
+      "gates_lit": 666
+    },
+    {
+      "mode": "codebook",
+      "options": {
+        "layer_codebook_sizes": {
+          "gates": 2
+        }
+      },
+      "bytes": 7711,
+      "bytes_one_clock": 1401,
+      "bytes_per_clock": 1578,
+      "ratio": 3035.43,
+      "weights_exact": false,
+      "answers": [
+        0,
+        1,
+        0,
+        0,
+        0
+      ],
+      "answers_final": 0,
+      "stores": 1,
+      "halted": 0,
+      "inputs": 32,
+      "gates_lit": 1565
+    },
+    {
+      "mode": "sparse",
+      "options": {
+        "sparsity": 0.99
+      },
+      "bytes": 11299,
+      "bytes_one_clock": 2171,
+      "bytes_per_clock": 2282,
+      "ratio": 2071.53,
+      "weights_exact": true,
+      "answers": [
+        32,
+        32,
+        32,
+        32,
+        32
+      ],
+      "answers_final": 32,
+      "stores": 32,
+      "halted": 32,
+      "inputs": 32,
+      "gates_lit": 666
+    }
+  ],
+  "comparison": {
+    "interpreter_rows": 530,
+    "interpreter_bytes": 2739,
+    "unrolled_rows": 2415,
+    "unrolled_bytes": 15131,
+    "clocks": 5
+  },
+  "pipeline": {
+    "code": [
+      "the input encoding",
+      "the output slice"
+    ],
+    "weights": [
+      "the fetch",
+      "the datapath",
+      "the store",
+      "the program counter",
+      "the latch",
+      "the clock",
+      "the initial image"
+    ],
+    "data": [
+      "the program",
+      "the constant in cell 5",
+      "the operand"
+    ]
+  }
+}

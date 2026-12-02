@@ -1,0 +1,73 @@
+{
+  "task": "the per-tensor block policy on the narrow net, means of three seeds",
+  "model": "narrow",
+  "metric": "accuracy",
+  "targets": [
+    "fc1.weight"
+  ],
+  "rows": {
+    "fc1.weight": {
+      "width": 64,
+      "ratio": 3.8,
+      "spread": 0.175
+    },
+    "fc2.weight": {
+      "width": 1024,
+      "ratio": 1.19,
+      "spread": 0.062
+    }
+  },
+  "configs": [
+    "plain, K = 16",
+    "block auto"
+  ],
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) E-2388G CPU @ 3.20GHz",
+    "threads": 2,
+    "torch": "2.15.0+cpu"
+  },
+  "baselines": [
+    94.98,
+    94.78,
+    94.9
+  ],
+  "archives": [
+    {
+      "label": "plain, K = 16",
+      "kinds": {
+        "fc1.weight": "codebook",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "zip_bytes": 45346,
+      "deflate_bytes": 41980,
+      "value": 94.64,
+      "delta": -0.25,
+      "delta_span": 0.27,
+      "container_round_trip": true,
+      "accepted": 0
+    },
+    {
+      "label": "block auto",
+      "kinds": {
+        "fc1.weight": "codebook",
+        "fc1.bias": "raw",
+        "fc2.weight": "codebook",
+        "fc2.bias": "raw"
+      },
+      "zip_bytes": 45346,
+      "deflate_bytes": 41980,
+      "value": 94.64,
+      "delta": -0.25,
+      "delta_span": 0.27,
+      "container_round_trip": true,
+      "accepted": 0
+    }
+  ]
+}

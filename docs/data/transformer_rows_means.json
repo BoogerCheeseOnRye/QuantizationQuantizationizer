@@ -1,0 +1,291 @@
+{
+  "task": "the row-grained codebook layer on a TinyShakespeare char transformer, means of three training runs",
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "baselines": [
+    2.7724,
+    2.811,
+    2.8033
+  ],
+  "targets": [
+    "encoder.layers.1.linear1.weight",
+    "encoder.layers.1.linear2.weight"
+  ],
+  "rows": {
+    "encoder.layers.1.linear1.weight": {
+      "width": 96,
+      "ratio": 1.76,
+      "spread": 0.103
+    },
+    "encoder.layers.1.linear2.weight": {
+      "width": 384,
+      "ratio": 1.51,
+      "spread": 0.088
+    }
+  },
+  "shares": [
+    1.0,
+    0.9,
+    0.8,
+    0.7,
+    0.6
+  ],
+  "levels": [
+    8,
+    16
+  ],
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) E-2388G CPU @ 3.20GHz",
+    "threads": 2,
+    "torch": "2.15.0+cpu"
+  },
+  "archives": [
+    {
+      "label": "one codebook, K = 8",
+      "target": "encoder.layers.1.linear2.weight",
+      "kind": "codebook",
+      "row_policy": null,
+      "rows_at": null,
+      "zip_bytes": 115615,
+      "deflate_bytes": 100076,
+      "layer_payload_bytes": 13474.3,
+      "delta_bits": 0.1842,
+      "delta_span": 0.0104,
+      "container_round_trip": true,
+      "accepted": 0
+    },
+    {
+      "label": "one codebook, K = 16",
+      "target": "encoder.layers.1.linear2.weight",
+      "kind": "codebook",
+      "row_policy": null,
+      "rows_at": null,
+      "zip_bytes": 147039,
+      "deflate_bytes": 131472,
+      "layer_payload_bytes": 18319.3,
+      "delta_bits": 0.0475,
+      "delta_span": 0.0183,
+      "container_round_trip": true,
+      "accepted": 0
+    },
+    {
+      "label": "rows auto, every tensor",
+      "target": "encoder.layers.1.linear2.weight",
+      "kind": "codebook",
+      "row_policy": null,
+      "rows_at": null,
+      "zip_bytes": 147039,
+      "deflate_bytes": 131472,
+      "layer_payload_bytes": 18319.3,
+      "delta_bits": 0.0475,
+      "delta_span": 0.0183,
+      "container_round_trip": true,
+      "accepted": 0
+    },
+    {
+      "label": "rows auto, save 10%, band 1",
+      "target": "encoder.layers.1.linear2.weight",
+      "kind": "codebook",
+      "row_policy": null,
+      "rows_at": null,
+      "zip_bytes": 147039,
+      "deflate_bytes": 131472,
+      "layer_payload_bytes": 18319.3,
+      "delta_bits": 0.0475,
+      "delta_span": 0.0183,
+      "container_round_trip": true,
+      "accepted": 0
+    },
+    {
+      "label": "rows linear1 at 100%",
+      "target": "encoder.layers.1.linear1.weight",
+      "kind": "codebook-rows",
+      "row_policy": {
+        "encoder.layers.1.linear1.weight": 1.0
+      },
+      "rows_at": {
+        "16": 384
+      },
+      "zip_bytes": 182294,
+      "deflate_bytes": 156713,
+      "layer_payload_bytes": 52572.0,
+      "delta_bits": 0.048,
+      "delta_span": 0.0198,
+      "container_round_trip": true,
+      "accepted": 3
+    },
+    {
+      "label": "rows linear1 at 90%",
+      "target": "encoder.layers.1.linear1.weight",
+      "kind": "codebook-rows",
+      "row_policy": {
+        "encoder.layers.1.linear1.weight": 0.9
+      },
+      "rows_at": {
+        "8": 95,
+        "16": 289
+      },
+      "zip_bytes": 178070,
+      "deflate_bytes": 153194,
+      "layer_payload_bytes": 48379.3,
+      "delta_bits": 0.048,
+      "delta_span": 0.0196,
+      "container_round_trip": true,
+      "accepted": 3
+    },
+    {
+      "label": "rows linear1 at 80%",
+      "target": "encoder.layers.1.linear1.weight",
+      "kind": "codebook-rows",
+      "row_policy": {
+        "encoder.layers.1.linear1.weight": 0.8
+      },
+      "rows_at": {
+        "8": 189,
+        "16": 195
+      },
+      "zip_bytes": 173910,
+      "deflate_bytes": 149319,
+      "layer_payload_bytes": 44230.3,
+      "delta_bits": 0.0479,
+      "delta_span": 0.0213,
+      "container_round_trip": true,
+      "accepted": 3
+    },
+    {
+      "label": "rows linear1 at 70%",
+      "target": "encoder.layers.1.linear1.weight",
+      "kind": "codebook-rows",
+      "row_policy": {
+        "encoder.layers.1.linear1.weight": 0.7
+      },
+      "rows_at": {
+        "8": 283,
+        "16": 101
+      },
+      "zip_bytes": 169772,
+      "deflate_bytes": 145140,
+      "layer_payload_bytes": 40091.3,
+      "delta_bits": 0.0496,
+      "delta_span": 0.0207,
+      "container_round_trip": true,
+      "accepted": 3
+    },
+    {
+      "label": "rows linear1 at 60%",
+      "target": "encoder.layers.1.linear1.weight",
+      "kind": "codebook-rows",
+      "row_policy": {
+        "encoder.layers.1.linear1.weight": 0.6
+      },
+      "rows_at": {
+        "8": 378,
+        "16": 6
+      },
+      "zip_bytes": 165654,
+      "deflate_bytes": 140402,
+      "layer_payload_bytes": 35922.0,
+      "delta_bits": 0.0519,
+      "delta_span": 0.018,
+      "container_round_trip": true,
+      "accepted": 3
+    },
+    {
+      "label": "rows linear2 at 100%",
+      "target": "encoder.layers.1.linear2.weight",
+      "kind": "codebook-rows",
+      "row_policy": {
+        "encoder.layers.1.linear2.weight": 1.0
+      },
+      "rows_at": {
+        "16": 96
+      },
+      "zip_bytes": 156588,
+      "deflate_bytes": 137962,
+      "layer_payload_bytes": 26849.0,
+      "delta_bits": 0.0453,
+      "delta_span": 0.0181,
+      "container_round_trip": true,
+      "accepted": 3
+    },
+    {
+      "label": "rows linear2 at 90%",
+      "target": "encoder.layers.1.linear2.weight",
+      "kind": "codebook-rows",
+      "row_policy": {
+        "encoder.layers.1.linear2.weight": 0.9
+      },
+      "rows_at": {
+        "8": 29,
+        "16": 67
+      },
+      "zip_bytes": 154177,
+      "deflate_bytes": 135827,
+      "layer_payload_bytes": 24472.0,
+      "delta_bits": 0.046,
+      "delta_span": 0.0187,
+      "container_round_trip": true,
+      "accepted": 3
+    },
+    {
+      "label": "rows linear2 at 80%",
+      "target": "encoder.layers.1.linear2.weight",
+      "kind": "codebook-rows",
+      "row_policy": {
+        "encoder.layers.1.linear2.weight": 0.8
+      },
+      "rows_at": {
+        "8": 58,
+        "16": 38
+      },
+      "zip_bytes": 151809,
+      "deflate_bytes": 133499,
+      "layer_payload_bytes": 22104.0,
+      "delta_bits": 0.0462,
+      "delta_span": 0.0207,
+      "container_round_trip": true,
+      "accepted": 3
+    },
+    {
+      "label": "rows linear2 at 70%",
+      "target": "encoder.layers.1.linear2.weight",
+      "kind": "codebook-rows",
+      "row_policy": {
+        "encoder.layers.1.linear2.weight": 0.7
+      },
+      "rows_at": {
+        "8": 87,
+        "16": 9
+      },
+      "zip_bytes": 149441,
+      "deflate_bytes": 131043,
+      "layer_payload_bytes": 19742.0,
+      "delta_bits": 0.0467,
+      "delta_span": 0.0221,
+      "container_round_trip": true,
+      "accepted": 3
+    },
+    {
+      "label": "rows linear2 at 60%",
+      "target": "encoder.layers.1.linear2.weight",
+      "kind": "codebook-rows",
+      "row_policy": {
+        "encoder.layers.1.linear2.weight": 0.6
+      },
+      "rows_at": {
+        "4": 27,
+        "8": 69
+      },
+      "zip_bytes": 146241,
+      "deflate_bytes": 128640,
+      "layer_payload_bytes": 16549.3,
+      "delta_bits": 0.0484,
+      "delta_span": 0.0278,
+      "container_round_trip": true,
+      "accepted": 3
+    }
+  ]
+}
